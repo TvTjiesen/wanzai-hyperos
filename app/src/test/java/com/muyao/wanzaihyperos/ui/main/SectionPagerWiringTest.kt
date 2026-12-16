@@ -55,6 +55,21 @@ class SectionPagerWiringTest {
         assertFalse("HorizontalPager 不得再做 0.35f 淡入闪烁", shell.contains("0.35f + 0.65f"))
     }
 
+    @Test fun quickActionsKeepTabsAsTabsAndMorphOnlyRealSecondaryDestinations() {
+        val dashboard = File("src/main/java/com/muyao/wanzaihyperos/ui/home/redesign/HomeDashboard.kt").readText()
+        val home = File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt").readText()
+        assertTrue(dashboard.contains("homeMorphSource(\n                                \"quick-${'$'}{action.id}\""))
+        assertFalse(dashboard.contains("MorphTabSourceRegistry"))
+        assertFalse(dashboard.contains("MorphTabShellOverlay"))
+        assertFalse(dashboard.contains("quickActionMorphSource"))
+        assertFalse(home.contains("quickMorphKeys"))
+        assertFalse(home.contains("quickActionOrigins"))
+        assertTrue(home.contains("onOpenTimetable = if (previewOnly) ({}) else onOpenTimetable"))
+        assertTrue(home.contains("onOpenMessages = if (previewOnly) ({}) else onOpenMessages"))
+        assertTrue(dashboard.contains("morphState?.prepare("))
+        assertTrue(home.contains(".homeMorphSource(\"focus\", morphState"))
+    }
+
     @Test fun everyCompletedTabGestureSubmitsIntentEvenOnCurrentTransitPage() {
         val navigation = File("../third_party/glasmio/glasmio-ui/src/main/java/io/github/neoruaa/glasmio/ui/GlassBottomBar.kt").readText()
         val release = navigation.substringAfter("onDragStopped = {").substringBefore("onDrag = {")

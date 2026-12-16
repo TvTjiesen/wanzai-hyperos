@@ -32,26 +32,16 @@ import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 
 /**
- * 璺敱锛堜簩绾ч〉锛夊垏鎹㈠姩鏁堬細**鐓ф妱鍙傝€冿紙鍙樼劍鐜?`[local]\\hzr` MainActivity 鐨?AnimatedContent锛?*銆? *
- * ## 涓轰粈涔堣鎹㈡帀 `NavTransitions.MiuixDefault`
+ * Depth-aware route transitions for secondary destinations in Miuix NavDisplay.
  *
- * 涓氫富瑕佺殑鏄€屽叏閮ㄥ鐢ㄥ彉鐒︾幆鐨勫姩鏁堛€嶏紝涓嶆槸鍙湁搴曢儴浜斾釜 tab 閭ｄ竴娈点€? * tab 閭ｆ鍦?`WanzaiMainShell` 鐨?`AnimatedContent` 閲岋紝鏁板€煎凡缁?1:1 鎶勮繃鍘讳簡锛? * 浣?*鐐硅繘浠讳綍涓€涓簩绾ч〉**锛堟牎鍘?/ 鎴愮哗 / 閫氱煡 / 寰呭姙 / 鎼滅储 / Web 澶栧３锛屽叡 13 鏉¤矾鐢憋級
- * 璧扮殑鏄?`NavDisplay`锛岄偅閲屽綋鏃惰繕鏄?Miuix 棰勮 鈥斺€?棰勮鍙湁浣嶇Щ + 杞诲井鍘嬫殫锛? * **娌℃湁缂╂斁銆佷篃娌℃湁鏁撮〉娣″叆**锛岀湅璧锋潵灏辨槸"纭垏"锛屽拰浠栭獋鐨勯偅鍙?闆烽渾鍔ㄦ晥"瀵瑰緱涓娿€? *
- * ## 涓轰粈涔堜笉鑳界洿鎺ュ啓 `slideInHorizontally(280) { it / 5 }`
+ * `relativeDepth = animatedTop - entryIndex`:
+ * - incoming top page: `-1 -> 0`, covered page underneath: `0 -> +1`
+ * - popping top page: `0 -> -1`, revealed page underneath: `+1 -> 0`
  *
- * Miuix 鐨?nav 鍙毚闇?*鍩轰簬娣卞害**鐨?API锛坖avap 鏍歌繃 `miuix-nav` 0.9.4 浜х墿锛夛細
- * `navGraphicsTransition(opaqueDepth, dismissDirection, motion, scrim, block)`
- * + `navDirectionalTransition(push, pop, predictivePop)`锛? * `block` 閲岃兘鏀圭殑鍙湁 graphicsLayer銆傛墍浠ュ弬鑰冮偅濂? * `EnterTransition + ExitTransition` 鐨?*鏃堕暱**寰楁崲绠楁垚涓€鏉℃繁搴︽洸绾匡細
- *
- * - 鎬绘椂闀?= 浣嶇Щ鐨?280ms锛坄motion` 鍙湁涓€涓紝涓嶈兘姣忎釜灞炴€у悇缁欎竴鏉★級锛? * - 娣″叆鍦ㄥ弬鑰冮噷鏄?200ms 鈬?娣卞害姣忚蛋 `1 - 200/280` 灏卞凡缁忎笉閫忔槑浜嗭紝涔?1.4 鍐嶅す [0,1]锛? * - 娣″嚭 160ms 鈬?娣卞害璧板埌 `160/280 鈮?0.571` 灏辫鍏ㄩ€忔槑锛屼箻 1.75 鍐嶅す [0,1]銆? *
- * 浣嶇Щ/缂╂斁鐨勬瘮渚嬶紙1/5銆?/9銆?.97銆?.98锛変笌鍙傝€冮€愬瓧鐩稿悓锛岀紦鍔ㄥ悓涓? * `FastOutSlowInEasing`銆?*涓€娆″彧鏀硅繖涓€澶?*锛屽埆鐨勭幓鐠冨弬鏁颁竴寰嬫病鍔ㄣ€? *
- * ## 娣卞害绾﹀畾锛堜粠 `MiuixDefault$lambda$0` 鐨勫瓧鑺傜爜璇诲嚭鏉ョ殑锛屼笉鏄寽鐨勶級
- *
- * `relativeDepth = animatedTop - entryIndex`锛氬墠杩涢〉 -1 鈫?0锛岃瑕嗙洊椤?0 鈫?1锛? * 杩斿洖鏃堕《灞傞〉 0 鈫?-1锛屼笅闈竴椤?1 鈫?0銆傛墜鍔挎湡闂撮《灞傚皻鏈爣璁?removing锛? * `role` 鍙兘杩樻槸 Incoming锛屼笉鑳藉崟鍑?Outgoing/Covered 鍒ゆ柇璋佹鍦ㄩ€€鍑恒€? */
-/**
- * @param motionMs 鏁存潯娣卞害鍔ㄧ敾鐨勬椂闀匡紙鐑皟閿?`wz_nav_ms`锛岃 [GlassTuning.navMs]锛夈€? *   **`<= 0` 涓嶅啀琛ㄧず"鐢?Miuix 榛樿鏇茬嚎"**锛堢 9 杞璁″ご鏉★級锛氶偅鏉¤矾浼氳"鍏虫帀鍔ㄦ晥"鍙樻垚
- *   "浣嶇Щ鐓ф棫銆佸彧鏄椂闀挎崲鎴愬簱鐨勯粯璁ゅ€? 鈥斺€?鐢ㄦ埛鍏虫帀鍔ㄧ敾鎯崇渷鎺夌殑姝ｆ槸"鏁撮〉鎺ㄤ竴閬?銆? * @param reducedMotion 鍑忓急鍔ㄦ晥 / 绯荤粺鍏充簡鍔ㄧ敾绋嬪簭鏃堕暱 鈬?**鍙暀 alpha 娣″叆娣″嚭**
- *   锛圼REDUCED_FADE_MS]锛屾爣鍑?搂6锛氫綅绉讳笌寮圭哀鍏ㄥ仠锛屾崲鎴?120鈥?60ms 绾?alpha锛?*鍙嶉瑕佺暀**锛夈€? */
+ * @param motionMs Duration for programmatic depth transitions. Values `<= 0` map to
+ *   [REDUCED_FADE_MS] pure alpha rather than falling back to library default slides.
+ * @param reducedMotion Disables spatial translation/springs and uses [REDUCED_FADE_MS] pure alpha.
+ */
 fun wanzaiRouteTransitions(
     motionMs: Int,
     reducedMotion: Boolean = false,
@@ -83,7 +73,7 @@ fun wanzaiRouteTransitions(
         )
     }
     return navDirectionalTransition(
-        // 鍓嶈繘锛氭柊椤典粠鍙宠鎺ㄨ繘鏉ワ紝鏃ч〉寰€宸﹁鎺ㄨ蛋
+        // Push: incoming slides in from right; covered shifts left with parallax.
         wanzaiPageTransition(sign = 1f, motion = motion, slide = slide, predictiveBack = predictiveBack),
         wanzaiPageTransition(sign = -1f, motion = motion, slide = slide,
             predictiveBack = predictiveBack),
@@ -118,25 +108,16 @@ internal fun morphShellAlpha(progress: Float, closing: Boolean, fallbackAlpha: F
 
 internal fun morphContentAlpha(progress: Float, closing: Boolean): Float {
     val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
-    return if (closing) 1f - smoothstep(MORPH_CONTENT_OUT_START, MORPH_CONTENT_OUT_END, p)
+    return if (closing) 1f - smoothstep(MORPH_CONTENT_OUT_START, MORPH_CONTENT_OUT_END, 1f - p)
     else smoothstep(MORPH_CONTENT_IN_START, MORPH_CONTENT_IN_END, p)
 }
 
-internal fun morphContentScale(progress: Float, closing: Boolean): Float {
-    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
-    return if (closing) {
-        val t = 1f - smoothstep(MORPH_CONTENT_OUT_START, MORPH_CONTENT_OUT_END, p)
-        0.96f + 0.04f * t
-    } else {
-        0.96f + 0.04f * smoothstep(MORPH_CONTENT_IN_START, MORPH_CONTENT_IN_END, p)
-    }
-}
+internal fun morphContentScale(progress: Float, closing: Boolean): Float = 1f
 
 internal fun morphCornerRadius(sourceRadius: Float, progress: Float, closing: Boolean, density: Float): Float {
     val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
-    val t = if (closing) 1f - p else p
     val targetRadius = 28f * density
-    val eased = smoothstep(0f, 1f, t)
+    val eased = smoothstep(0f, 1f, p)
     return sourceRadius + (targetRadius - sourceRadius) * eased
 }
 
@@ -238,6 +219,8 @@ internal fun homeRouteTransitions(
         scrim = { 0f },
     ) { scope ->
         resetRouteLayer()
+        // Covered underlying route (Route.Main) stays full-screen and unclipped during push/pop.
+        if (!scope.relativeDepth.isFinite() || scope.relativeDepth > 0f) return@navGraphicsTransition
         val width = scope.layoutSize.width.toFloat().coerceAtLeast(1f)
         val height = scope.layoutSize.height.toFloat().coerceAtLeast(1f)
         val destination = Rect(0f, 0f, width, height)
@@ -249,13 +232,13 @@ internal fun homeRouteTransitions(
         if (reducedMotion || host == null || host == Offset.Unspecified || !host.x.isFinite() || !host.y.isFinite() ||
             !origin.isValid() || !motionSourceVisible(origin.bounds, origin.viewport)
         ) {
-            alpha = if (isPop) rawProgress else 1f
+            alpha = rawProgress
             return@navGraphicsTransition
         }
         val source = origin.bounds.translate(-host.x, -host.y)
         val frame = interpolateHomeMorphBounds(source, destination, p)
         if (frame == null) {
-            alpha = if (isPop) rawProgress else 1f
+            alpha = rawProgress
             return@navGraphicsTransition
         }
         shape = HomeMorphClipShape(frame, morphCornerRadius(
@@ -321,11 +304,13 @@ private fun GraphicsLayerScope.applyPredictivePageTransform(scope: NavTransition
     }
 }
 
-/** 鍑忓急鍔ㄦ晥閭ｄ竴妗ｇ殑鏃堕暱锛堟爣鍑?搂6 鐨?120鈥?60ms 甯﹀唴锛夈€?*/
+/** Duration for reduced-motion alpha-only transitions. */
 internal const val REDUCED_FADE_MS = 140
 
 /**
- * 璺敱杞満鍒板簳璺戝灏戞绉?鈥斺€?鎶藉嚭鏉ユ槸鍥犱负"鍏虫帀鍔ㄦ晥"蹇呴』閽変綇锛? * 鐢ㄦ埛鍏虫帀鍔ㄧ敾鍚庝笉鑳芥剰澶栧洖鍒板簱鐨勯粯璁や綅绉汇€? */
+ * Selects the route duration, including reduced-motion fallback.
+ * When animations are disabled, never fall back to the library's default slide duration.
+ */
 internal fun routeMotionMs(motionMs: Int, reducedMotion: Boolean): Int =
     if (reducedMotion || motionMs <= 0) REDUCED_FADE_MS else motionMs
 

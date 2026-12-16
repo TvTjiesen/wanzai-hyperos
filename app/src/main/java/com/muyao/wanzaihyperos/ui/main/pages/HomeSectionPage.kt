@@ -89,11 +89,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import com.muyao.wanzaihyperos.nav.HomeMorphCorners
-import com.muyao.wanzaihyperos.nav.HomeRouteOrigin
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateMapOf
 import com.muyao.wanzaihyperos.nav.homeMorphSource
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -180,8 +175,6 @@ import com.muyao.wanzaihyperos.ui.design.liquid.statusBarTopPadding
 import com.muyao.wanzaihyperos.ui.home.HomeSky
 import com.muyao.wanzaihyperos.ui.home.redesign.HomeDashboardGroup
 import com.muyao.wanzaihyperos.ui.home.redesign.HomeQuickActions
-import com.muyao.wanzaihyperos.ui.home.redesign.LocalQuickActionOrigins
-import com.muyao.wanzaihyperos.ui.home.redesign.LocalQuickActionOrigins
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton
 import com.muyao.wanzaihyperos.ui.home.SkyLook
 import com.muyao.wanzaihyperos.ui.home.SkyPreset
@@ -756,9 +749,6 @@ fun HomeSectionPage(
                         }
                         "quick-actions" -> if (previewOnly || "quick-actions" !in UiPrefs.hiddenHomeSections) item(key = "quick-actions") {
                             HomeLayoutEditableBlock("quick-actions", layoutEditing, listState) {
-                                val quickMorphKeys = setOf("timetable", "jw", "messages", "appearance")
-                                val quickActionOrigins = remember { mutableStateMapOf<String, HomeRouteOrigin>() }
-                                CompositionLocalProvider(LocalQuickActionOrigins provides quickActionOrigins) {
                                 HomeQuickActions(
                                     backdrop = skyBackdrop, compact = compact,
                                     actions = (layoutEditing?.settings?.customization?.homeQuickActions ?: LocalThemeCustomization.current.homeQuickActions),
@@ -777,7 +767,6 @@ fun HomeSectionPage(
                                     onOpenApps = if (previewOnly) ({}) else onOpenApps,
                                      morphState = if (previewOnly) null else morphState,
                                 )
-                                }
                             }
                         }
                         "todos" -> if (previewOnly || ("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) item(key = "todos") {
@@ -1533,6 +1522,7 @@ internal fun FocusGlassCard(
         backdrop = backdrop,
         modifier = Modifier
             .fillMaxWidth()
+            .homeMorphSource("focus", morphState, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(38f, continuous = true))
             .graphicsLayer {
                 val response = ballMotion?.value ?: HomeHeroMotion.Zero
                 translationX = response.cardXPx

@@ -45,4 +45,19 @@ class RouteTransitionsTest {
         assertEquals(280, routeMotionMs(280, reducedMotion = false))
         assertEquals(180, routeMotionMs(180, reducedMotion = false))
     }
+
+    @Test
+    fun `home content stays unit scale and route alpha is reversible`() {
+        assertEquals(1f, morphContentScale(0f, closing = false), 0f)
+        assertEquals(1f, morphContentScale(0.5f, closing = false), 0f)
+        assertEquals(1f, morphContentScale(1f, closing = true), 0f)
+        assertEquals(0f, morphContentAlpha(0f, closing = false), 0f)
+        assertEquals(1f, morphContentAlpha(1f, closing = false), 0f)
+        assertEquals(0f, morphContentAlpha(0f, closing = true), 0f)
+        assertEquals(1f, morphContentAlpha(1f, closing = true), 0f)
+        assertEquals(18f, morphCornerRadius(18f, 0f, closing = false, density = 1f), 0f)
+        assertEquals(28f, morphCornerRadius(18f, 1f, closing = false, density = 1f), 0f)
+        assertEquals(18f, morphCornerRadius(18f, 0f, closing = true, density = 1f), 0f)
+        assertEquals(28f, morphCornerRadius(18f, 1f, closing = true, density = 1f), 0f)
+    }
 }
