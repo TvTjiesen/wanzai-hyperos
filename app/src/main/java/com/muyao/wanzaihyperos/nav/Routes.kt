@@ -63,6 +63,18 @@ sealed interface Route : NavKey {
     @Serializable
     data object Privacy : Route
 
+    /** 首次安装引导重播页（从关于页进入，不重置任何偏好或登录态）。 */
+    @Serializable
+    data object OnboardingReplay : Route
+
+    /** 支持开发者 / 捐赠页（从设置「更多」进入）。 */
+    @Serializable
+    data object Donate : Route
+
+    /** 用户反馈与脱敏诊断页（从设置「更多」进入）。 */
+    @Serializable
+    data object Feedback : Route
+
     /** A10：本地照片取景（三级页，从外观页「调整照片取景」进来）。 */
     @Serializable
     data object WallpaperCrop : Route

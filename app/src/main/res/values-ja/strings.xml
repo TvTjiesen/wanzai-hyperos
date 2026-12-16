@@ -2263,4 +2263,17 @@
     <string name="i18n_ui_0119">リプレイの授業が未一致</string>
     <string name="i18n_ui_0120">不明な授業を別の授業で代用することはありません。</string>
     <string name="i18n_ui_0121">智雲の授業を選択</string>
+    <string name="i18n_onboard_0001">初回セットアップガイド</string>
+    <string name="i18n_onboard_0002">オンボーディングとハードウェア診断を再表示</string>
+    <string name="i18n_onboard_0003">症状と再現手順（最大 160 文字）</string>
+    <string name="i18n_onboard_0004">利用規約（全文）</string>
+    <string name="i18n_onboard_0005">プライバシーポリシー（全文）</string>
+    <string name="i18n_onboard_0006">端末モデル</string>
+    <string name="i18n_onboard_0007">システムバージョン</string>
+    <string name="i18n_onboard_0008">プロセッサ</string>
+    <string name="i18n_onboard_0009">メモリ (RAM)</string>
+    <string name="i18n_onboard_0010">フィードバックと診断</string>
+    <string name="i18n_onboard_0011">匿名化診断情報と不具合報告</string>
+    <string name="i18n_onboard_0012">開発者を支援</string>
+    <string name="i18n_onboard_0013">無料・オープンソース · 任意の支援 (Afdian)</string>
 </resources>

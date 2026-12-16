@@ -131,6 +131,10 @@ fun WanzaiMainShell(
     /** 设置页「关于」那一行：关于 + 开源许可页（B4-10）。 */
     onOpenAbout: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
+    /** 设置页「支持开发者」（捐赠页）。 */
+    onOpenDonate: () -> Unit = {},
+    /** 设置页「问题反馈与诊断」。 */
+    onOpenFeedback: () -> Unit = {},
     /** A10：外观页「调整照片取景」→ 取景页（点应用才落盘）。 */
     onOpenCrop: () -> Unit = {},
     /** B4-06：设置页「账号」二级页。 */
@@ -567,6 +571,8 @@ fun WanzaiMainShell(
                                 onOpenApps = { uiState.selectedTab = MainSection.Apps.ordinal },
                                 onOpenAbout = onOpenAbout,
                                 onOpenPreferences = onOpenPreferences,
+                                onOpenDonate = onOpenDonate,
+                                onOpenFeedback = onOpenFeedback,
                                 onOpenAccounts = onOpenAccounts,
                                 refreshKey = navDepth,
                                 morphState = onHomeMorphState,

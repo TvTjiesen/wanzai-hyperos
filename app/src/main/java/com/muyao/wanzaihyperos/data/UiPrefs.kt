@@ -781,6 +781,18 @@ object UiPrefs {
             ?.apply()
     }
 
+    /** Applies an explicit onboarding choice to both the mode and persisted quality. */
+    fun applyRecommendedGlass(mode: String, quality: String) {
+        val safeMode = mode.takeIf { it in GLASS_MODES } ?: "frost"
+        val safeQuality = quality.takeIf { it in setOf("low", "default", "max") } ?: "default"
+        saveGlassMode(safeMode)
+        themeCustomization = themeCustomization.copy(glassQuality = safeQuality)
+        prefs()?.edit()?.putString(
+            "theme_customization_v1",
+            kotlinx.serialization.json.Json.encodeToString(ThemeCustomization.serializer(), themeCustomization),
+        )?.apply()
+    }
+
     /**
      * 存通透度。取值夹到 0..100；写盘与运行期状态一次完成，
      * 不另留"调用点记得再推一次"的第二份责任。

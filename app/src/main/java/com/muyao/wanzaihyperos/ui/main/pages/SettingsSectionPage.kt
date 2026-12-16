@@ -145,6 +145,10 @@ fun SettingsSectionPage(
     /** 关于 + 开源许可（B4-10）。 */
     onOpenAbout: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
+    /** 支持开发者（捐赠页）。 */
+    onOpenDonate: () -> Unit = {},
+    /** 问题反馈与脱敏诊断页。 */
+    onOpenFeedback: () -> Unit = {},
     /** 「账号」二级页（B4-06：六源逐条挪进去，这一屏只留聚合入口）。 */
     onOpenAccounts: () -> Unit = {},
     /** 「动画与辅助显示」二级页（v2.1 稿 `screens/accessibility.png`）。 */
@@ -288,6 +292,10 @@ fun SettingsSectionPage(
                 GlasmioGroupedList {
                     SettingsOverviewRow(icon = SettingIcon.Info, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0300),
                         onClick = onOpenPreferences, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Doc, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_onboard_0010),
+                        subtitle = AppI18n.s(R.string.i18n_onboard_0011), onClick = onOpenFeedback, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Badge, tint = Tone.ok, title = AppI18n.s(R.string.i18n_onboard_0012),
+                        subtitle = AppI18n.s(R.string.i18n_onboard_0013), onClick = onOpenDonate, trailingChevron = true)
                     SettingsOverviewRow(icon = SettingIcon.School, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0340),
                         subtitle = AppI18n.f(R.string.i18n_main_0341, BuildConfig.VERSION_NAME), onClick = onOpenAbout, trailingChevron = true)
                 }

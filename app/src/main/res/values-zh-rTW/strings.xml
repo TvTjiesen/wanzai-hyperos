@@ -2263,4 +2263,17 @@
     <string name="i18n_ui_0119">回放課程未匹配</string>
     <string name="i18n_ui_0120">不以另一門課代替未知課程。</string>
     <string name="i18n_ui_0121">選擇智雲課程</string>
+    <string name="i18n_onboard_0001">首次安裝引導</string>
+    <string name="i18n_onboard_0002">重新觀看引導頁與硬體檢測</string>
+    <string name="i18n_onboard_0003">簡短現象與重現步驟（最多 160 字）</string>
+    <string name="i18n_onboard_0004">完整《用戶協議》</string>
+    <string name="i18n_onboard_0005">完整《隱私政策》</string>
+    <string name="i18n_onboard_0006">手機型號</string>
+    <string name="i18n_onboard_0007">系統版本</string>
+    <string name="i18n_onboard_0008">處理器平台</string>
+    <string name="i18n_onboard_0009">記憶體容量</string>
+    <string name="i18n_onboard_0010">問題回饋與診斷</string>
+    <string name="i18n_onboard_0011">脫敏裝置資訊與問題提交</string>
+    <string name="i18n_onboard_0012">支持開發者</string>
+    <string name="i18n_onboard_0013">開源免費 · 自願贊助（愛發電）</string>
 </resources>

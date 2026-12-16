@@ -146,4 +146,10 @@ object AboutLinks {
 
     /** 他的酷安主页（同一处来源）。 */
     const val coolapk = "https://www.coolapk.com/u/22174009"
+
+    /** 爱发电主页链接；作者正式提供前保持为空，绝不编造收款链接或二维码。 */
+    const val afdianUrl = ""
+
+    /** 问题反馈 GitHub Issues 入口。 */
+    const val feedbackIssuesUrl = "https://github.com/TvTjiesen/wanzai-hyperos/issues"
 }

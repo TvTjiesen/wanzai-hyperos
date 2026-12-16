@@ -1,120 +1,45 @@
 package com.muyao.wanzaihyperos.ui.about
 
-import com.muyao.wanzaihyperos.R
-import com.muyao.wanzaihyperos.data.AppI18n
-
-/**
- * 一份法律文本里的一节：小标题 + 正文。
- *
- * 用「节」而不是一整段长文，是因为这两份东西实际会被读者当**查证工具**用
- * （「你没说我会上传吧？」），分节 + 小标题才找得到要的那一条。
- */
+/** 本地离线法律文本的一节，保持法律页及现有测试的公共契约。 */
 data class LegalSection(
     val title: String,
     val body: String,
 )
 
-/**
- * 用户协议与隐私政策的正文（2026-12-09 同步更新：涵盖演示模式、实况提醒与多源加密）。
- *
- * ## 为什么写在源码里，不做远程文档
- *
- * 断网、学校门户抽风、GitHub 被墙，这三种情况都可能发生，而这两份东西是
- * **用户点进来就要读到**的。写成本地常量最稳，代价是改一次要发一个版本 ——
- * 可接受：它们只应随真正的行为变化而变。
- *
- * ## 写的时候守着三条
- *
- * 1. **只写代码真做得到的事**。权限清单来自 `AndroidManifest.xml`，网络域名来自
- *    `data/` 下的常量（全部 `*.hzcu.edu.cn`），备份字段来自 `PrefsBackup.WHITELIST`，
- *    凭据存储来自 `session/SecureStore.kt`。没有一条是「业内通常如此」。
- * 2. **不写做不到的背书**。这是产品文案，不是法律意见。
- * 3. **不承诺做不到的事**。比如不写「绝不出现任何错误」——抓来的数据可能延迟，
- *    这一条必须如实写进免责。
- */
-object LegalText {
+/** 正式发布口径；“正式”指本客户端文案，不代表学校官方背书。 */
+object LegalOfficialNotice {
+    const val termsTitle: String = "用户协议与免责声明"
+    const val privacyTitle: String = "隐私政策"
+    const val clientNature: String = "柒合院是免费、开源的非官方校园聚合客户端，不隶属于学校官方，亦不代表学校发布信息或作出承诺。学校及相关服务的名称、标识与数据权益归各自权利人所有。"
+    const val credentials: String = "本应用仅在本地使用 Android Keystore 保护的密钥加密保存凭据，凭据只留在这台手机上，不会上传至开发者服务器。用户主动登录时，必要的认证信息仅用于向学校官方服务完成认证。"
+    const val diagnostics: String = "诊断反馈仅在用户主动触发并明确同意后生成，生成前进行脱敏，并展示与复制内容一致的预览。不会读取原始系统日志、导出凭据或自动上传诊断报告；用户可自行检查、复制并决定是否提交。"
+}
 
+/** 本地结构化正文，不依赖网络或 Android 资源，离线及 JVM 测试均可读取。 */
+object LegalText {
     val terms: List<LegalSection>
         get() = listOf(
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0015),
-            body = AppI18n.s(R.string.i18n_about_0016),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0017),
-            body = AppI18n.s(R.string.i18n_about_0018),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0019),
-            body = AppI18n.s(R.string.i18n_about_0020),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0021),
-            body = AppI18n.s(R.string.i18n_about_0022),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0023),
-            body = AppI18n.s(R.string.i18n_about_0024),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0025),
-            body = AppI18n.s(R.string.i18n_about_0026),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0027),
-            body = AppI18n.s(R.string.i18n_about_0028),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0029),
-            body = AppI18n.s(R.string.i18n_about_0030),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0031),
-            body = AppI18n.s(R.string.i18n_about_0032),
-        ),
-    )
+            LegalSection("一、客户端性质与适用范围", LegalOfficialNotice.clientNature),
+            LegalSection("二、使用规则与账号责任", "请仅使用本人有权使用的账号，并遵守学校账号管理、网络安全及相关服务规则。用户应自主判断使用行为的合规性并承担账号合规使用责任，不得冒用账号、绕过权限、滥用接口或干扰校园服务。"),
+            LegalSection("三、数据来源与准确性", "校园数据来自学校既有接口，可能因同步延迟、接口调整、维护中断或网络异常而不完整或暂不可用。课表、成绩、通知及签到结果应以学校官方系统及正式通知为准；本应用不保证持续可用或数据实时准确。"),
+            LegalSection("四、数智体育会话互斥", "数智体育服务可能采用单会话或设备互斥机制。在本应用与官方客户端之间切换登录，可能使另一端会话失效并要求重新登录。本应用不规避该限制，请合理安排登录与使用。"),
+            LegalSection("五、功能边界与风险提示", "本应用为信息聚合与便捷访问工具，不替代学校正式业务办理。请自行核对重要事项并预留处理时间；因上游服务异常或用户不当使用产生的问题，应按实际原因与适用规则处理。本说明不排除依法不得免除的责任。"),
+            LegalSection("六、演示与本地功能", "演示模式使用合成数据，不代表真实学业记录。本地提醒受系统权限、电量管理与网络状态影响，不构成必达承诺。请勿仅依赖本应用安排考试、选课或其他重要事务。"),
+            LegalSection("七、开源与自愿支持", "柒合院完全免费且开源。捐赠纯属自愿，不购买任何付费权益，不影响普通用户使用，也不构成持续维护或响应时效承诺。第三方开源组件遵循各自许可证。"),
+            LegalSection("八、协议更新与联系", "功能和服务边界变化时，本地协议随应用版本更新。请在使用前阅读当前版本说明；如有问题，可主动通过项目反馈入口联系开发者，反馈时勿提供账号、密码或其他敏感信息。"),
+        )
 
     val privacy: List<LegalSection>
         get() = listOf(
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0033),
-            body = AppI18n.s(R.string.i18n_about_0034),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0035),
-            body = AppI18n.s(R.string.i18n_about_0036),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0037),
-            body = AppI18n.s(R.string.i18n_about_0038),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0039),
-            body = AppI18n.s(R.string.i18n_about_0040),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0041),
-            body = AppI18n.s(R.string.i18n_about_0042),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0043),
-            body = AppI18n.s(R.string.i18n_about_0044),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0045),
-            body = AppI18n.s(R.string.i18n_about_0046),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0047),
-            body = AppI18n.s(R.string.i18n_about_0048),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0049),
-            body = AppI18n.s(R.string.i18n_about_0050),
-        ),
-        LegalSection(
-            title = AppI18n.s(R.string.i18n_about_0051),
-            body = AppI18n.s(R.string.i18n_about_0052),
-        ),
-    )
+            LegalSection("一、凭据仅在本机加密保存", LegalOfficialNotice.credentials),
+            LegalSection("二、校园请求的去向", "校园业务网络请求直连学校官方校园域名（hzcu.edu.cn 及其子域），不经开发者服务器转发。主动打开 GitHub、爱发电等外链时，由系统浏览器访问对应平台，并适用该平台的隐私规则。"),
+            LegalSection("三、无第三方追踪", "本应用没有统计追踪 SDK，不进行第三方追踪、广告画像或静默日志上传。不会上传校园业务数据至开发者服务器，也不将其用于广告或出售。"),
+            LegalSection("四、本地缓存与使用设置", "为显示课表等功能，本应用可能在本机缓存必要业务数据，并保存主题、语言及渲染偏好。此类本地数据用于提供用户选择的功能，不作为远程分析资料。"),
+            LegalSection("五、主动诊断与反馈", LegalOfficialNotice.diagnostics),
+            LegalSection("六、诊断字段与最小化", "经同意的诊断仅包含应用版本、设备制造商与型号、系统版本、芯片、屏幕密度及非敏感渲染设置，可附问题分类和简短现象。近期内存错误记录仅含安全类别、时间戳、状态码或异常类名，不包含堆栈、请求地址或错误消息。"),
+            LegalSection("七、备份与分享", "设置备份只导出受限的可迁移外观设置，不包含密码、认证令牌、会话 Cookie 或学业记录。复制或提交反馈前请再次确认预览；主动提交至外部平台的内容可能公开，请勿自行补入个人信息。"),
+            LegalSection("八、权限与本地提醒", "权限仅用于用户启用的相关功能。通知与实况提醒的展示受系统设置控制；请根据使用环境选择通知隐私选项。拒绝非必要权限不影响其他无关功能。"),
+            LegalSection("九、管理与删除", "用户可通过应用提供的退出登录、缓存管理等入口管理本地数据，或使用系统的应用数据管理功能。已主动提交到外部平台的反馈，应通过对应平台管理。"),
+            LegalSection("十、政策变化", "本政策随应用实际行为更新，不作学校官方背书。若对数据处理有疑问，请通过项目反馈入口联系开发者，并避免发送任何凭据或个人学业记录。"),
+        )
 }

@@ -97,6 +97,8 @@ fun AboutPage(
     onOpenTerms: () -> Unit = {},
     /** 隐私政策（三级页）。 */
     onOpenPrivacy: () -> Unit = {},
+    /** 重新观看首次安装引导（三级页，不重置偏好）。 */
+    onReplayOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -213,6 +215,13 @@ fun AboutPage(
                     subtitle = "TvTjiesen",
                     avatar = true,
                     onClick = onOpenAuthor,
+                )
+                RowDivider()
+                AboutRow(
+                    mark = MarkIcon.App,
+                    title = AppI18n.s(R.string.i18n_onboard_0001),
+                    subtitle = AppI18n.s(R.string.i18n_onboard_0002),
+                    onClick = onReplayOnboarding,
                 )
             }
 

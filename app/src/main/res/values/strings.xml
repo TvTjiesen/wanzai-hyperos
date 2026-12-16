@@ -2263,4 +2263,17 @@
     <string name="i18n_ui_0119">回放课程未匹配</string>
     <string name="i18n_ui_0120">不以另一门课代替未知课程。</string>
     <string name="i18n_ui_0121">选择智云课程</string>
+    <string name="i18n_onboard_0001">首次安装引导</string>
+    <string name="i18n_onboard_0002">重新观看引导页与硬件检测</string>
+    <string name="i18n_onboard_0003">简短现象与复现步骤（最多 160 字）</string>
+    <string name="i18n_onboard_0004">完整《用户协议》</string>
+    <string name="i18n_onboard_0005">完整《隐私政策》</string>
+    <string name="i18n_onboard_0006">手机型号</string>
+    <string name="i18n_onboard_0007">系统版本</string>
+    <string name="i18n_onboard_0008">处理器平台</string>
+    <string name="i18n_onboard_0009">运行内存</string>
+    <string name="i18n_onboard_0010">问题反馈与诊断</string>
+    <string name="i18n_onboard_0011">脱敏设备信息与问题提交</string>
+    <string name="i18n_onboard_0012">支持开发者</string>
+    <string name="i18n_onboard_0013">开源免费 · 自愿赞助（爱发电）</string>
 </resources>

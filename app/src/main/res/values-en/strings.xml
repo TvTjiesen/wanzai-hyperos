@@ -2263,4 +2263,17 @@
     <string name="i18n_ui_0119">Replay Course Not Matched</string>
     <string name="i18n_ui_0120">Unknown courses are not replaced with another course.</string>
     <string name="i18n_ui_0121">Select Zhiyun Course</string>
+    <string name="i18n_onboard_0001">First-run Guide</string>
+    <string name="i18n_onboard_0002">Replay onboarding and hardware check</string>
+    <string name="i18n_onboard_0003">Brief symptom and repro steps (max 160 chars)</string>
+    <string name="i18n_onboard_0004">Full Terms of Use</string>
+    <string name="i18n_onboard_0005">Full Privacy Policy</string>
+    <string name="i18n_onboard_0006">Device Model</string>
+    <string name="i18n_onboard_0007">Android Version</string>
+    <string name="i18n_onboard_0008">Processor Platform</string>
+    <string name="i18n_onboard_0009">Memory (RAM)</string>
+    <string name="i18n_onboard_0010">Feedback &amp; Diagnostics</string>
+    <string name="i18n_onboard_0011">Redacted diagnostics and issue reporting</string>
+    <string name="i18n_onboard_0012">Support Developer</string>
+    <string name="i18n_onboard_0013">Free &amp; open source · Voluntary Afdian sponsorship</string>
 </resources>

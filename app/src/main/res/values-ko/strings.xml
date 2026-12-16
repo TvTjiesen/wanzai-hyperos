@@ -2263,4 +2263,17 @@
     <string name="i18n_ui_0119">다시보기 과목 미일치</string>
     <string name="i18n_ui_0120">알 수 없는 과목을 다른 과목으로 대체하지 않습니다.</string>
     <string name="i18n_ui_0121">지윈 과목 선택</string>
+    <string name="i18n_onboard_0001">초기 설치 가이드</string>
+    <string name="i18n_onboard_0002">온보딩 및 하드웨어 감지 다시 보기</string>
+    <string name="i18n_onboard_0003">간단한 증상 및 재현 단계 (최대 160자)</string>
+    <string name="i18n_onboard_0004">이용약관 전문</string>
+    <string name="i18n_onboard_0005">개인정보 처리방침 전문</string>
+    <string name="i18n_onboard_0006">기기 모델</string>
+    <string name="i18n_onboard_0007">시스템 버전</string>
+    <string name="i18n_onboard_0008">프로세서 플랫폼</string>
+    <string name="i18n_onboard_0009">메모리 (RAM)</string>
+    <string name="i18n_onboard_0010">피드백 및 진단</string>
+    <string name="i18n_onboard_0011">비식별 기기 진단 및 이슈 제보</string>
+    <string name="i18n_onboard_0012">개발자 후원</string>
+    <string name="i18n_onboard_0013">무료 오픈소스 · 자발적 후원 (Afdian)</string>
 </resources>

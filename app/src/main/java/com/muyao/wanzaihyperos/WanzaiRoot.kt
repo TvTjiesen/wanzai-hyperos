@@ -610,12 +610,37 @@ fun WanzaiApp(
                     label = "onboardingOrLogin",
                 ) { onboarding ->
                     if (onboarding) {
+                        val onboardingContext = androidx.compose.ui.platform.LocalContext.current
                         com.muyao.wanzaihyperos.ui.login.OnboardingGuide(
                             onFinishToLogin = {
                                 UiPrefs.saveOnboardingSeen(true)
                                 uiState.showOnboardingOverride = false
                             },
                             onEnterDemo = enterDemo,
+                            onSelectLanguage = { langId ->
+                                com.muyao.wanzaihyperos.ui.main.pages.applyAppLanguage(
+                                    onboardingContext,
+                                    com.muyao.wanzaihyperos.ui.main.pages.AppLanguageChoice.of(langId),
+                                )
+                            },
+                            onApplyGlassPreset = { mode, quality ->
+                                UiPrefs.applyRecommendedGlass(mode, quality)
+                                com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
+                                com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
+                            },
+                            onOpenAccountSetup = { target ->
+                                UiPrefs.saveOnboardingSeen(true)
+                                uiState.showOnboardingOverride = false
+                                when (target) {
+                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS -> Unit
+                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.TRONCLASS -> backStack.add(Route.TronHome())
+                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.JW -> backStack.add(Route.Jw)
+                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52 -> backStack.add(Route.CjhHome)
+                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.SZTY -> backStack.add(Route.Szty)
+                                }
+                            },
+                            onOpenFullTerms = { backStack.add(Route.Terms) },
+                            onOpenFullPrivacy = { backStack.add(Route.Privacy) },
                         )
                     } else {
                         LoginPage(
@@ -740,6 +765,8 @@ fun WanzaiApp(
                     onOpenTodos = { backStack.add(Route.TodoBoard) },
                     onOpenAbout = { backStack.add(Route.About) },
                     onOpenPreferences = { backStack.add(Route.Preferences) },
+                    onOpenDonate = { backStack.add(Route.Donate) },
+                    onOpenFeedback = { backStack.add(Route.Feedback) },
                     onOpenCrop = { backStack.add(Route.WallpaperCrop) },
                     onOpenAccounts = { backStack.add(Route.AccountSources) },
                     // 返回栈深度：设置页账号聚合行按它重算（B4-06 第 1 处真缺陷）
@@ -841,6 +868,91 @@ fun WanzaiApp(
                     onOpenAuthor = { backStack.add(Route.Author) },
                     onOpenTerms = { backStack.add(Route.Terms) },
                     onOpenPrivacy = { backStack.add(Route.Privacy) },
+                    onReplayOnboarding = { backStack.add(Route.OnboardingReplay) },
+                )
+            }
+
+            entry<Route.OnboardingReplay> {
+                val replayContext = androidx.compose.ui.platform.LocalContext.current
+                com.muyao.wanzaihyperos.ui.login.OnboardingGuide(
+                    onFinishToLogin = { backStack.removeLastOrNull() },
+                    onEnterDemo = { backStack.removeLastOrNull() },
+                    replayMode = true,
+                    onReplayClose = { backStack.removeLastOrNull() },
+                    onSelectLanguage = { langId ->
+                        com.muyao.wanzaihyperos.ui.main.pages.applyAppLanguage(
+                            replayContext,
+                            com.muyao.wanzaihyperos.ui.main.pages.AppLanguageChoice.of(langId),
+                        )
+                    },
+                    onApplyGlassPreset = { mode, quality ->
+                        UiPrefs.applyRecommendedGlass(mode, quality)
+                        com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
+                        com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
+                    },
+                    onOpenAccountSetup = { target ->
+                        when (target) {
+                            com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS -> backStack.add(Route.AccountSources)
+                            com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.TRONCLASS -> backStack.add(Route.TronHome())
+                            com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.JW -> backStack.add(Route.Jw)
+                            com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52 -> backStack.add(Route.CjhHome)
+                            com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.SZTY -> backStack.add(Route.Szty)
+                        }
+                    },
+                    onOpenFullTerms = { backStack.add(Route.Terms) },
+                    onOpenFullPrivacy = { backStack.add(Route.Privacy) },
+                )
+            }
+
+            entry<Route.Donate> {
+                com.muyao.wanzaihyperos.ui.about.DonatePage(
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+
+            entry<Route.Feedback> {
+                val fbContext = androidx.compose.ui.platform.LocalContext.current
+                com.muyao.wanzaihyperos.ui.about.FeedbackPage(
+                    onBack = { backStack.removeLastOrNull() },
+                    snapshotProvider = {
+                        val hw = com.muyao.wanzaihyperos.data.DeviceCapability.inspect(fbContext)
+                        val dm = fbContext.resources.displayMetrics
+                        val bucket = when {
+                            dm.densityDpi >= 560 -> "xxxhdpi"
+                            dm.densityDpi >= 420 -> "xxhdpi"
+                            dm.densityDpi >= 320 -> "xhdpi"
+                            dm.densityDpi >= 240 -> "hdpi"
+                            else -> "mdpi"
+                        }
+                        com.muyao.wanzaihyperos.ui.about.DiagnosticSnapshot(
+                            versionName = BuildConfig.VERSION_NAME,
+                            versionCode = BuildConfig.VERSION_CODE.toLong(),
+                            buildType = BuildConfig.BUILD_TYPE,
+                            manufacturer = hw.manufacturer,
+                            model = hw.model,
+                            androidRelease = hw.androidRelease,
+                            apiLevel = hw.sdkInt,
+                            soc = hw.socModel.ifBlank { "unknown" },
+                            screenDensity = dm.density,
+                            densityBucket = bucket,
+                            glassMode = UiPrefs.glassMode,
+                            glassQuality = UiPrefs.themeCustomization.glassQuality,
+                            languageTag = UiPrefs.appLanguage,
+                            animationsEnabled = com.muyao.wanzaihyperos.ui.design.MotionPrefs.animationsEnabled,
+                            reduceTransparency = com.muyao.wanzaihyperos.ui.design.MotionPrefs.reduceTransparency,
+                            recentErrors = com.muyao.wanzaihyperos.ui.about.DiagnosticBundle.recentErrors(),
+                        )
+                    },
+                    onOpenIssues = {
+                        runCatching {
+                            fbContext.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(com.muyao.wanzaihyperos.data.AboutLinks.feedbackIssuesUrl),
+                                ),
+                            )
+                        }
+                    },
                 )
             }
 
