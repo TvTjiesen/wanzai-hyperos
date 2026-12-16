@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import com.muyao.wanzaihyperos.data.ListMeta
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyBroadcastItems
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyFreshnessLabel
-import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyHeroLabel
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,9 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.muyao.wanzaihyperos.nav.HomeMorphState
+import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.app.AppGraph
 import com.muyao.wanzaihyperos.R
-import com.muyao.wanzaihyperos.data.CountValue
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.cjh52.Cjh52Notice
 import com.muyao.wanzaihyperos.data.cjh52.Lecture
@@ -69,6 +68,7 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 消息板塊：消息與新聞分兩段。
@@ -102,6 +102,7 @@ fun NotifySectionPage(
     onFilterChange: (Int) -> Unit = {},
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
     listPositions: MutableMap<String, Pair<Int, Int>> = remember { mutableMapOf() },
+    morphState: HomeMorphState? = null,
 ) {
     val newsState by graph.news.news.collectAsVisibleStateWithLifecycle()
     val broadcastState by graph.broadcasts.state.collectAsVisibleStateWithLifecycle()
@@ -144,6 +145,9 @@ fun NotifySectionPage(
     val lectureHasMore by graph.lectures.hasMore.collectAsVisibleStateWithLifecycle()
     LaunchedEffect(pageActive, entryOwner, entryGate, refreshGate) {
         if (!pageActive) return@LaunchedEffect
+        graph.notices.restoreSnapshot()
+        graph.lectures.restoreSnapshot()
+        graph.broadcasts.restoreSnapshot()
         if (entryGate.claim("notify", entryOwner)) {
             graph.fetch { graph.rollcall.refresh() }
             graph.fetch { graph.todoBoard.refresh() }
@@ -159,33 +163,38 @@ fun NotifySectionPage(
                 }
             }
             if (refreshGate.claim("system-announcements", graph.broadcasts.state.value, now)) {
-                graph.fetch { graph.broadcasts.refresh() }
+                graph.fetch { graph.broadcasts.refresh(silent = graph.broadcasts.state.value !is ListState.FirstLoad) }
             }
             // 只刷**当前正在看**的那份来源：没在看的那份不必替它拉数据，
             // 既省一次请求，也避免学工平台的会话被无谓地消耗。
             if (noticeSource == NOTICE_SOURCE_DAILY &&
                 refreshGate.claim("daily-notices", graph.notices.state.value, now)
             ) {
-                graph.fetch { graph.notices.refresh() }
+                graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
             }
             if (noticeSource == NOTICE_SOURCE_LECTURE &&
                 refreshGate.claim("lectures", graph.lectures.state.value, now)
             ) {
-                graph.fetch { graph.lectures.refresh() }
+                graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
             }
-            graph.fetch { graph.unread.refresh() }
             kotlinx.coroutines.delay(60_000)
         }
     }
 
     LaunchedEffect(noticeSource, pageActive, entryOwner) {
         if (!pageActive) return@LaunchedEffect
-        // 切到某个来源时立刻拉一次，而不是等下一轮 60 秒轮询 ——
-        // 用户刚点完胶囊却看到「正在取得…」转一整分钟是不能接受的。
         when (noticeSource) {
-            NOTICE_SOURCE_DAILY -> graph.fetch { graph.notices.refresh() }
-            NOTICE_SOURCE_LECTURE -> graph.fetch { graph.lectures.refresh() }
-            else -> Unit
+            NOTICE_SOURCE_DAILY -> graph.notices.restoreSnapshot()
+            NOTICE_SOURCE_LECTURE -> graph.lectures.restoreSnapshot()
+        }
+        val now = System.currentTimeMillis()
+        when (noticeSource) {
+            NOTICE_SOURCE_DAILY -> if (refreshGate.claim("daily-notices", graph.notices.state.value, now)) {
+                graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
+            }
+            NOTICE_SOURCE_LECTURE -> if (refreshGate.claim("lectures", graph.lectures.state.value, now)) {
+                graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
+            }
         }
     }
 
@@ -247,7 +256,7 @@ fun NotifySectionPage(
     }
     val pendingCount: Int? =
         if (rollCount != null && todoCount != null) rollCount + todoCount else null
-    val sourceLabel = when (filter) { 1 -> "待处理"; 3 -> "校园新闻"; 4 -> "学校公告"; else -> "通知" }
+    val sourceLabel = when (filter) { 1 -> AppI18n.s(R.string.i18n_main_0237); 3 -> AppI18n.s(R.string.i18n_main_0238); 4 -> AppI18n.s(R.string.i18n_main_0239); else -> AppI18n.s(R.string.i18n_data_0068) }
     val currentStates: List<ListState<*>> = when (filter) {
         1 -> listOf(rollState, todoState)
         3 -> listOf(newsGroupsState, newsState)
@@ -264,12 +273,12 @@ fun NotifySectionPage(
         else -> com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Idle
     }
     val sourceDescription = when (filter) {
-        1 -> com.muyao.wanzaihyperos.ui.common.listStateDescription("签到", rollState) + "\n" +
-            com.muyao.wanzaihyperos.ui.common.listStateDescription("待办", todoState)
-        3 -> com.muyao.wanzaihyperos.ui.common.listStateDescription("新闻", newsState)
-        4 -> com.muyao.wanzaihyperos.ui.common.listStateDescription("公告", broadcastState)
+        1 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_data_0059), rollState) + "\n" +
+            com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_data_0060), todoState)
+        3 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_main_0240), newsState)
+        4 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_net_0061), broadcastState)
         else -> com.muyao.wanzaihyperos.ui.common.listStateDescription(
-            if (noticeSource == NOTICE_SOURCE_DAILY) "日常通知" else "爱讲座",
+            if (noticeSource == NOTICE_SOURCE_DAILY) AppI18n.s(R.string.i18n_demo_0040) else AppI18n.s(R.string.i18n_app_0019),
             if (noticeSource == NOTICE_SOURCE_DAILY) noticeState else lectureState,
         )
     }
@@ -285,19 +294,11 @@ fun NotifySectionPage(
                     4 -> graph.broadcasts.refresh()
                     else -> Unit
                 }
-                graph.unread.refresh(force = true)
             } finally { refreshing = false }
         }
     }
 
-    // ── 英雄区副行（设计稿 v2.1：「未读 8 · 09:40」）──────────────────────
-    // 两个数都必须是**真数据**，任何一个取不到就把那一半省掉（`data/ListState.kt` 红线：
-    // 未知不得当成 0，更不得编一个像样的数字）。两组都拿不到时整行不画 ——
-    // 空字符串走 [LargeTitle] 的 `subtitle.isEmpty()` 分支，副行自然消失。
-    val unreadState by graph.unread.state.collectAsVisibleStateWithLifecycle()
-    val heroUnread = (unreadState.value as? CountValue.Known)?.value
-    // 「这一份是什么时候的」：取**这一次成功取数**的时间（ListState.Content.updatedAtMillis），
-    // 不是「现在」。取不到就只写未读，不编一个像样的钟点（同一条红线）。
+    // 副行只显示当前通知来源最近成功取数的时间。
     val heroClock: String = (if (noticeSource == NOTICE_SOURCE_DAILY) noticeState else lectureState)
         .let { (it as? ListState.Content)?.meta?.updatedAtMillis }
         ?.let { millis ->
@@ -306,7 +307,7 @@ fun NotifySectionPage(
             .toLocalTime()
             .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
     }.orEmpty()
-    val heroSubtitle = notifyHeroLabel(heroUnread, unreadState.stale, heroClock)
+    val heroSubtitle = heroClock
 
     // 下拉只更新当前分类，通知保留已加载窗口，内容原地不动。
     // ⚠️ contentPadding 只影响下拉指示器的位置，不给内容加 padding ——
@@ -319,7 +320,7 @@ fun NotifySectionPage(
         // 四句气泡文案的默认值是英文（Pull down to refresh / Release to refresh /
         // Refreshing... / Refreshed successfully）—— 真机上那行字就是「Refreshing...」，
         // 中文界面里冒出一句英文。顺序是 下拉 / 松开 / 正在刷 / 刷完了。
-        refreshTexts = listOf("下拉刷新", "松开手就刷", "正在刷新…", "刷完了"),
+        refreshTexts = listOf(AppI18n.s(R.string.i18n_main_0161), AppI18n.s(R.string.i18n_main_0162), AppI18n.s(R.string.i18n_main_0163), AppI18n.s(R.string.i18n_main_0164)),
     ) {
         LazyColumn(
             state = pilot.listState,
@@ -351,10 +352,8 @@ fun NotifySectionPage(
                 // 2026-11-07 按设计稿 v2.1 复刻首屏英雄区：
                 // 「校园消息 / 消息与动态 / 未读 8 · 09:40」三行 + 一条分隔线。
                 // 副行是**服务端口径的未读数 + 这一份的时间**，取不到就整行不画（不编）。
-                kicker = "通知 · 待办 · 动态",
-                // 设计稿里顶栏小标题与首屏大字**不是同一句话**：顶栏「消息」、首屏「消息与动态」。
-                // 折叠后顶栏接的仍是 `LocalLargeTitle`（板块名），这里只换首屏那颗大字。
-                heroTitle = "校园消息",
+                kicker = "",
+                heroTitle = AppI18n.s(R.string.i18n_main_0241),
                 subtitle = heroSubtitle,
                 divider = true,
             )
@@ -373,18 +372,19 @@ fun NotifySectionPage(
 
             if (filter == 1) {
                 item(key = "todo-header") {
-                    SectionHeader(text = "需要处理", trailing = pendingCount?.toString() ?: "—")
+                    SectionHeader(text = AppI18n.s(R.string.i18n_main_0242), icon = MarkIcon.Warn, trailing = pendingCount?.toString() ?: "—")
                 }
                 item(key = "roll-state") {
                     when (val s = rollState) {
                         is ListState.Content -> Column {
                             ListFreshness(s.meta) { graph.fetch { graph.rollcall.refresh() } }
-                            if (openRollcalls.isEmpty()) StatusHint("当前没有可签到的课程。")
+                            if (openRollcalls.isEmpty()) StatusHint(AppI18n.s(R.string.i18n_main_0243))
                             openRollcalls.forEach { r ->
                                 PendingRow(
-                                    title = r.title.ifBlank { "现在可以签到" },
-                                    subtitle = if (r.endTime.isBlank()) r.sourceLabel else "截止 ${r.endTime} · ${r.sourceLabel}",
-                                    action = "去签到",
+                                    title = r.title.ifBlank { AppI18n.s(R.string.i18n_main_0191) },
+                                    subtitle = if (r.endTime.isBlank()) r.sourceLabel else AppI18n.f(R.string.i18n_main_0244, r.endTime, r.sourceLabel),
+                                    action = AppI18n.s(R.string.i18n_main_0182),
+                                    prominent = true,
                                     onClick = onOpenRollcall,
                                 )
                                 ThinDivider()
@@ -392,11 +392,11 @@ fun NotifySectionPage(
                         }
                         is ListState.Empty -> Column {
                             ListFreshness(s.meta) { graph.fetch { graph.rollcall.refresh() } }
-                            StatusHint("当前没有可签到的课程。")
+                            StatusHint(AppI18n.s(R.string.i18n_main_0243))
                         }
-                        is ListState.SessionExpired -> StatusError("学在城院登录已失效", "签到暂时无法取得。", "管理账号", onOpenAccounts)
-                        is ListState.Failed -> StatusError("签到还没取到", s.error.userText, "查看签到", onOpenRollcall)
-                        is ListState.FirstLoad -> StatusHint("正在取得签到…")
+                        is ListState.SessionExpired -> StatusError(AppI18n.s(R.string.i18n_main_0245), AppI18n.s(R.string.i18n_main_0246), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
+                        is ListState.Failed -> StatusError(AppI18n.s(R.string.i18n_main_0248), s.error.userText, AppI18n.s(R.string.i18n_main_0249), onOpenRollcall)
+                        is ListState.FirstLoad -> StatusHint(AppI18n.s(R.string.i18n_main_0250))
                     }
                 }
                 item(key = "todo-card") {
@@ -407,35 +407,34 @@ fun NotifySectionPage(
                                 GroupHead(
                                     name = group.source.label,
                                     count = group.items.size,
-                                    note = "总数 " + (if (group.failed || group.total == null) "—" else group.countText) +
-                                        " · 已加载 " + group.items.size + " 条",
+                                    note = "",
                                 )
                                 if (group.failed) {
-                                    StatusError("这一来源还没取到", group.error.orEmpty(), "查看待办", onOpenTodos)
+                                    StatusError(AppI18n.s(R.string.state_error_title), group.error.orEmpty(), AppI18n.s(R.string.i18n_main_0251), onOpenTodos)
                                 } else if (group.items.isEmpty()) {
-                                    StatusHint(if (group.total == 0) "这个来源没有待办。" else "这个来源当前未加载到待办，总数尚不确定。")
+                                    StatusHint(AppI18n.s(R.string.i18n_main_0252))
                                 }
-                                group.items.take(2).forEach { t ->
+                                group.items.take(2).forEachIndexed { idx, t ->
                                     PendingRow(
                                         title = t.title,
                                         subtitle = listOfNotNull(t.subtitle.takeIf { it.isNotBlank() }, t.timeText.takeIf { it.isNotBlank() }).joinToString(" · "),
-                                        action = "查看",
+                                        action = AppI18n.s(R.string.i18n_main_0206),
                                         onClick = onOpenTodos,
                                     )
                                     ThinDivider()
                                 }
                                 if (group.items.size > 2 || group.hasMore) {
-                                    TextButton("查看这一来源的更多待办", onClick = onOpenTodos, modifier = Modifier.heightIn(min = 48.dp))
+                                    TextButton(AppI18n.s(R.string.i18n_main_0253), onClick = onOpenTodos, modifier = Modifier.heightIn(min = 48.dp))
                                 }
                             }
                         }
                         is ListState.Empty -> Column {
                             ListFreshness(s.meta) { graph.fetch { graph.todoBoard.refresh() } }
-                            StatusHint("没有待办。")
+                            StatusHint(AppI18n.s(R.string.i18n_main_0252))
                         }
-                        is ListState.SessionExpired -> StatusError("待办来源登录已失效", "请在账号管理检查门户与学在城院。", "管理账号", onOpenAccounts)
-                        is ListState.Failed -> StatusError("待办还没取到", s.error.userText, "查看待办", onOpenTodos)
-                        is ListState.FirstLoad -> StatusHint("正在取得双源待办…")
+                        is ListState.SessionExpired -> StatusError(AppI18n.s(R.string.i18n_main_0207), AppI18n.s(R.string.i18n_main_0254), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
+                        is ListState.Failed -> StatusError(AppI18n.s(R.string.i18n_main_0255), s.error.userText, AppI18n.s(R.string.i18n_main_0251), onOpenTodos)
+                        is ListState.FirstLoad -> StatusHint(AppI18n.s(R.string.i18n_main_0256))
                     }
                 }
             }
@@ -461,33 +460,33 @@ fun NotifySectionPage(
                 // 所以在这里刷新之后进那一页也是新数据，不会两处打架。
                 item(key = "daily-header") {
                     GroupHead(
-                        name = "日常通知",
+                        name = AppI18n.s(R.string.i18n_demo_0040),
                         count = (noticeState as? ListState.Content)?.items?.size,
-                        note = "学生服务 · 实时更新",
+                        note = "",
                     )
                 }
                 when (val s = noticeState) {
-                    is ListState.FirstLoad -> item(key = "daily-loading") { StatusHint("正在取得日常通知…") }
+                    is ListState.FirstLoad -> item(key = "daily-loading") { StatusHint(AppI18n.s(R.string.i18n_main_0257)) }
                     is ListState.SessionExpired -> item(key = "daily-expired") {
-                        StatusError("学工平台登录已失效", "请到应用页打开一次智慧学工以重新激活。", "管理账号", onOpenAccounts)
+                        StatusError(AppI18n.s(R.string.i18n_main_0258), AppI18n.s(R.string.i18n_main_0259), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
                     }
                     is ListState.Failed -> item(key = "daily-failed") {
-                        StatusError("取不到日常通知", s.error.userText, "重试") {
-                            graph.fetch { graph.notices.refresh() }
+                        StatusError(AppI18n.s(R.string.i18n_main_0260), s.error.userText, AppI18n.s(R.string.action_retry)) {
+                            graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
                         }
                     }
                     is ListState.Empty -> item(key = "daily-empty") {
                         Column {
-                            ListFreshness(s.meta) { graph.fetch { graph.notices.refresh() } }
-                            StatusHint("暂时没有日常通知。")
+                            ListFreshness(s.meta) { graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) } }
+                            StatusHint(AppI18n.s(R.string.i18n_main_0261))
                         }
                     }
                     is ListState.Content -> {
                         item(key = "daily-freshness") {
-                            ListFreshness(s.meta) { graph.fetch { graph.notices.refresh() } }
+                            ListFreshness(s.meta) { graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) } }
                         }
                         if (s.items.isEmpty()) {
-                            item(key = "daily-none") { StatusHint("暂时没有日常通知。") }
+                            item(key = "daily-none") { StatusHint(AppI18n.s(R.string.i18n_main_0261)) }
                         } else {
                             s.items.forEachIndexed { index, notice ->
                                 val itemKey = "daily-${notice.id}"
@@ -508,33 +507,33 @@ fun NotifySectionPage(
                 // 报名/取消报名是写操作，这里只读；要报名走「去原站报名」。
                 item(key = "lecture-header") {
                     GroupHead(
-                        name = "爱讲座",
+                        name = AppI18n.s(R.string.i18n_app_0019),
                         count = (lectureState as? ListState.Content)?.items?.size,
-                        note = "CJH52 · 报名请去原站",
+                        note = AppI18n.s(R.string.i18n_main_0262),
                     )
                 }
                 when (val s = lectureState) {
-                    is ListState.FirstLoad -> item(key = "lecture-loading") { StatusHint("正在取得讲座…") }
+                    is ListState.FirstLoad -> item(key = "lecture-loading") { StatusHint(AppI18n.s(R.string.i18n_main_0263)) }
                     is ListState.SessionExpired -> item(key = "lecture-expired") {
-                        StatusError("学工平台登录已失效", "请到应用页打开一次智慧学工以重新激活。", "管理账号", onOpenAccounts)
+                        StatusError(AppI18n.s(R.string.i18n_main_0258), AppI18n.s(R.string.i18n_main_0259), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
                     }
                     is ListState.Failed -> item(key = "lecture-failed") {
-                        StatusError("取不到讲座", s.error.userText, "重试") {
-                            graph.fetch { graph.lectures.refresh() }
+                        StatusError(AppI18n.s(R.string.i18n_main_0264), s.error.userText, AppI18n.s(R.string.action_retry)) {
+                            graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
                         }
                     }
                     is ListState.Empty -> item(key = "lecture-empty") {
                         Column {
-                            ListFreshness(s.meta) { graph.fetch { graph.lectures.refresh() } }
-                            StatusHint("暂时没有讲座。")
+                            ListFreshness(s.meta) { graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) } }
+                            StatusHint(AppI18n.s(R.string.i18n_main_0265))
                         }
                     }
                     is ListState.Content -> {
                         item(key = "lecture-freshness") {
-                            ListFreshness(s.meta) { graph.fetch { graph.lectures.refresh() } }
+                            ListFreshness(s.meta) { graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) } }
                         }
                         if (s.items.isEmpty()) {
-                            item(key = "lecture-none") { StatusHint("暂时没有讲座。") }
+                            item(key = "lecture-none") { StatusHint(AppI18n.s(R.string.i18n_main_0265)) }
                         } else {
                             s.items.forEachIndexed { index, lecture ->
                                 val itemKey = "lecture-${lecture.id}"
@@ -581,39 +580,39 @@ fun NotifySectionPage(
                 // 同样不放「更多 ›」：它以前把新闻跳到 cjh52 的「日常通知」，
                 // 那是另一个系统、另一份数据（审查 2026-10-21）。没有正确的目的地就不画入口。
                 GroupHead(
-                    name = "新闻",
+                    name = AppI18n.s(R.string.i18n_main_0240),
                     count = newsCount ?: 0,
                     // 新闻一次取 8 条（门户 NEWS_PAGE_SIZE）。只报 8 会让人以为校园新闻只有 8 条。
                     note = when {
-                        newsCount == null -> "已加载 — 条"
-                        newsMeta?.hasMore == true -> "已加载 $newsCount 条 · 还有更多"
-                        else -> "已加载 $newsCount 条"
+                        newsCount == null -> AppI18n.s(R.string.i18n_main_0266)
+                        newsMeta?.hasMore == true -> AppI18n.f(R.string.i18n_main_0267, newsCount)
+                        else -> AppI18n.f(R.string.i18n_main_0268, newsCount)
                     },
                 )
             }
 
             when (val s = newsGroupsState) {
                 is ListState.SessionExpired -> item(key = "news-groups-expired") {
-                    StatusError("门户登录已失效", "请到账号管理重新连接门户。", "管理账号", onOpenAccounts)
+                    StatusError(AppI18n.s(R.string.i18n_main_0269), AppI18n.s(R.string.i18n_main_0270), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
                 }
                 is ListState.Failed -> item(key = "news-groups-failed") {
-                    StatusError("取不到新闻分组", s.error.userText, "重试新闻分组") {
+                    StatusError(AppI18n.s(R.string.i18n_main_0271), s.error.userText, AppI18n.s(R.string.i18n_main_0272)) {
                         graph.fetch { graph.news.refreshGroups() }
                     }
                 }
-                is ListState.Empty -> item(key = "news-groups-empty") { StatusHint("门户未返回新闻分组。") }
+                is ListState.Empty -> item(key = "news-groups-empty") { StatusHint(AppI18n.s(R.string.i18n_main_0273)) }
                 is ListState.Content -> if (s.meta.hasRefreshProblem) item(key = "news-groups-freshness") {
                     ListFreshness(s.meta) { graph.fetch { graph.news.refreshGroups() } }
                 }
                 else -> Unit
             }
             if (newsSelected != null || newsState is ListState.SessionExpired || newsState is ListState.Failed) when (val s = newsState) {
-                is ListState.FirstLoad -> item(key = "news-loading") { StatusHint("正在取得新闻…") }
+                is ListState.FirstLoad -> item(key = "news-loading") { StatusHint(AppI18n.s(R.string.i18n_main_0274)) }
                 is ListState.SessionExpired -> item(key = "news-expired") {
-                    StatusError("门户登录已失效", "请到账号管理重新连接门户。", "管理账号", onOpenAccounts)
+                    StatusError(AppI18n.s(R.string.i18n_main_0269), AppI18n.s(R.string.i18n_main_0270), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
                 }
                 is ListState.Failed -> item(key = "news-failed") {
-                    StatusError("取不到新闻", s.error.userText, "重试新闻") {
+                    StatusError(AppI18n.s(R.string.i18n_main_0275), s.error.userText, AppI18n.s(R.string.i18n_main_0276)) {
                         graph.fetch {
                             if (newsSelected == null) graph.news.refreshGroups()
                             else graph.news.refreshKeepingContent()
@@ -626,7 +625,7 @@ fun NotifySectionPage(
                     }
                     val items = s.items
                     if (items.isEmpty()) {
-                        item(key = "news-empty") { StatusHint("暂无新闻") }
+                        item(key = "news-empty") { StatusHint(AppI18n.s(R.string.i18n_main_0277)) }
                     } else {
                         items.forEachIndexed { index, news ->
                             val itemKey = "news-${newsSelected?.id}-$index-${news.id}"
@@ -645,11 +644,11 @@ fun NotifySectionPage(
                 is ListState.Empty -> item(key = "news-none") {
                     Column {
                         ListFreshness(s.meta) { graph.fetch { graph.news.refreshKeepingContent() } }
-                        StatusHint("当前新闻分组暂时没有新闻。")
+                        StatusHint(AppI18n.s(R.string.i18n_main_0278))
                     }
                 }
             } else if (newsGroupsState is ListState.FirstLoad || newsGroupsState is ListState.Content) {
-                item(key = "news-await-group") { StatusHint("正在取得新闻分组…") }
+                item(key = "news-await-group") { StatusHint(AppI18n.s(R.string.i18n_main_0279)) }
             }
             }
         }
@@ -681,28 +680,21 @@ private fun NotifyFilters(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val items = listOf(2 to "通知", 4 to "公告", 1 to "待处理", 3 to "新闻")
+    val items = listOf(2 to AppI18n.s(R.string.i18n_data_0068), 4 to AppI18n.s(R.string.i18n_net_0061), 1 to AppI18n.s(R.string.i18n_main_0237), 3 to AppI18n.s(R.string.i18n_main_0240))
     ScheduleNoticeSelector(
         items = items,
         selected = if (selected == 0) 2 else selected,
         onSelected = onSelect,
         modifier = Modifier.fillMaxWidth(),
         itemContent = { id, _ ->
-            NotifyFilterLabel(label = items.first { it.first == id }.second, count = "—")
+            NotifyFilterLabel(label = items.first { it.first == id }.second)
         },
     )
 }
 
 @Composable
-private fun NotifyFilterLabel(label: String, count: String) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val color = androidx.compose.material3.LocalContentColor.current
-        Text(text = label, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(text = count, color = color, modifier = Modifier.alpha(0.62f), fontSize = 11.sp, maxLines = 1)
-    }
+private fun NotifyFilterLabel(label: String) {
+    Text(text = label, color = androidx.compose.material3.LocalContentColor.current, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 private const val NOTICE_SOURCE_DAILY = 0
@@ -711,7 +703,7 @@ private const val NOTICE_SOURCE_LECTURE = 1
 @Composable
 private fun NoticeSourceChips(selected: Int, onSelect: (Int) -> Unit) {
     ScheduleNoticeSelector(
-        items = listOf(NOTICE_SOURCE_DAILY to "日常通知", NOTICE_SOURCE_LECTURE to "讲座通知"),
+        items = listOf(NOTICE_SOURCE_DAILY to AppI18n.s(R.string.i18n_demo_0040), NOTICE_SOURCE_LECTURE to AppI18n.s(R.string.i18n_demo_0119)),
         selected = selected.coerceIn(NOTICE_SOURCE_DAILY, NOTICE_SOURCE_LECTURE),
         onSelected = onSelect,
         modifier = Modifier.fillMaxWidth(),
@@ -723,6 +715,7 @@ private fun PendingRow(
     title: String,
     subtitle: String,
     action: String,
+    prominent: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -780,12 +773,16 @@ private fun PendingRow(
             }
         }
         Spacer(Modifier.size(8.dp))
-        ScheduleNoticeActionCue(text = action, prominent = action == "去签到")
+        ScheduleNoticeActionCue(text = action, prominent = prominent)
     }
 }
 
 @Composable
-private fun SectionHeader(text: String, trailing: String? = null) {
+private fun SectionHeader(
+    text: String,
+    icon: MarkIcon = MarkIcon.Info,
+    trailing: String? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -795,12 +792,7 @@ private fun SectionHeader(text: String, trailing: String? = null) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BodyMark(
-            icon = when (text) {
-                "需要处理" -> MarkIcon.Warn
-                "未读消息" -> MarkIcon.Message
-                "校园新闻" -> MarkIcon.Web
-                else -> MarkIcon.Info
-            },
+            icon = icon,
             tint = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(end = 7.dp),
         )
@@ -858,7 +850,7 @@ private fun DailyNoticeRow(notice: Cjh52Notice, modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Text(
-            text = notice.title.ifBlank { "（无标题）" },
+            text = notice.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
             fontSize = Type.rowTitle,
             lineHeight = Type.lineRowTitle,
             fontWeight = Type.weightBody,
@@ -909,7 +901,7 @@ private fun LectureNoticeRow(lecture: Lecture, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Text(
-                text = lecture.title.ifBlank { "（无标题）" },
+                text = lecture.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                 fontSize = Type.rowTitle,
                 lineHeight = Type.lineRowTitle,
                 fontWeight = Type.weightBody,
@@ -936,7 +928,7 @@ private fun LectureNoticeRow(lecture: Lecture, modifier: Modifier = Modifier) {
         }
         val extra = listOfNotNull(
             lecture.capacityLabel.takeIf { it.isNotBlank() },
-            lecture.deadlineLocal.takeIf { it.isNotBlank() }?.let { "报名截止 $it" },
+            lecture.deadlineLocal.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_cjh_0057, it) },
         ).joinToString(" · ")
         if (extra.isNotBlank()) {
             Text(extra, fontSize = Type.summary, color = colors.onSurfaceVariantSummary,
@@ -989,10 +981,10 @@ private fun ListFreshness(meta: ListMeta, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         com.muyao.wanzaihyperos.ui.design.RefreshStatusCapsule(meta, notifyFreshnessLabel(meta))
         meta.lastRefreshError?.let { error ->
-            StatusError("本次更新失败", error.userText, "重试更新", onRetry)
+            StatusError(AppI18n.s(R.string.i18n_main_0280), error.userText, AppI18n.s(R.string.i18n_main_0281), onRetry)
         }
         if (meta.stale && meta.lastRefreshError == null && !meta.refreshing) {
-            TextButton("更新这一来源", onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp))
+            TextButton(AppI18n.s(R.string.i18n_main_0282), onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp))
         }
     }
 }
@@ -1013,13 +1005,13 @@ private fun MoreRow(loading: Boolean, onClick: () -> Unit) {
     ) {
         if (loading) {
             Text(
-                text = "正在加载…",
+                text = AppI18n.s(R.string.state_loading),
                 fontSize = Type.caption,
                 color = colors.onSurfaceVariantSummary,
             )
         } else {
             TextButton(
-                text = "加载更多",
+                text = AppI18n.s(R.string.i18n_ui_0026),
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             )
@@ -1052,7 +1044,7 @@ private fun GroupHead(
             )
         }
         Text(
-            text = if (note.isNotBlank()) note else count?.let { "已加载 $it 条" } ?: "已加载 — 条",
+            text = if (note.isNotBlank()) note else count?.let { AppI18n.f(R.string.i18n_main_0268, it) } ?: AppI18n.s(R.string.i18n_main_0266),
             fontSize = Type.caption,
             color = colors.onSurfaceVariantSummary,
             style = TextStyle(fontFeatureSettings = Type.tabular),
@@ -1074,11 +1066,11 @@ private fun NewsRow(n: PortalNewsItem, onOpenUrl: (String) -> Unit) {
         .clip(shape)
         .background(colors.surface.copy(alpha = 0.72f))
         .border(1.dp, colors.dividerLine.copy(alpha = 0.6f), shape)
-        .then(if (openUrl == null) Modifier else Modifier.scheduleNoticeClick(onClickLabel = "打开新闻") { onOpenUrl(openUrl) })
+        .then(if (openUrl == null) Modifier else Modifier.scheduleNoticeClick(onClickLabel = AppI18n.s(R.string.i18n_main_0283)) { onOpenUrl(openUrl) })
         .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(n.title.ifBlank { "（无标题）" }, fontSize = 16.sp, lineHeight = 23.sp,
+            Text(n.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) }, fontSize = 16.sp, lineHeight = 23.sp,
                 color = colors.onBackground, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (n.createdDate.isNotBlank()) Text(boardShortDate(n.createdDate), fontSize = 12.sp,
                 color = colors.onSurfaceVariantSummary)

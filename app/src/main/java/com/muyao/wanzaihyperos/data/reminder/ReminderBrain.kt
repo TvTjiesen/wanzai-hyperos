@@ -5,7 +5,6 @@ import com.muyao.wanzaihyperos.data.jw.JwTimetableResult
 import com.muyao.wanzaihyperos.data.schedule.JwVerdict
 import com.muyao.wanzaihyperos.data.schedule.jwVerdictOf
 import com.muyao.wanzaihyperos.data.schedule.pickSlots
-import com.muyao.wanzaihyperos.data.tronclass.TronSchedule
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -22,7 +21,6 @@ internal object ReminderBrain {
     fun plan(
         jwState: ListState<JwTimetableResult>,
         jwCrawling: Boolean,
-        tronState: ListState<TronSchedule>,
         times: List<Pair<String, String>>,
         now: LocalDateTime,
         leadMinutes: Int,
@@ -30,8 +28,6 @@ internal object ReminderBrain {
     ): List<ClassReminder>? {
         val jwResult = (jwState as? ListState.Content)?.items?.firstOrNull()
         val jwSlots = jwResult?.slots.orEmpty()
-        val tronResult = (tronState as? ListState.Content)?.items?.firstOrNull()
-        val tronSlots = tronResult?.slots.orEmpty()
 
         val verdict = jwVerdictOf(
             state = jwState,
@@ -41,7 +37,7 @@ internal object ReminderBrain {
         // 还在路上：既不是有课也不是没课，什么都不改。
         if (verdict == JwVerdict.IN_FLIGHT || verdict == JwVerdict.NOT_STARTED) return null
 
-        val pick = pickSlots(jwSlots = jwSlots, jwVerdict = verdict, tronSlots = tronSlots)
+        val pick = pickSlots(jwSlots = jwSlots, jwVerdict = verdict)
         // 两边都没有格子：只有「教务确实取完且是空的」才叫知道没课；
         // 否则（学在城院也还没结果）就是不知道，不动已排的闹钟。
         if (pick.slots.isEmpty() && verdict != JwVerdict.SETTLED_EMPTY) return null

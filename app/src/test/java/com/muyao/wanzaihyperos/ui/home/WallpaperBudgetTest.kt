@@ -82,8 +82,11 @@ class WallpaperBudgetTest {
     @Test fun loaderKeepsBoundsAllocationAndSparseStatsOffTheMainThread() {
         val loader = File("src/main/java/com/muyao/wanzaihyperos/ui/home/WallpaperLoader.kt").readText()
         assertTrue(loader.contains("withContext(Dispatchers.IO)"))
-        assertTrue(loader.contains("inJustDecodeBounds = true"))
-        assertTrue(loader.contains("inPreferredConfig = Bitmap.Config.ARGB_8888"))
+        assertTrue(loader.contains("wallpaperDecodePlan(info.size.width, info.size.height, targetWidth, targetHeight, budget)"))
+        assertTrue(loader.contains("decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE"))
+        assertTrue(loader.contains("decoder.setTargetSize(plan.width, plan.height)"))
+        assertTrue(loader.contains("decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))"))
+        assertTrue(loader.contains("bitmap.config != Bitmap.Config.ARGB_8888"))
         assertTrue(loader.contains("allocationByteCount.toLong() > budget.maxArgbBytes"))
         assertTrue(loader.contains("bitmap.getPixel(x, y)"))
         assertFalse(loader.contains("toPixelMap"))

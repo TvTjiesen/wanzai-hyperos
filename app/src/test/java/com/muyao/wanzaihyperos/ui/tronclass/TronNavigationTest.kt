@@ -86,4 +86,30 @@ class TronNavigationTest {
         assertEquals(TronSub.Rollcall, nested.current)
         assertEquals(TronSub.None, TronBackStack().current)
     }
+
+    @Test fun `tron shell keeps base scaffold mounted and guards closing race`() {
+        val shell = sourceFile("app/src/main/java/com/muyao/wanzaihyperos/ui/tronclass/TronShellPage.kt").readText()
+        assertTrue(shell.contains("SecondaryScaffold("))
+        assertTrue(shell.contains("var backProgress by remember"))
+        assertTrue(shell.contains("predictiveBackTransform"))
+        assertTrue(shell.contains("var isClosing by remember"))
+        assertTrue(shell.contains("var closingJob by remember"))
+        assertTrue(shell.contains("closingJob?.cancel()"))
+    }
+
+    @Test fun `course detail uses glasmio cards without legacy AppCard boxes`() {
+        val detail = sourceFile("app/src/main/java/com/muyao/wanzaihyperos/ui/tronclass/CourseDetailPage.kt").readText()
+        assertTrue(detail.contains("GlasmioGroupedList("))
+        assertTrue(!detail.contains("AppCard("))
+        assertTrue(detail.contains("AnimatedVisibility("))
+        assertTrue(detail.contains("rememberMotion()"))
+    }
+
+    private fun sourceFile(relativePath: String): java.io.File {
+        val candidates = listOf(
+            java.io.File(relativePath),
+            java.io.File("..", relativePath),
+        )
+        return candidates.first { it.isFile }
+    }
 }

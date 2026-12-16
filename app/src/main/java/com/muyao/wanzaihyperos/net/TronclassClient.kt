@@ -8,6 +8,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院（TronClass）的**原生**接口層。
@@ -94,7 +96,7 @@ class TronclassClient(
     private fun currentIdentity(): RequestIdentity? = identityProvider()
 
     private fun requireCurrent(identity: RequestIdentity?) {
-        if (currentIdentity() != identity) throw HzcuException.Parse("会话已切换，请重新加载")
+        if (currentIdentity() != identity) throw HzcuException.Parse(AppI18n.s(R.string.i18n_net_0043))
     }
 
     /** `deviceIdProvider` 給不出值時的兜底：同一支 client 內穩定，換進程會變。 */
@@ -138,7 +140,7 @@ class TronclassClient(
     private suspend fun exchangeSessionId(identity: RequestIdentity?): String {
         requireCurrent(identity)
         val account = accountProvider()?.takeIf { it.isNotBlank() }
-            ?: throw HzcuException.LoginExpired("需要先登录才能取学在城院数据")
+            ?: throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0044))
         val access = requireAccessToken()
         return try {
             exchangeWith(account, access, identity)
@@ -147,7 +149,7 @@ class TronclassClient(
             val ownedRefresh = refreshAccessTokenForOwner
             val fresh = (if (ownedRefresh != null) ownedRefresh(identity) else refreshAccessToken())
                 ?.takeIf { it.isNotBlank() }
-                ?: throw HzcuException.LoginExpired("学在城院登录状态已失效，请重新登录")
+                ?: throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0045))
             requireCurrent(identity)
             exchangeWith(account, fresh, identity)
         }
@@ -155,7 +157,7 @@ class TronclassClient(
 
     private fun requireAccessToken(): String =
         accessTokenProvider()?.takeIf { it.isNotBlank() }
-            ?: throw HzcuException.LoginExpired("学在城院登录状态已失效，请重新登录")
+            ?: throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0045))
 
     private suspend fun exchangeWith(account: String, access: String, identity: RequestIdentity?): String {
         val body = """{"user_name":${jsonString(account)},"access_token":${jsonString(access)}}"""
@@ -177,19 +179,19 @@ class TronclassClient(
                     val text = resp.body?.string().orEmpty()
                     requireCurrent(identity)
                     if (TronRequestPolicy.authenticationFailure(resp.code, text, resp.header("Location"))) {
-                        throw HzcuException.LoginExpired("学在城院登录状态已失效")
+                        throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0046))
                     }
                     when {
                         resp.code == 200 -> {
                             val sid = resp.header("X-SESSION-ID")
                             if (sid.isNullOrBlank()) {
-                                throw HzcuException.Parse("登录响应里没有 X-SESSION-ID 头")
+                                throw HzcuException.Parse(AppI18n.s(R.string.i18n_net_0047))
                             }
                             val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                             if (root?.get("user_id").asIntOrNull() == null ||
                                 root?.get("success").asBoolOrNull() == false ||
                                 !root?.get("error_code").asStringOrNull().isNullOrBlank()) {
-                                throw HzcuException.Parse("登录响应结构异常")
+                                throw HzcuException.Parse(AppI18n.s(R.string.i18n_net_0048))
                             }
                             requireCurrent(identity)
                             val ownedPublish = onSessionIdForOwner
@@ -214,7 +216,7 @@ class TronclassClient(
 
     /** 待辦（作業）列表。 */
     suspend fun todos(forceRefresh: Boolean = false): List<TronTodo> =
-        parseListOf("/api/todos", "待办", forceRefresh) { TronTodoParser.parse(it) }
+        parseListOf("/api/todos", AppI18n.s(R.string.i18n_data_0060), forceRefresh) { TronTodoParser.parse(it) }
 
     /**
      * 「我的課」：本學期與歷來的**全部**課程。
@@ -237,7 +239,7 @@ class TronclassClient(
      */
     suspend fun myCourses(pageSize: Int = PAGE_SIZE, forceRefresh: Boolean = false):
         List<com.muyao.wanzaihyperos.data.tronclass.TronCourse> =
-        parseListOf("/api/my-courses?conditions=%7B%7D&page=1&page_size=$pageSize", "我的课", forceRefresh) {
+        parseListOf("/api/my-courses?conditions=%7B%7D&page=1&page_size=$pageSize", AppI18n.s(R.string.i18n_net_0049), forceRefresh) {
             com.muyao.wanzaihyperos.data.tronclass.TronCourseParser.parse(it)
         }
 
@@ -250,7 +252,7 @@ class TronclassClient(
     suspend fun courseDetail(courseId: Int, forceRefresh: Boolean = false):
         com.muyao.wanzaihyperos.data.tronclass.TronCourseDetail? =
         com.muyao.wanzaihyperos.data.tronclass.TronCourseDetailParser.parse(
-            requestJson("/api/courses/$courseId", "课程详情", method = "GET", forceRefresh = forceRefresh),
+            requestJson("/api/courses/$courseId", AppI18n.s(R.string.i18n_net_0050), method = "GET", forceRefresh = forceRefresh),
         )
 
     /** Official mobile CourseEnrollments baseline; only a real course id is accepted. */
@@ -260,7 +262,7 @@ class TronclassClient(
         val fields = "id,roles,aliases,total_score,published,instructor_score_time,user(id,name,user_no,avatar_small_url,comment,department,grade,klass)"
         val encoded = java.net.URLEncoder.encode(fields, "UTF-8")
         return com.muyao.wanzaihyperos.data.tronclass.TronMembersParser.parse(
-            requestJson("/api/course/$courseId/enrollments?fields=$encoded", "课程成员", forceRefresh = forceRefresh),
+            requestJson("/api/course/$courseId/enrollments?fields=$encoded", AppI18n.s(R.string.i18n_net_0051), forceRefresh = forceRefresh),
         )
     }
 
@@ -274,7 +276,7 @@ class TronclassClient(
         require(page in 1..1000)
         val conditions = java.net.URLEncoder.encode(query.conditions(folders).toString(), "UTF-8")
         return com.muyao.wanzaihyperos.data.tronclass.TronResourcesParser.parse(
-            requestJson("/api/user/resources?conditions=$conditions&page_size=10&page=$page", "我的资源", forceRefresh = forceRefresh),
+            requestJson("/api/user/resources?conditions=$conditions&page_size=10&page=$page", AppI18n.s(R.string.i18n_net_0052), forceRefresh = forceRefresh),
         )
     }
 
@@ -287,10 +289,10 @@ class TronclassClient(
     suspend fun courseScore(courseId: Int, forceRefresh: Boolean = false):
         com.muyao.wanzaihyperos.data.tronclass.TronScore? {
         val self = com.muyao.wanzaihyperos.data.repo.catchingActive {
-            requestJson("/api/course/$courseId/student-self-score", "成绩", method = "GET", forceRefresh = forceRefresh)
+            requestJson("/api/course/$courseId/student-self-score", AppI18n.s(R.string.i18n_data_tron_0002), method = "GET", forceRefresh = forceRefresh)
         }
         val percent = com.muyao.wanzaihyperos.data.repo.catchingActive {
-            requestJson("/api/course/$courseId/score-percentages", "成绩占比", method = "GET", forceRefresh = forceRefresh)
+            requestJson("/api/course/$courseId/score-percentages", AppI18n.s(R.string.i18n_net_0053), method = "GET", forceRefresh = forceRefresh)
         }
         return com.muyao.wanzaihyperos.data.tronclass.TronScoreParser.parse(
             self.getOrNull(),
@@ -302,7 +304,7 @@ class TronclassClient(
     suspend fun courseRollcallScore(courseId: Int, forceRefresh: Boolean = false):
         com.muyao.wanzaihyperos.data.tronclass.TronRollcallScore? =
         com.muyao.wanzaihyperos.data.tronclass.TronRollcallScoreParser.parse(
-            requestJson("/api/course/$courseId/rollcall-score", "出勤", method = "GET", forceRefresh = forceRefresh),
+            requestJson("/api/course/$courseId/rollcall-score", AppI18n.s(R.string.i18n_net_0054), method = "GET", forceRefresh = forceRefresh),
         )
 
     /**
@@ -314,7 +316,7 @@ class TronclassClient(
      */
     suspend fun courseAttendance(courseId: Int, studentId: Int, forceRefresh: Boolean = false):
         List<com.muyao.wanzaihyperos.data.tronclass.TronAttendance> =
-        parseElementOf("/api/course/$courseId/student/$studentId/rollcalls", "出勤记录", forceRefresh) {
+        parseElementOf("/api/course/$courseId/student/$studentId/rollcalls", AppI18n.s(R.string.i18n_data_tron_0004), forceRefresh) {
             com.muyao.wanzaihyperos.data.tronclass.TronAttendanceParser.parseList(it)
         }
 
@@ -334,7 +336,7 @@ class TronclassClient(
      * 少了參數就可能拿到一個**結構不同、我解析成空**的回應。
      */
     suspend fun ongoingRollcalls(myStudentId: Int?, forceRefresh: Boolean = false): List<com.muyao.wanzaihyperos.data.tronclass.TronRollcall> =
-        requestJson("/api/radar/rollcalls?api_version=1.1.0", "签到", method = "GET", forceRefresh = forceRefresh).let { root ->
+        requestJson("/api/radar/rollcalls?api_version=1.1.0", AppI18n.s(R.string.i18n_data_0059), method = "GET", forceRefresh = forceRefresh).let { root ->
             debugDump?.invoke("rollcalls", root.toString())
             com.muyao.wanzaihyperos.data.tronclass.TronRollcallParser.parseList(root, myStudentId)
         }
@@ -375,7 +377,7 @@ class TronclassClient(
      * 取不到時回 null 由呼叫方決定怎麼顯示（**不猜一個 id**）。
      */
     suspend fun profileUserId(forceRefresh: Boolean = false): Int? =
-        requestJson("/api/profile", "个人资料", method = "GET", forceRefresh = forceRefresh)["id"].asIntOrNull()
+        requestJson("/api/profile", AppI18n.s(R.string.i18n_net_0055), method = "GET", forceRefresh = forceRefresh)["id"].asIntOrNull()
 
     /**
      * 某門課的**我的提交狀態**（每項作業交了沒）。**只讀**。
@@ -386,7 +388,7 @@ class TronclassClient(
      */
     suspend fun homeworkStatus(courseId: Int, forceRefresh: Boolean = false): Map<Int, com.muyao.wanzaihyperos.data.tronclass.TronHomeworkStatus> =
         com.muyao.wanzaihyperos.data.tronclass.TronHomeworkStatusParser.parse(
-            requestJson("/api/course/$courseId/homework/submission-status", "作业状态", method = "GET", forceRefresh = forceRefresh),
+            requestJson("/api/course/$courseId/homework/submission-status", AppI18n.s(R.string.i18n_net_0056), method = "GET", forceRefresh = forceRefresh),
         )
 
     /**
@@ -400,7 +402,7 @@ class TronclassClient(
     suspend fun teachingWeeks(orgId: Int = 1, forceRefresh: Boolean = false):
         List<com.muyao.wanzaihyperos.data.tronclass.TronTeachingWeek> =
         com.muyao.wanzaihyperos.data.tronclass.TronTeachingWeekParser.parse(
-            requestJson("/api/org/$orgId/teaching-weeks", "教学周", method = "GET", forceRefresh = forceRefresh),
+            requestJson("/api/org/$orgId/teaching-weeks", AppI18n.s(R.string.i18n_net_0057), method = "GET", forceRefresh = forceRefresh),
         )
 
     /**
@@ -412,7 +414,7 @@ class TronclassClient(
      */
     suspend fun homeworks(courseId: Int, page: Int = 1, pageSize: Int = 20, forceRefresh: Boolean = false):
         List<com.muyao.wanzaihyperos.data.tronclass.TronHomework> =
-        parseListOf("/api/courses/$courseId/homework-activities?page=$page&page_size=$pageSize", "作业", forceRefresh) {
+        parseListOf("/api/courses/$courseId/homework-activities?page=$page&page_size=$pageSize", AppI18n.s(R.string.i18n_data_tron_0005), forceRefresh) {
             com.muyao.wanzaihyperos.data.tronclass.TronHomeworkParser.parseList(it)
         }
 
@@ -431,7 +433,7 @@ class TronclassClient(
         List<com.muyao.wanzaihyperos.data.tronclass.TronSubmission> =
         parseElementOf(
             "/api/activities/$homeworkId/students/$userId/submission_list",
-            "我的提交",
+            AppI18n.s(R.string.i18n_net_0058),
             forceRefresh,
         ) { com.muyao.wanzaihyperos.data.tronclass.TronSubmissionParser.parseList(it) }
 
@@ -468,7 +470,7 @@ class TronclassClient(
             httpStatus = status,
             message = extractMessage(
                 text,
-                fallback = if (draft) "草稿未保存（服务端未说明原因）" else "提交未成功（服务端未说明原因）",
+                fallback = if (draft) AppI18n.s(R.string.i18n_net_0059) else AppI18n.s(R.string.i18n_net_0060),
             ),
         )
     }
@@ -483,7 +485,7 @@ class TronclassClient(
         List<com.muyao.wanzaihyperos.data.tronclass.TronBulletin> =
         parseElementOf(
             "/api/org-bulletin/bulletins?conditions=%7B%7D&page=$page&page_size=$pageSize",
-            "公告",
+            AppI18n.s(R.string.i18n_net_0061),
             forceRefresh,
         ) { com.muyao.wanzaihyperos.data.tronclass.TronBulletinParser.parseList(it) }
 
@@ -492,7 +494,7 @@ class TronclassClient(
         List<com.muyao.wanzaihyperos.data.tronclass.TronBulletin> =
         parseElementOf(
             "/api/courses/$courseId/bulletins?page=$page&page_size=$pageSize",
-            "课程公告",
+            AppI18n.s(R.string.i18n_data_tron_0006),
             forceRefresh,
         ) { com.muyao.wanzaihyperos.data.tronclass.TronBulletinParser.parseList(it) }
 
@@ -504,7 +506,7 @@ class TronclassClient(
      */
     suspend fun courseExams(courseId: Int, forceRefresh: Boolean = false):
         List<com.muyao.wanzaihyperos.data.tronclass.TronExam> =
-        parseElementOf("/api/courses/$courseId/exams", "考试", forceRefresh) {
+        parseElementOf("/api/courses/$courseId/exams", AppI18n.s(R.string.i18n_data_tron_0007), forceRefresh) {
             com.muyao.wanzaihyperos.data.tronclass.TronExamParser.parseList(it)
         }
 
@@ -517,14 +519,14 @@ class TronclassClient(
      */
     suspend fun courseTopicCategories(courseId: Int, forceRefresh: Boolean = false):
         List<com.muyao.wanzaihyperos.data.tronclass.TronTopicCategory> =
-        parseElementOf("/api/courses/$courseId/topic-categories", "讨论区", forceRefresh) {
+        parseElementOf("/api/courses/$courseId/topic-categories", AppI18n.s(R.string.i18n_net_0062), forceRefresh) {
             com.muyao.wanzaihyperos.data.tronclass.TronTopicCategoryParser.parseList(it)
         }
 
     /** 個人信息（「我的」頁）。 */
     suspend fun profile(forceRefresh: Boolean = false): com.muyao.wanzaihyperos.data.tronclass.TronProfile? =
         com.muyao.wanzaihyperos.data.tronclass.TronProfileParser.parse(
-            requestJson("/api/profile", "个人资料", method = "GET", forceRefresh = forceRefresh),
+            requestJson("/api/profile", AppI18n.s(R.string.i18n_net_0055), method = "GET", forceRefresh = forceRefresh),
         )
 
     /**
@@ -730,11 +732,11 @@ class TronclassClient(
             ?: obj?.get("error").asStringOrNull()
         val human = obj?.get("error_code").asStringOrNull()?.let { rollcallErrorText(it) }
         val fallback = when {
-            statusOnlyOk -> "已签到"
-            status != 200 -> "签到未成功（服务端未说明原因）"
-            onCall -> "已签到"
-            else -> attendanceStateText(state)?.let { "服务端记成了「$it」，不是已到" }
-                ?: "服务端收到了，但没确认签到"
+            statusOnlyOk -> AppI18n.s(R.string.i18n_demo_0275)
+            status != 200 -> AppI18n.s(R.string.i18n_net_0063)
+            onCall -> AppI18n.s(R.string.i18n_demo_0275)
+            else -> attendanceStateText(state)?.let { AppI18n.f(R.string.i18n_net_0064, it) }
+                ?: AppI18n.s(R.string.i18n_net_0065)
         }
         return listOf(raw?.let { safeRequestText(it, 120) }?.takeIf { it.isNotBlank() }, human)
             .filterNotNull()
@@ -750,18 +752,18 @@ class TronclassClient(
      *  on_call_arrive_late_leave_early / on_personal_leave / on_sick_leave / …`
      */
     private fun attendanceStateText(state: String?): String? = when (state) {
-        "on_call", "on_call_fine" -> "已到"
-        "on_call_arrive_late" -> "迟到"
-        "on_call_leave_early" -> "早退"
-        "on_call_arrive_late_leave_early" -> "迟到且早退"
-        "on_leave", "on_personal_leave" -> "事假"
-        "on_sick_leave" -> "病假"
-        "on_public_leave" -> "公假"
-        "on_physiological_leave" -> "生理假"
-        "on_funeral_leave" -> "丧假"
-        "on_mental_health_leave" -> "心理健康假"
-        "absent" -> "缺勤"
-        "other" -> "其他"
+        "on_call", "on_call_fine" -> AppI18n.s(R.string.i18n_data_tron_0031)
+        "on_call_arrive_late" -> AppI18n.s(R.string.i18n_data_tron_0034)
+        "on_call_leave_early" -> AppI18n.s(R.string.i18n_data_tron_0081)
+        "on_call_arrive_late_leave_early" -> AppI18n.s(R.string.i18n_data_tron_0082)
+        "on_leave", "on_personal_leave" -> AppI18n.s(R.string.i18n_data_tron_0083)
+        "on_sick_leave" -> AppI18n.s(R.string.i18n_data_tron_0084)
+        "on_public_leave" -> AppI18n.s(R.string.i18n_data_tron_0085)
+        "on_physiological_leave" -> AppI18n.s(R.string.i18n_data_tron_0086)
+        "on_funeral_leave" -> AppI18n.s(R.string.i18n_data_tron_0087)
+        "on_mental_health_leave" -> AppI18n.s(R.string.i18n_data_tron_0088)
+        "absent" -> AppI18n.s(R.string.i18n_data_tron_0033)
+        "other" -> AppI18n.s(R.string.i18n_demo_0121)
         else -> null
     }
 
@@ -769,17 +771,17 @@ class TronclassClient(
     private fun rollcallErrorText(code: String): String? = when (code) {
         // 官方 i18n 逐字：`errorMsg.wrongNumberCode` = 「签到密码错误，请重试」。
         // 這個碼只出現在數字簽到，叫「密碼」比叫「數字」貼近學校自己的說法。
-        "wrong_number_code" -> "签到密码错误"
-        "rollcall_unknown_student" -> "你不在这次签到的名单里"
-        "rollcall_already_closed" -> "这次签到已经结束"
-        "not_found_qr_rollcall" -> "服务端找不到这次签到"
-        "no_request_data" -> "签到包体没被认出来（缺 data 或 deviceId）"
-        "invalid_qr_create_time" -> "二维码的时间戳不对"
-        "invalid_create_time_hash" -> "二维码校验不通过（不是这台服务器发的码？）"
-        "qr_code_expired" -> "二维码已过期（这个码有时效，得现扫现签）"
-        "invalid_ip_address" -> "IP 不在允许范围（要连校园网）"
-        "rollcall_device_already_in_use" -> "这台手机已经被别人用于这次签到"
-        "rollcall_position_invalid" -> "位置不对（不在签到范围内）"
+        "wrong_number_code" -> AppI18n.s(R.string.i18n_net_0066)
+        "rollcall_unknown_student" -> AppI18n.s(R.string.i18n_net_0067)
+        "rollcall_already_closed" -> AppI18n.s(R.string.i18n_net_0068)
+        "not_found_qr_rollcall" -> AppI18n.s(R.string.i18n_net_0069)
+        "no_request_data" -> AppI18n.s(R.string.i18n_net_0070)
+        "invalid_qr_create_time" -> AppI18n.s(R.string.i18n_net_0071)
+        "invalid_create_time_hash" -> AppI18n.s(R.string.i18n_net_0072)
+        "qr_code_expired" -> AppI18n.s(R.string.i18n_net_0073)
+        "invalid_ip_address" -> AppI18n.s(R.string.i18n_net_0074)
+        "rollcall_device_already_in_use" -> AppI18n.s(R.string.i18n_net_0075)
+        "rollcall_position_invalid" -> AppI18n.s(R.string.i18n_net_0076)
         else -> null
     }
 
@@ -865,13 +867,13 @@ class TronclassClient(
         path: String, label: String, status: Int, body: String,
     ): kotlinx.serialization.json.JsonElement {
         if (TronRequestPolicy.authenticationFailure(status, body)) {
-            throw HzcuException.LoginExpired("学在城院会话已失效")
+            throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0077))
         }
-        if (status != 200) throw HzcuException.HttpStatus(status, TRON_BASE + path, "$label 失败")
-        if (body.trimStart().startsWith("<")) throw HzcuException.Parse("$label 返回了页面而非数据")
+        if (status != 200) throw HzcuException.HttpStatus(status, TRON_BASE + path, AppI18n.f(R.string.i18n_net_0078, label))
+        if (body.trimStart().startsWith("<")) throw HzcuException.Parse(AppI18n.f(R.string.i18n_net_0079, label))
         val parsed = runCatching { Json.parseToJsonElement(body) }.getOrNull()
-            ?: throw HzcuException.Parse("$label 响应不是 JSON")
-        if (!TronRequestPolicy.validContract(path, parsed)) throw HzcuException.Parse("$label 响应结构异常")
+            ?: throw HzcuException.Parse(AppI18n.f(R.string.i18n_net_0080, label))
+        if (!TronRequestPolicy.validContract(path, parsed)) throw HzcuException.Parse(AppI18n.f(R.string.i18n_net_0081, label))
         return parsed
     }
 
@@ -883,7 +885,7 @@ class TronclassClient(
     ): JsonObject {
         check(method == "GET")
         return requestElement(path, label, forceRefresh) as? JsonObject
-            ?: throw HzcuException.Parse("$label 响应不是 JSON 对象")
+            ?: throw HzcuException.Parse(AppI18n.f(R.string.i18n_net_0082, label))
     }
 
     /**
@@ -902,7 +904,7 @@ class TronclassClient(
         // Mutations are deliberately outside single-flight/cache and never retried.
         val result = netRequest(path, method, jsonBody, sid ?: obtainSession(identity), identity)
         if (TronRequestPolicy.authenticationFailure(result.first, result.second)) {
-            throw HzcuException.LoginExpired("学在城院会话已失效")
+            throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0077))
         }
         return result
     }
@@ -931,7 +933,7 @@ class TronclassClient(
                 val body = resp.body?.string().orEmpty()
                 requireCurrent(identity)
                 if (TronRequestPolicy.authenticationFailure(resp.code, body, resp.header("Location"))) {
-                    throw HzcuException.LoginExpired("学在城院会话已失效")
+                    throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0077))
                 }
                 resp.code to body
             }

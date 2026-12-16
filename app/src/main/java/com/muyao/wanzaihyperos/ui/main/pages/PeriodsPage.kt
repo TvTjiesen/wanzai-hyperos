@@ -1,11 +1,6 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
@@ -14,7 +9,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,13 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muyao.wanzaihyperos.data.UiPrefs
-import com.muyao.wanzaihyperos.data.schedule.SchoolPeriods
+import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton
 import com.muyao.wanzaihyperos.ui.design.PeriodTimeEditor
 import com.muyao.wanzaihyperos.ui.design.SecondaryScaffold
 import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 节次时间表（返工总单 A4）。
@@ -80,8 +76,8 @@ fun PeriodsPage(
     val brokenRows = rows.mapIndexedNotNull { index, (start, end) ->
         when {
             start.isBlank() && end.isBlank() -> null
-            start.isBlank() || end.isBlank() -> index + 1 to "第 ${index + 1} 节只填了一半"
-            end <= start -> index + 1 to "第 ${index + 1} 节结束早于开始"
+            start.isBlank() || end.isBlank() -> index + 1 to AppI18n.f(R.string.i18n_main_0284, index + 1)
+            end <= start -> index + 1 to AppI18n.f(R.string.i18n_main_0285, index + 1)
             else -> null
         }
     }
@@ -89,57 +85,26 @@ fun PeriodsPage(
 
     SecondaryScaffold(
         scrollProgress = veil,
-        title = "节次时间表",
+        title = AppI18n.s(R.string.i18n_main_0286),
         onBack = onClose,
         onSearch = onSearch,
         modifier = modifier,
     ) { innerPadding ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                top = innerPadding.calculateTopPadding(),
                 bottom = innerPadding.calculateBottomPadding(),
             ),
         ) {
             item(key = "hero") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)) {
                     Text(
-                        text = "把时间对齐。",
-                        fontSize = Type.displayTitle,
-                        fontWeight = Type.weightTitle,
-                        letterSpacing = (-0.02).sp,
-                        color = colors.onBackground,
-                    )
-                    Text(
-                        text = "学校日历中的已知时间作为占位。你填写的优先，留空即回退学校时间；" +
-                            "双方都未知时只显示节次。",
+                        text = AppI18n.s(R.string.i18n_main_0287),
                         fontSize = Type.secondary,
                         color = colors.onSurfaceVariantSummary,
                         lineHeight = Type.secondary * 1.65f,
-                        modifier = Modifier.padding(top = 6.dp),
                     )
-                    // 稿 `.notice`：左边一条 2dp 竖线，浅底色，12.42px→11sp。
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 14.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(colors.surface)
-                            .height(IntrinsicSize.Min),
-                    ) {
-                        Box(
-                            Modifier
-                                .width(2.dp)
-                                .fillMaxHeight()
-                                .background(colors.onSurfaceVariantSummary.copy(alpha = 0.45f)),
-                        )
-                        Text(
-                            text = "这里只编辑演示值，不更改学校课表。",
-                            fontSize = Type.caption,
-                            color = colors.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                        )
-                    }
                 }
             }
 
@@ -166,7 +131,7 @@ fun PeriodsPage(
                 }
             }
 
-            // 稿 `.bottom-action`：一颗主按钮 + 一颗描边按钮，竖排、间距 10dp。
+            // Keep the primary save action and secondary clear action in the shared glass controls.
             item(key = "actions") {
                 Column(
                     Modifier
@@ -174,18 +139,18 @@ fun PeriodsPage(
                         .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    FillButton(
-                        text = if (saved) "已保存" else "保存演示时间",
-                        primary = true,
+                    WanzaiTextButton(
+                        text = if (saved) AppI18n.s(R.string.i18n_main_0288) else AppI18n.s(R.string.i18n_main_0289),
+                        modifier = Modifier.fillMaxWidth(), tonal = true,
                         enabled = brokenRows.isEmpty(),
-                    ) {
-                        // 只有全表合法才落盘：不合法时按钮变灰，行内已经点名是哪几节。
-                        UiPrefs.savePeriodTimes(draft)
-                        saved = true
-                    }
-                    FitButton(text = "清除个人覆盖", enabled = filled > 0) {
-                        confirmClear = true
-                    }
+                        onClick = {
+                            // 只有全表合法才落盘：不合法时按钮变灰，行内已经点名是哪几节。
+                            UiPrefs.savePeriodTimes(draft)
+                            saved = true
+                        },
+                    )
+                    WanzaiTextButton(text = AppI18n.s(R.string.i18n_main_0290), enabled = filled > 0,
+                        modifier = Modifier.fillMaxWidth(), onClick = { confirmClear = true })
                 }
             }
         }
@@ -203,97 +168,35 @@ fun PeriodsPage(
                     .padding(18.dp),
             ) {
                 Text(
-                    text = "清除个人覆盖？",
+                    text = AppI18n.s(R.string.i18n_main_0291),
                     fontSize = Type.title,
                     fontWeight = Type.weightTitle,
                     color = colors.onBackground,
                 )
                 Text(
-                    text = "你填过的 $filled 节会全部回到学校时间。这一步不能撤销。",
+                    text = AppI18n.f(R.string.i18n_main_0292, filled),
                     style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = Type.tabular),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                     lineHeight = Type.secondary * 1.6f,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                Row(Modifier.padding(top = 14.dp)) {
-                    Text(
-                        text = "取消",
-                        fontSize = Type.secondary,
-                        color = colors.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .clickable(onClickLabel = "不清除") { confirmClear = false }
-                            .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
-                            .wrapContentSize(Alignment.Center),
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WanzaiTextButton(
+                        text = AppI18n.s(R.string.action_cancel),
+                        onClick = { confirmClear = false },
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = "清除",
-                        fontSize = Type.secondary,
-                        fontWeight = Type.weightTitle,
-                        color = colors.primary,
-                        modifier = Modifier
-                            .padding(start = 20.dp)
-                            .clickable(onClickLabel = "确认清除个人节次时间") {
-                                UiPrefs.savePeriodTimes(emptyList())
-                                confirmClear = false
-                            }
-                            .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
-                            .wrapContentSize(Alignment.Center),
+                    WanzaiTextButton(
+                        text = AppI18n.s(R.string.i18n_main_0293), tonal = true,
+                        onClick = {
+                            UiPrefs.savePeriodTimes(emptyList())
+                            confirmClear = false
+                        },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
-    }
-}
-
-/** 稿 `.btn.primary`：primary 底、白字、999px 圆角、min-height 50px→44dp。 */
-@Composable
-private fun FillButton(
-    text: String,
-    primary: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val colors = MiuixTheme.colorScheme
-    val bg = if (primary) colors.primary else colors.surfaceContainer
-    val fg = if (primary) colors.onPrimary else colors.primary
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (enabled) bg else bg.copy(alpha = 0.35f))
-            .clickable(enabled = enabled, onClickLabel = text, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            fontSize = Type.body,
-            fontWeight = Type.weightTitle,
-            color = if (enabled) fg else fg.copy(alpha = 0.5f),
-            modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp),
-        )
-    }
-}
-
-/** 稿 `.btn.outline`：透明底 + divider 描边 + ink 字。 */
-@Composable
-private fun FitButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .border(1.dp, colors.dividerLine, RoundedCornerShape(999.dp))
-            .clickable(enabled = enabled, onClickLabel = text, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            fontSize = Type.body,
-            color = if (enabled) colors.onBackground else colors.onSurfaceVariantSummary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp),
-        )
     }
 }

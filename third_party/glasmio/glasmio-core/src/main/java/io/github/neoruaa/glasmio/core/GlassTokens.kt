@@ -12,6 +12,73 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
 
+/** Sampling budgets are independent of material opacity and logical optical dimensions. */
+@Immutable
+enum class GlassQuality(
+    val key: String,
+    val label: String,
+    val description: String,
+    val topBlurScale: Float,
+    val contactScale: Float,
+    val surfaceScale: Float,
+    val chromaticAberration: Boolean,
+    val luminanceIntervalNanos: Long,
+    val defaultOpacity: Int,
+) {
+    Off("off", "Off", "关闭液态 · 全局退回高可读实色", 0.35f, 0.35f, 0.35f, false, 500_000_000L, 76),
+    Low("low", "Low", "极简省电 · 降采样模糊并关闭色散", 0.42f, 0.55f, 0.50f, false, 250_000_000L, 62),
+    Default(
+        key = "default",
+        label = "Default",
+        description = "均衡推荐 · 兼顾通透质感与丝滑帧率",
+        topBlurScale = 0.50f,
+        contactScale = 0.72f,
+        surfaceScale = 0.68f,
+        chromaticAberration = true,
+        luminanceIntervalNanos = 166_666_667L, // 6 Hz
+        defaultOpacity = 50,
+    ),
+    High(
+        key = "high",
+        label = "High",
+        description = "高清光学 · 提升胶囊折射纹理精度",
+        topBlurScale = 0.65f,
+        contactScale = 0.85f,
+        surfaceScale = 0.82f,
+        chromaticAberration = true,
+        luminanceIntervalNanos = 125_000_000L, // 8 Hz
+        defaultOpacity = 44,
+    ),
+    XHigh(
+        key = "xhigh",
+        label = "XHigh",
+        description = "超高采样 · 接近原生分辨率边缘锐度",
+        topBlurScale = 0.82f,
+        contactScale = 0.94f,
+        surfaceScale = 0.92f,
+        chromaticAberration = true,
+        luminanceIntervalNanos = 83_333_333L, // 12 Hz
+        defaultOpacity = 40,
+    ),
+    Max(
+        key = "max",
+        label = "Max",
+        description = "极致原画 · 100% 全分辨率光学与实时采样",
+        topBlurScale = 1.00f,
+        contactScale = 1.00f,
+        surfaceScale = 1.00f,
+        chromaticAberration = true,
+        luminanceIntervalNanos = 62_500_000L, // 16 Hz
+        defaultOpacity = 36,
+    );
+
+    val isLiquidEnabled: Boolean get() = this != Off
+
+    companion object {
+        fun fromKey(key: String?): GlassQuality = entries.firstOrNull { it.key == key } ?: Default
+    }
+}
+
 @Immutable
 data class GlassAppearance(
     val liquidGlassEnabled: Boolean = true,
@@ -20,6 +87,7 @@ data class GlassAppearance(
     val adaptiveColorScheme: Boolean = false,
     /** Strength of the material coating, without changing optics or foreground opacity. */
     val materialAlphaMultiplier: Float = 1f,
+    val quality: GlassQuality = GlassQuality.Default,
 ) {
     val usesRefraction: Boolean
         get() = liquidGlassEnabled && !reduceTransparency

@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 // 字段来自保存的学校前端；不把结构未知的响应解释成“没有公告”。
 data class PortalBroadcastItem(
@@ -21,23 +23,23 @@ data class PortalBroadcastDetail(val item: PortalBroadcastItem, val content: Str
 object PortalBroadcastParser {
     fun parseList(envelope: JsonObject): List<PortalBroadcastItem> {
         val rows = envelope["rows"] as? JsonArray
-            ?: throw HzcuException.Parse("公告列表格式尚未识别")
+            ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_portal_0004))
         return rows.map { element ->
-            val row = element as? JsonObject ?: throw HzcuException.Parse("公告条目格式尚未识别")
+            val row = element as? JsonObject ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_portal_0005))
             val id = (row["id"] as? JsonPrimitive)
                 ?.takeIf { it.isString || it.longOrNull != null }?.contentOrNull.orEmpty()
             val title = text(row, "title")
             if (HzcuEndpoints.portalBroadcastDetailPath(id) == null || title.isBlank())
-                throw HzcuException.Parse("公告缺少有效标识或标题")
+                throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_portal_0006))
             PortalBroadcastItem(id, title, text(row, "describe"), text(row, "sendtime"))
         }.distinctBy { it.id }
     }
 
     fun parseDetail(envelope: JsonObject, item: PortalBroadcastItem): PortalBroadcastDetail {
         val data = envelope["data"] as? JsonObject
-            ?: throw HzcuException.Parse("公告正文格式尚未识别")
+            ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_portal_0007))
         val content = data["content"] as? JsonPrimitive
-        if (content == null || !content.isString) throw HzcuException.Parse("公告正文尚未提供")
+        if (content == null || !content.isString) throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_portal_0008))
         return PortalBroadcastDetail(item, content.content)
     }
 

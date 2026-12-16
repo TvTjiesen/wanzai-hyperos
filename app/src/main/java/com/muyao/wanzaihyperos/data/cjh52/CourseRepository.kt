@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 課表倉庫（B1）。
@@ -86,7 +88,7 @@ class LiveCourseRepository(
         val me = client.postForObject(HzcuEndpoints.CJH52_GET_USER_BY_TOKEN_PATH)
         val uid = me["user"].asObjectOrNull()?.get("sid").asStringOrNull()
             ?: throw com.muyao.wanzaihyperos.net.HzcuException.Parse(
-                "CJH52 没有回传使用者 id（user.sid）",
+                AppI18n.s(R.string.i18n_data_0135),
             )
 
         // 2) 取課表。
@@ -114,6 +116,6 @@ class LiveCourseRepository(
 private fun Throwable.asCjh52Exception(): com.muyao.wanzaihyperos.net.HzcuException =
     if (this is com.muyao.wanzaihyperos.net.HzcuException) this
     else com.muyao.wanzaihyperos.net.HzcuException.Parse(
-        message = "课表资料解析失败",
+        message = AppI18n.s(R.string.i18n_data_0136),
         cause = this,
     )

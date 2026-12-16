@@ -1,18 +1,28 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,13 +30,23 @@ import androidx.compose.ui.Modifier
 import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -34,15 +54,19 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
+import com.muyao.wanzaihyperos.ui.components.WanzaiSegmentedControl
 import com.muyao.wanzaihyperos.ui.design.*
-import kotlinx.coroutines.CancellationException
+import io.github.neoruaa.glasmio.core.GlassQuality
 import kotlinx.coroutines.flow.collect
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
-private val LocalThemeSectionTransition = compositionLocalOf<Transition<Boolean>?> { null }
+private val LocalThemeSectionTransition = compositionLocalOf { false }
 
 @Composable
-private fun Transition<Boolean>.segmentProgress(label: String): State<Float> {
+private fun Transition<Boolean>.sectionProgress(label: String): State<Float> {
     val animate = rememberMotion().canMove
     return animateFloat(
         transitionSpec = { if (animate) spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) else snap() },
@@ -56,20 +80,33 @@ internal fun ThemeExpandableSection(
     toggle: () -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
     val transition = updateTransition(expanded, label = "ThemeSection")
-    val progress = transition.segmentProgress("SegmentedHeader")
-    val arrangement = remember(progress) { ThemeSectionArrangement(progress) }
+    val progress = transition.sectionProgress("ThemeSectionProgress")
     Column(Modifier.fillMaxWidth()) {
         ThemeExpandableHeader(title, summary, icon, expanded, enabled, toggle, progress)
         if (expanded || transition.currentState || transition.isRunning) {
             val accessibility = if (expanded) Modifier else Modifier.semantics { hideFromAccessibility() }
-            CompositionLocalProvider(LocalThemeSectionTransition provides transition) {
-                Column(Modifier.fillMaxWidth().then(accessibility).layout { measurable, constraints ->
-                    val gap = arrangement.spacing.roundToPx()
-                    val placeable = measurable.measure(constraints.offset(vertical = -gap))
-                    layout(placeable.width, constraints.constrainHeight(placeable.height + gap)) {
-                        placeable.placeRelative(0, gap)
+            val surface = MiuixTheme.colorScheme.surface
+            val staticBackdrop = remember { io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop() }
+            CompositionLocalProvider(
+                io.github.neoruaa.glasmio.glass.LocalBlurBackdrop provides staticBackdrop,
+                io.github.neoruaa.glasmio.glass.LocalGlassBackdrop provides staticBackdrop,
+            ) {
+            CompositionLocalProvider(LocalThemeSectionTransition provides true) {
+                Column(Modifier.fillMaxWidth().then(accessibility)
+                    .clip(RoundedCornerShape(bottomStart = Dims.cardCorner, bottomEnd = Dims.cardCorner))
+                    .background(surface)
+                    .clipToBounds()
+                    .graphicsLayer {
+                        val p = progress.value.coerceIn(0f, 1f)
+                        alpha = p
+                        translationY = -10.dp.toPx() * (1f - p)
                     }
-                }, verticalArrangement = arrangement, content = content)
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                        val height = (placeable.height * progress.value.coerceIn(0f, 1f)).roundToInt()
+                        layout(placeable.width, constraints.constrainHeight(height)) { placeable.placeRelative(0, 0) }
+                    }, content = content)
+            }
             }
         }
     }
@@ -80,33 +117,35 @@ private fun ThemeExpandableHeader(
     title: String, summary: String, icon: SettingIcon, expanded: Boolean, enabled: Boolean,
     toggle: () -> Unit, progress: State<Float>,
 ) {
-    val headerBottom = (24f * (1f - progress.value.coerceIn(0f, 1f))).dp
-    AppearanceSectionHeader(title, summary, icon, expanded, enabled, toggle,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp,
-            bottomStart = headerBottom, bottomEnd = headerBottom))
+    val shape = remember(progress) { ThemeSectionHeaderShape(progress) }
+    AppearanceSectionHeader(title, summary, icon, expanded, enabled, toggle, shape = shape)
 }
 
-private class ThemeSectionArrangement(private val progress: State<Float>) : Arrangement.Vertical {
-    override val spacing get() = (2f * (1f - progress.value.coerceIn(0f, 1f))).dp
-
-    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
-        val gap = spacing.roundToPx()
-        var position = 0
-        sizes.forEachIndexed { index, size ->
-            outPositions[index] = position
-            position += size + if (index < sizes.lastIndex) gap else 0
-        }
+/** Reads animated progress only when Compose resolves the clip outline, not during composition. */
+private class ThemeSectionHeaderShape(private val progress: State<Float>) : Shape {
+    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: Density): Outline {
+        val top = with(density) { Dims.cardCorner.toPx() }
+        val bottom = top * (1f - progress.value.coerceIn(0f, 1f))
+        return Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(
+                left = 0f, top = 0f, right = size.width, bottom = size.height,
+                topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(top),
+                topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(top),
+                bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(bottom),
+                bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(bottom),
+            )
+        )
     }
 }
 
 @Composable
 internal fun Modifier.themeSegment(last: Boolean): Modifier {
     val surface = MiuixTheme.colorScheme.surface
-    val transition = LocalThemeSectionTransition.current
+    val inExpandedSection = LocalThemeSectionTransition.current
     // 卡面圆角只走统一 token：原来这里写死 24dp，与外观页其它卡面的 Dims.cardCorner(18dp)
     // 在同一屏里相差 6dp，相邻两个 item 的边一眼能看出错开；CornerTierTest 不扫本文件，抓不到。
     val corner = Dims.cardCorner
-    if (transition == null) {
+    if (!inExpandedSection) {
         // 不挂在 ThemeExpandableSection 里的段落（「概览」「首页布局」）以前直接 return this，
         // 内容就裸铺在页面底色上：既没有卡面，左右边缘也和下面的折叠卡对不齐。
         // 补 clip：另一分支有 clipToBounds()，这里若只画底色不裁，将来内容溢出会「底色圆角、
@@ -114,16 +153,13 @@ internal fun Modifier.themeSegment(last: Boolean): Modifier {
         val shape = RoundedCornerShape(corner)
         return clip(shape).background(surface, shape)
     }
-    val state = transition.segmentProgress("SegmentedProgress")
-    // 同一张卡片的连续分段：顶角必须贴齐标题（0dp），中间各行也不能各自带圆角 ——
-    // 否则每行左右各留一个圆角豁口，整块看起来像一排互相错开的色块。
-    val shape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp,
-        bottomStart = if (last) corner else 0.dp, bottomEnd = if (last) corner else 0.dp)
-    return clipToBounds().layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints.copy(minHeight = 0))
-        val height = (placeable.height * state.value.coerceIn(0f, 1f)).roundToInt()
-        layout(placeable.width, constraints.constrainHeight(height)) { placeable.placeRelative(0, 0) }
-    }.background(surface, shape)
+    return Modifier.drawBehind {
+        if (!last) {
+            val stroke = 0.5.dp.toPx()
+            drawLine(surface.copy(alpha = 0.10f), Offset(16.dp.toPx(), size.height - stroke),
+                Offset(size.width - 16.dp.toPx(), size.height - stroke), stroke)
+        }
+    }
 }
 
 @Composable
@@ -135,6 +171,8 @@ internal fun ThemeSettingSegment(last: Boolean = false, content: @Composable () 
         content()
     }
 }
+
+/** Preview detents locally while dragging; persist only the settled choice. */
 
 @Composable
 internal fun ThemeOptionMenu(
@@ -175,14 +213,14 @@ internal fun ThemePagerMenu(
 ) {
     val motion = rememberMotion()
     if (!motion.canMove || motion.highContrast || options.size != 4) {
-        ThemeOptionMenu("页面切换手势", selected, enabled, options, onSelect)
+        ThemeOptionMenu(AppI18n.s(R.string.i18n_main_0376), selected, enabled, options, onSelect)
         return
     }
     var open by remember { mutableStateOf(false) }
     val source = io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState()
     Box(Modifier.fillMaxWidth().glasmioMenuAnchor(source)) {
         SettingRow(icon = SettingIcon.Screen, tint = MiuixTheme.colorScheme.onSurface,
-            title = "页面切换手势", subtitle = selected, onClick = { open = true }.takeIf { enabled },
+            title = AppI18n.s(R.string.i18n_main_0376), subtitle = selected, onClick = { open = true }.takeIf { enabled },
             trailingInline = true)
     }
     if (open) {
@@ -193,10 +231,10 @@ internal fun ThemePagerMenu(
         }
         io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu(
             anchorBounds = source.bounds, menuAnchorState = source,
-            title = "页面切换手势", expandedDescription = "选择横滑方式", collapsedDescription = selected,
+            title = AppI18n.s(R.string.i18n_main_0376), expandedDescription = AppI18n.s(R.string.i18n_main_0377), collapsedDescription = selected,
             onDismiss = { open = false },
             items = listOf(
-                io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem(title = "开启横滑",
+                io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem(title = AppI18n.s(R.string.i18n_main_0378),
                     subtitle = selected.takeIf { it != options.last() }, children = choices),
                 io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem(title = options.last(),
                     systemName = if (selected == options.last()) "checkmark" else null,
@@ -209,64 +247,66 @@ internal fun ThemePagerMenu(
 internal fun themePreviewAspect(widthDp: Int, heightDp: Int): Float =
     (widthDp.toFloat() / heightDp).takeIf { it.isFinite() && it > 0f }?.coerceIn(.42f, .62f) ?: .46f
 
-internal fun themePreviewWidth(availableDp: Float): Float = minOf(availableDp * .68f, 300f)
+internal fun themePreviewWidth(availableDp: Float): Float = minOf(availableDp * .57f, 252f)
 
 @Composable
-internal fun PhoneThemePreview(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun PhoneThemePreview(
+    modifier: Modifier = Modifier,
+    elevated: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val configuration = LocalConfiguration.current
     val aspect = themePreviewAspect(configuration.screenWidthDp, configuration.screenHeightDp)
-    val shell = RoundedCornerShape(34.dp)
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val width = themePreviewWidth(maxWidth.value).dp
+        val outerRadius = width * 0.148f
+        val innerRadius = (outerRadius - 5.dp).coerceAtLeast(16.dp)
+        val shell = RoundedCornerShape(outerRadius)
         Box(modifier.width(width).height(width / aspect)
-            .shadow(22.dp, shell)
+            .then(if (elevated) Modifier.shadow(22.dp, shell) else Modifier)
             .background(Brush.verticalGradient(listOf(Color(0xFF242428), Color(0xFF141417))), shell)
             .border(1.dp, Color.White.copy(alpha = .12f), shell)
             .padding(5.dp)) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(29.dp)), content = content)
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(innerRadius)), content = content)
         }
     }
 }
 
 @Composable
-internal fun ThemeBackGesture(predictive: Boolean, onBack: () -> Unit, onProgress: (Float) -> Unit) {
-    val latestBack by rememberUpdatedState(onBack)
+internal fun ThemeBackGesture(
+    predictive: Boolean,
+    completeToTwo: Boolean = true,
+    onBack: () -> Unit,
+    onEdge: (Int) -> Unit = {},
+    onProgress: (Float) -> Unit,
+) {
+    val latestEdge by rememberUpdatedState(onEdge)
     val latestProgress by rememberUpdatedState(onProgress)
-    BackHandler(enabled = !predictive, onBack = onBack)
-    PredictiveBackHandler(enabled = predictive) { events ->
-        try {
-            events.collect { latestProgress(it.progress) }
-            latestProgress(0f)
-            latestBack()
-        } catch (cancel: CancellationException) {
-            latestProgress(0f)
-            throw cancel
-        }
-    }
+    GlobalPredictiveBack(
+        enabled = true,
+        predictive = predictive,
+        completeToTwo = completeToTwo,
+        onProgress = { progress, edge ->
+            latestEdge(edge)
+            latestProgress(progress)
+        },
+        onBack = onBack,
+    )
 }
 
 @Composable
-internal fun Modifier.themeSwipeDismiss(enabled: Boolean, onBack: () -> Unit): Modifier {
-    val latestBack by rememberUpdatedState(onBack)
-    val edge = with(LocalDensity.current) { 24.dp.toPx() }
-    val distance = with(LocalDensity.current) { 96.dp.toPx() }
-    return if (!enabled) this else pointerInput(edge, distance) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (down.position.x > edge) return@awaitEachGesture
-            var dismissed = false
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                val delta = change.position - down.position
-                if (delta.x > distance && kotlin.math.abs(delta.y) < edge * 2 && !dismissed) {
-                    change.consume(); dismissed = true
-                }
-                if (!change.pressed) {
-                    if (dismissed) latestBack()
-                    break
-                }
-            }
-        }
-    }
-}
+internal fun Modifier.themeSwipeDismiss(enabled: Boolean, onBack: () -> Unit): Modifier =
+    themeSwipeDismiss(enabled, completeToTwo = true, onProgress = { _, _ -> }, onBack = onBack)
+
+@Composable
+internal fun Modifier.themeSwipeDismiss(
+    enabled: Boolean,
+    completeToTwo: Boolean = true,
+    onProgress: (progress: Float, swipeEdge: Int) -> Unit,
+    onBack: () -> Unit,
+): Modifier = predictiveBackEdgeGesture(
+    enabled = enabled,
+    completeToTwo = completeToTwo,
+    onProgress = onProgress,
+    onBack = onBack,
+)

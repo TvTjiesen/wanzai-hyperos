@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院**簽到**倉庫。
@@ -118,7 +120,7 @@ class LiveRollcallRepository(
                     onFailure = {
                         _state.value.failWith(
                             if (it is HzcuException) it
-                            else HzcuException.Parse("签到数据解析失败", cause = it),
+                            else HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0021), cause = it),
                         )
                     },
                 )

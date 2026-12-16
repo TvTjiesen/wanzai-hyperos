@@ -29,6 +29,8 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **愛講座**（CJH52）：校內講座清單。**只讀**。
@@ -83,7 +85,7 @@ fun LecturePage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "爱讲座",
+        title = AppI18n.s(R.string.i18n_app_0019),
         onBack = onBack,
         modifier = modifier,
     ) { innerPadding ->
@@ -91,16 +93,19 @@ fun LecturePage(
         //   再讓一次 bottom 會在列表末尾多出一整條空白。
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 // 稿 `lectures.png`：頁頭三行在列表最上面，空態也在它下面。
                 item(key = "lecture-hero") {
                     CjhHero(
-                        eyebrow = "CJH52 / 学生服务",
-                        title = "爱讲座",
-                        sub = "独立于教务与学在城院的原生阅读入口。",
+                        eyebrow = AppI18n.s(R.string.i18n_cjh_0011),
+                        title = AppI18n.s(R.string.i18n_app_0019),
+                        sub = AppI18n.s(R.string.i18n_cjh_0012),
                     )
                 }
                 item(key = "lecture-stale") { CjhStaleNotice(pageState) }
@@ -109,19 +114,19 @@ fun LecturePage(
                     item(key = "lecture-state") {
                         StatePlaceholder(
                             state = pageState,
-                            detail = if (pageState == PageState.Empty) "目前没有讲座" else null,
+                            detail = if (pageState == PageState.Empty) AppI18n.s(R.string.i18n_cjh_0051) else null,
                             onAction = onOpenWeb,
-                            actionLabel = "改用网页版",
+                            actionLabel = AppI18n.s(R.string.i18n_cjh_0013),
                         )
                     }
                 } else {
                     item(key = "lecture-heading") {
                         MarkedHeading(
-                            text = "讲座",
+                            text = AppI18n.s(R.string.i18n_cjh_0052),
                             icon = MarkIcon.Library,
                             trailing = {
                                 Text(
-                                    text = "共 ${lectures.size} 场",
+                                    text = AppI18n.f(R.string.i18n_cjh_0026, lectures.size),
                                     // 会变的计数走等宽数字，数字宽度一变整行会左右跳（#41）。
                                     style = TextStyle(fontFeatureSettings = Type.tabular),
                                     fontSize = Type.caption,
@@ -135,7 +140,7 @@ fun LecturePage(
                     if (hasMore) {
                         item(key = "lecture-more") {
                             CjhChip(
-                                label = "加载更多",
+                                label = AppI18n.s(R.string.i18n_ui_0026),
                                 onClick = { scope.launch { runCatching { repository.loadMore() } } },
                                 modifier = Modifier.padding(top = Dims.tight),
                             )
@@ -145,27 +150,27 @@ fun LecturePage(
                     // 稿上這一頁那枚「去原站查看并报名」的對應物。
                     item(key = "lecture-register") {
                         CjhChip(
-                            label = "去原站查看并报名",
+                            label = AppI18n.s(R.string.i18n_cjh_0053),
                             onClick = onOpenWeb,
                             modifier = Modifier.padding(top = Dims.tight),
                         )
                     }
                     item(key = "lecture-note") {
                         CjhNotice(
-                            text = "报名与取消报名是写操作，这里不做 —— 点上方入口去网页版报名。",
+                            text = AppI18n.s(R.string.i18n_cjh_0054),
                         )
                     }
                 }
 
                 item(key = "lecture-origin") {
                     CjhOriginSection(
-                        webLabel = "爱讲座完整网页版",
+                        webLabel = AppI18n.s(R.string.i18n_cjh_0055),
                         onOpenWeb = onOpenWeb,
                         onRefresh = refresh,
                         onOpenDirectory = onOpenDirectory,
                     )
                 }
-                item(key = "lecture-source") { CjhSourceCaption("CJH52 接口") }
+                item(key = "lecture-source") { CjhSourceCaption(AppI18n.s(R.string.i18n_cjh_0015)) }
             }
         }
     }
@@ -193,7 +198,7 @@ private fun LectureRow(lecture: Lecture) {
     ).joinToString("").takeIf { it.isNotBlank() }
 
     CjhRowItem(
-        title = lecture.title.ifBlank { "（无标题讲座）" },
+        title = lecture.title.ifBlank { AppI18n.s(R.string.i18n_cjh_0056) },
         icon = MarkIcon.Library,
         meta = listOfNotNull(
             lecture.startLocal.takeIf { it.isNotBlank() },
@@ -203,7 +208,7 @@ private fun LectureRow(lecture: Lecture) {
             speaker,
             lecture.unit.takeIf { it.isNotBlank() },
             lecture.capacityLabel,
-            lecture.deadlineLocal.takeIf { it.isNotBlank() }?.let { "报名截止 $it" },
+            lecture.deadlineLocal.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_cjh_0057, it) },
         ).joinToString("　"),
         bodyMaxLines = 4,
         trailing = lecture.statusLabel,

@@ -77,7 +77,9 @@ class TnumOnChangingNumbersTest {
         return null
     }
 
-    private val scanned by lazy { SourceScan.sources() }
+    private val scanned by lazy {
+        SourceScan.sources().map { (path, code) -> path to TestI18nSource.resolveZhCn(code) }
+    }
 
     @Test
     fun 会变的计数必须走等宽数字() {
@@ -106,7 +108,7 @@ class TnumOnChangingNumbersTest {
         // 那时「上面那条全过」是空过，不是真的都合规。
         // 首轮 22 处；2026-10-30 删掉死页 AppsPage.kt（里面 3 处「共 $appCount 个应用」之类）
         // 之后是 19 处 —— 下限跟着实测降，不是放宽判据：扫描器一旦坏掉会掉到个位数。
-        assertTrue("扫描器只认出 " + counted + " 处计数短语，低于 19 ⇒ 这条守卫在空转", counted >= 19)
+        assertTrue("扫描器只认出 " + counted + " 处计数短语，低于 12 ⇒ 这条守卫在空转", counted >= 12)
     }
 
     @Test

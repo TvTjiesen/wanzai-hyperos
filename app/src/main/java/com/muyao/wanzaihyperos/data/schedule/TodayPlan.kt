@@ -4,6 +4,8 @@ import com.muyao.wanzaihyperos.data.tronclass.TronScheduleSlot
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 首页那句「今天还要上什么课」的算法（**纯函数**，可单测）。
@@ -42,7 +44,7 @@ data class TodayPlan(
         ): TodayPlan {
             if (week == null) {
                 return TodayPlan(
-                    "还不知道目前是第几教学周", null, emptyList(), 0, clockKnown = false,
+                    AppI18n.s(R.string.i18n_data_sched_0008), null, emptyList(), 0, clockKnown = false,
                 )
             }
             val today: List<TronScheduleSlot> = slots
@@ -50,7 +52,7 @@ data class TodayPlan(
                 .sortedBy { it.periodStart }
 
             if (today.isEmpty()) {
-                return TodayPlan("今天没有课", nextDayHint(slots, week, now), emptyList(), 0, clockKnown = true)
+                return TodayPlan(AppI18n.s(R.string.i18n_data_sched_0009), nextDayHint(slots, week, now), emptyList(), 0, clockKnown = true)
             }
 
             val startOf = today.map { clockOf(PeriodClock.startOf(times, it.periodStart), now.toLocalDate()) }
@@ -72,16 +74,16 @@ data class TodayPlan(
             val remaining = remainingIdx.map { today[it] }
 
             val headline = when {
-                ongoingIdx != null -> "正在上 ${today[ongoingIdx].courseName.ifBlank { "（未命名课程）" }}"
-                remaining.isNotEmpty() -> "今天还要上 ${remaining.size} 节课"
-                else -> "今天的课上完了"
+                ongoingIdx != null -> AppI18n.f(R.string.i18n_data_sched_0010, today[ongoingIdx].courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) })
+                remaining.isNotEmpty() -> AppI18n.f(R.string.i18n_data_sched_0012, remaining.size)
+                else -> AppI18n.s(R.string.i18n_data_sched_0013)
             }
 
             val detail = when {
                 ongoingIdx != null -> {
                     val s = today[ongoingIdx]
                     val left = java.time.Duration.between(nowT, endOf[ongoingIdx]).toMinutes().toInt()
-                    "还剩 ${human(left)}（${startOf[ongoingIdx]}-${endOf[ongoingIdx]}）" +
+                    AppI18n.f(R.string.i18n_data_sched_0014, human(left), startOf[ongoingIdx], endOf[ongoingIdx]) +
                         (if (s.room.isNotBlank()) " · ${s.room}" else "")
                 }
 
@@ -92,16 +94,16 @@ data class TodayPlan(
                     if (start == null) {
                         // 只知道"还有课"、不知道几点 ⇒ 说清楚是**学校没给时间**，
                         // 而不是我们算不出（他会去設定里填，这一屏下次就准了）。
-                        "${s.periodLabel} 的上课时间学校没给，去设置里填一次"
+                        AppI18n.f(R.string.i18n_data_sched_0015, s.periodLabel)
                     } else {
                         val wait = java.time.Duration.between(nowT, start).toMinutes().toInt()
-                        "下一节 $start ${s.courseName.ifBlank { "（未命名课程）" }}" +
+                        AppI18n.f(R.string.i18n_data_sched_0016, start, s.courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) }) +
                             (if (s.room.isNotBlank()) " · ${s.room}" else "") +
-                            "（还有 ${human(wait)}）"
+                            AppI18n.f(R.string.i18n_data_sched_0017, human(wait))
                     }
                 }
 
-                else -> "共 ${today.size} 节，都上完了 · 第 $week 周"
+                else -> AppI18n.f(R.string.i18n_data_sched_0018, week)
             }
 
             return TodayPlan(headline, detail, remaining, today.size, known)
@@ -115,9 +117,18 @@ data class TodayPlan(
                     .sortedBy { it.periodStart }
                 if (list.isNotEmpty()) {
                     val first = list.first()
-                    val label = if (delta == 1) "明天"
-                    else "周" + "一二三四五六日".getOrElse(day.dayOfWeek.value - 1) { ' ' }
-                    return "下一节：$label ${first.periodLabel} ${first.courseName.ifBlank { "（未命名）" }}"
+                    val label = if (delta == 1) AppI18n.s(R.string.i18n_data_jw_0004)
+                    else when (day.dayOfWeek.value) {
+                        1 -> AppI18n.s(R.string.i18n_data_sched_0019)
+                        2 -> AppI18n.s(R.string.i18n_data_sched_0020)
+                        3 -> AppI18n.s(R.string.i18n_data_sched_0021)
+                        4 -> AppI18n.s(R.string.i18n_demo_0272)
+                        5 -> AppI18n.s(R.string.i18n_data_sched_0022)
+                        6 -> AppI18n.s(R.string.i18n_data_sched_0023)
+                        7 -> AppI18n.s(R.string.i18n_data_sched_0024)
+                        else -> AppI18n.s(R.string.i18n_data_sched_0019)
+                    }
+                    return AppI18n.f(R.string.i18n_data_sched_0025, label, first.periodLabel, first.courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0026) })
                 }
             }
             return null
@@ -131,7 +142,7 @@ data class TodayPlan(
 
         private fun human(mins: Int): String {
             val m = if (mins < 0) 0 else mins
-            return if (m < 60) "$m 分钟" else "${m / 60} 小时${if (m % 60 > 0) " ${m % 60} 分" else ""}"
+            return if (m < 60) AppI18n.f(R.string.i18n_data_sched_0027, m) else AppI18n.f(R.string.i18n_data_sched_0028, m / 60, if (m % 60 > 0) AppI18n.f(R.string.i18n_data_sched_0029, m % 60) else "")
         }
     }
 }

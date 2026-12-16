@@ -8,6 +8,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「浙大城市学院场景管理」（CJH52）的接口层。
@@ -58,7 +60,7 @@ class Cjh52Client(
             val canReplay = path in RECOVERABLE_READS
             var credential = coordinator.current(ownerToken)
                 ?: (if (canReplay) coordinator.ensure(ownerToken) else null)
-                ?: throw HzcuException.LoginExpired("柒合院会话未建立，请重新连接")
+                ?: throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0001))
             repeat(2) { attempt ->
                 try {
                     return postInner(path, body, ownerToken, credential.token).also { requireCurrent(ownerToken) }
@@ -101,7 +103,7 @@ class Cjh52Client(
             // 提前抛出能给出更准确的文案（「需要先登录」而不是「没有权限」）。
             // ★ 日志只记「没有 token」这个事实，不记任何值 —— 便于排查
             //   「是没存进去，还是存了但没带上」这两件完全不同的事。
-            throw HzcuException.LoginExpired("CJH52 会话未建立")
+            throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0002))
         }
 
         val raw = transport.send(
@@ -125,31 +127,31 @@ class Cjh52Client(
         currentCoroutineContext().ensureActive()
         requireCurrent(ownerToken)
 
-        if (raw.statusCode == CODE_UNAUTHORIZED) throw HzcuException.LoginExpired("CJH52 会话已失效", details = raw.logShape)
+        if (raw.statusCode == CODE_UNAUTHORIZED) throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_net_0003), details = raw.logShape)
         val bodyText = raw.body
         val root = runCatching {
             kotlinx.serialization.json.Json.parseToJsonElement(bodyText) as? JsonObject
         }.getOrNull() ?: throw HzcuException.Parse(
-            "CJH52 返回的不是 JSON 对象",
+            AppI18n.s(R.string.i18n_net_0004),
             details = raw.logShape,
         )
 
         val code = root["code"].asIntOrNull()
-            ?: throw HzcuException.Parse("CJH52 信封里没有 code", details = raw.logShape)
+            ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_net_0005), details = raw.logShape)
 
         if (code != CODE_OK) {
             // 401 是这家表达「没权限 / 没登录」的方式 —— 归到 LoginExpired，
             // 让上层走「重新登录」而不是「网络错误」（与门户的判据保持一致）。
             if (code == CODE_UNAUTHORIZED) {
                 throw HzcuException.LoginExpired(
-                    safeRequestText(root["msg"].asStringOrNull() ?: "CJH52 会话已失效", 160),
+                    safeRequestText(root["msg"].asStringOrNull() ?: AppI18n.s(R.string.i18n_net_0003), 160),
                     details = raw.logShape,
                 )
             }
             // 其余业务码用服务端原文 —— 学校写的「查无用户」比我们翻译的准。
             throw HzcuException.Api(
                 code = code,
-                message = safeRequestText(root["msg"].asStringOrNull() ?: "CJH52 请求失败（code=$code）", 160),
+                message = safeRequestText(root["msg"].asStringOrNull() ?: AppI18n.f(R.string.i18n_net_0006, code), 160),
                 details = raw.logShape,
             )
         }
@@ -160,7 +162,7 @@ class Cjh52Client(
     /** 取 `data` 对象；不是对象就抛 Parse。 */
     suspend fun postForObject(path: String, body: JsonObject = buildJsonObject { }): JsonObject =
         post(path, body)["data"].asObjectOrNull()
-            ?: throw HzcuException.Parse("CJH52 的 data 不是对象")
+            ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_net_0007))
 
     /**
      * 取 `data` 数组。
@@ -173,7 +175,7 @@ class Cjh52Client(
         val element = post(path, body)["data"]
         if (element == null || element is kotlinx.serialization.json.JsonNull) return emptyList()
         val array = element.asArrayOrNull()
-            ?: throw HzcuException.Parse("CJH52 的 data 既不是数组也不是 null")
+            ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_net_0008))
         return array.mapNotNull { it.asObjectOrNull() }
     }
 
@@ -184,7 +186,7 @@ class Cjh52Client(
     private val appCode: String get() = Cjh52Tenant.appCode()
 
     override fun toString(): String =
-        "Cjh52Client(token=${tokenProvider()?.length ?: 0}字符)"
+        AppI18n.f(R.string.i18n_net_0009, tokenProvider()?.length ?: 0)
 
     companion object {
         private val RECOVERABLE_READS = setOf(
@@ -210,7 +212,7 @@ class Cjh52Client(
 
         /** Legacy diagnostic API; never exposes credential characters or a reusable checksum. */
         fun fingerprint(token: String?): String =
-            if (token.isNullOrEmpty()) "<无>" else "<长度 ${token.length}>"
+            if (token.isNullOrEmpty()) AppI18n.s(R.string.i18n_net_0010) else AppI18n.f(R.string.i18n_net_0011, token.length)
     }
 }
 

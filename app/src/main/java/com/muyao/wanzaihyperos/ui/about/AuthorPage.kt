@@ -35,6 +35,7 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 作者页（业主 2026-11-08 口述）：
@@ -74,7 +75,7 @@ fun AuthorPage(
 
     SecondaryScaffold(
         scrollProgress = veil,
-        title = "作者",
+        title = AppI18n.s(R.string.i18n_about_0005),
         onBack = onBack,
         onSearch = onSearch,
         modifier = modifier,
@@ -82,16 +83,18 @@ fun AuthorPage(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = inner.calculateTopPadding())
                 .verticalScroll(scroll)
                 .padding(horizontal = Dims.screenH)
-                .padding(top = 6.dp, bottom = inner.calculateBottomPadding() + 24.dp),
+                .padding(
+                    top = inner.calculateTopPadding() + 6.dp,
+                    bottom = inner.calculateBottomPadding() + 24.dp,
+                ),
         ) {
             // ── 头像 + 名字 ───────────────────────────────────────────────
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Image(
                     painter = painterResource(R.drawable.author_avatar),
-                    contentDescription = "作者的 GitHub 头像",
+                    contentDescription = AppI18n.s(R.string.i18n_about_0009),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .padding(top = 22.dp, bottom = 14.dp)
@@ -111,7 +114,7 @@ fun AuthorPage(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                text = "柒合院的作者 · 浙大城市学院",
+                text = AppI18n.s(R.string.i18n_about_0010),
                 fontSize = Type.summary,
                 lineHeight = Type.summary * 1.5f,
                 color = colors.onSurfaceVariantSummary,
@@ -125,7 +128,7 @@ fun AuthorPage(
             FlushCard {
                 AboutRow(
                     mark = MarkIcon.Link,
-                    title = "GitHub 主页",
+                    title = AppI18n.s(R.string.i18n_about_0011),
                     subtitle = "github.com/TvTjiesen",
                     onClick = if (AboutLinks.github.isNotBlank()) {
                         { open(AboutLinks.github) }
@@ -134,14 +137,14 @@ fun AuthorPage(
                 RowDivider()
                 AboutRow(
                     mark = MarkIcon.App,
-                    title = "酷安主页",
+                    title = AppI18n.s(R.string.i18n_about_0012),
                     subtitle = if (AboutLinks.coolapk.isNotBlank()) {
                         // 2026-11-09 业主：「作者那页加上酷安的描述」——
                         // 只丢一个地址等于什么都没说，补半句这个号在酷安是什么。
                         // 不写「更新只发这里」「有问题必回」这类没发生过的事。
-                        "coolapk.com/u/22174009 · 酷安，安卓应用社区"
+                        AppI18n.s(R.string.i18n_about_0013)
                     } else {
-                        "尚未填写"
+                        AppI18n.s(R.string.i18n_about_0014)
                     },
                     onClick = if (AboutLinks.coolapk.isNotBlank()) {
                         { open(AboutLinks.coolapk) }

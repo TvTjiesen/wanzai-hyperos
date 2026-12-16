@@ -1,19 +1,21 @@
 package com.muyao.wanzaihyperos.data
 
 import org.json.JSONObject
+import com.muyao.wanzaihyperos.R
 
 /** Only portable UI preferences; never credentials, school records, image paths or reminder schedules. */
 object PrefsBackup {
     const val VERSION = 2
     const val MAX_BYTES = 64 * 1024
-    private val labels = linkedMapOf(
-        "theme" to "主题", "background" to "背景色", "glass" to "玻璃材质",
-        "container_style" to "背景模式", "home_density" to "首页密度", "home_modules" to "首页模块",
-        "apps_web_collapsed" to "网页服务折叠", "timetable_grid" to "默认整周课表",
-        "wallpaper_preset" to "内置天空", "wallpaper_dim" to "壁纸暗度", "wallpaper_soft" to "壁纸柔化",
-        "glass_opacity" to "玻璃厚度", "reduce_motion" to "减少动态",
-        "reduce_transparency" to "减弱透明度", "high_contrast" to "高对比",
-    )
+    private val labels
+        get() = linkedMapOf(
+            "theme" to AppI18n.s(R.string.i18n_data_0027), "background" to AppI18n.s(R.string.i18n_data_0028), "glass" to AppI18n.s(R.string.i18n_data_0029),
+            "container_style" to AppI18n.s(R.string.i18n_data_0030), "home_density" to AppI18n.s(R.string.i18n_data_0031), "home_modules" to AppI18n.s(R.string.i18n_data_0032),
+            "apps_web_collapsed" to AppI18n.s(R.string.i18n_data_0033), "timetable_grid" to AppI18n.s(R.string.i18n_data_0034),
+            "wallpaper_preset" to AppI18n.s(R.string.i18n_data_0035), "wallpaper_dim" to AppI18n.s(R.string.i18n_data_0036), "wallpaper_soft" to AppI18n.s(R.string.i18n_data_0037),
+            "glass_opacity" to AppI18n.s(R.string.i18n_data_0038), "reduce_motion" to AppI18n.s(R.string.i18n_data_0039),
+            "reduce_transparency" to AppI18n.s(R.string.i18n_data_0040), "high_contrast" to AppI18n.s(R.string.i18n_data_0041),
+        )
     private val enums = mapOf(
         "theme" to setOf("System", "Light", "Dark"),
         "background" to setOf("porcelain", "cream", "mist", "sakura", "lake"),
@@ -45,11 +47,11 @@ object PrefsBackup {
 
     fun parse(text: String): Preview? {
         lastError = null
-        if (text.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return reject("备份超过64KB")
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return reject("不是有效的偏好备份")
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return reject(AppI18n.s(R.string.i18n_data_0042))
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return reject(AppI18n.s(R.string.i18n_data_0043))
         val version = root.opt("version")
-        if (version !is Number || version.toDouble() != version.toInt().toDouble() || version.toInt() !in 1..VERSION) return reject("备份版本不受支持")
-        val raw = root.optJSONObject("values") ?: return reject("没有偏好内容")
+        if (version !is Number || version.toDouble() != version.toInt().toDouble() || version.toInt() !in 1..VERSION) return reject(AppI18n.s(R.string.i18n_data_0044))
+        val raw = root.optJSONObject("values") ?: return reject(AppI18n.s(R.string.i18n_data_0045))
         val safe = JSONObject()
         labels.keys.filter { raw.has(it) }.forEach { safe.put(it, raw.get(it)) }
         val error = validate(safe)
@@ -59,7 +61,7 @@ object PrefsBackup {
 
     private fun reject(message: String): Preview? { lastError = message; return null }
     private fun validate(values: JSONObject): String? {
-        if (labels.keys.none { values.has(it) }) return "没有可恢复的界面偏好"
+        if (labels.keys.none { values.has(it) }) return AppI18n.s(R.string.i18n_data_0046)
         labels.keys.filter { values.has(it) }.forEach { key ->
             val value = values.get(key)
             val valid = when {
@@ -69,17 +71,17 @@ object PrefsBackup {
                 key == "home_modules" -> value is String && value.split(',').let { ids -> ids.isNotEmpty() && ids.all { it in modules } && ids.distinct().size == ids.size }
                 else -> false
             }
-            if (!valid) return "${labels.getValue(key)}的值不合法，整份未应用"
+            if (!valid) return AppI18n.f(R.string.i18n_data_0047, labels.getValue(key))
         }
         return null
     }
     private fun display(key: String, value: Any): String = when (key) {
-        "theme" -> mapOf("System" to "跟随系统", "Light" to "浅色", "Dark" to "深色")[value] ?: value.toString()
-        "glass" -> mapOf("liquid" to "液态", "frost" to "磨砂", "off" to "实色")[value] ?: value.toString()
-        "container_style" -> if (value == "bare") "纯色背景" else "显示壁纸"
-        "home_density" -> if (value == "compact") "紧凑" else "舒适"
-        "home_modules" -> value.toString().split(',').joinToString("、") { mapOf("courses" to "课程", "rollcall" to "签到", "todos" to "待办", "szty" to "校园跑").getValue(it) }
-        else -> if (value is Boolean) { if (value) "开启" else "关闭" } else value.toString()
+        "theme" -> mapOf("System" to AppI18n.s(R.string.i18n_data_0048), "Light" to AppI18n.s(R.string.i18n_data_0049), "Dark" to AppI18n.s(R.string.i18n_data_0050))[value] ?: value.toString()
+        "glass" -> mapOf("liquid" to AppI18n.s(R.string.i18n_data_0051), "frost" to AppI18n.s(R.string.i18n_data_0052), "off" to AppI18n.s(R.string.i18n_data_0053))[value] ?: value.toString()
+        "container_style" -> if (value == "bare") AppI18n.s(R.string.i18n_data_0054) else AppI18n.s(R.string.i18n_data_0055)
+        "home_density" -> if (value == "compact") AppI18n.s(R.string.i18n_data_0056) else AppI18n.s(R.string.i18n_data_0057)
+        "home_modules" -> value.toString().split(',').joinToString("、") { mapOf("courses" to AppI18n.s(R.string.i18n_data_0058), "rollcall" to AppI18n.s(R.string.i18n_data_0059), "todos" to AppI18n.s(R.string.i18n_data_0060), "szty" to AppI18n.s(R.string.i18n_data_0061)).getValue(it) }
+        else -> if (value is Boolean) { if (value) AppI18n.s(R.string.i18n_data_0062) else AppI18n.s(R.string.action_close) } else value.toString()
     }
 
     fun apply(preview: Preview): Int {

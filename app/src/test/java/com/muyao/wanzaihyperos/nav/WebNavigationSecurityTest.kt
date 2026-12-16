@@ -284,7 +284,7 @@ class WebNavigationSecurityTest {
         assertTrue(login.contains(") throw kotlinx.coroutines.CancellationException(\"Account changed\")"))
         assertTrue(login.contains("if (!saved) return@catchingActive"))
         assertFalse(login.contains("saveSsoCookies("))
-        assertTrue(login.contains("catchingActive { app.unread.refresh"))
+        assertFalse("登录回调不再刷新已废弃的未读数", login.contains("app.unread.refresh"))
         assertTrue(login.contains("catch (cancelled: kotlinx.coroutines.CancellationException)"))
         assertTrue(login.substringAfter("val tokens =").contains("currentCoroutineContext().ensureActive()"))
     }

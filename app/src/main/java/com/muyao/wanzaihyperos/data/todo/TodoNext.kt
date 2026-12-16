@@ -5,6 +5,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「最近要交的那一件」。
@@ -77,10 +79,10 @@ object TodoNext {
 
     /** 天数 → 人话。0 = 今天，1 = 明天，负数 = 已经过期几天。 */
     fun dueText(daysAway: Long): String = when {
-        daysAway < 0 -> "已过期 " + (-daysAway) + " 天"
-        daysAway == 0L -> "今天到期"
-        daysAway == 1L -> "明天到期"
-        else -> daysAway.toString() + " 天后到期"
+        daysAway < 0 -> AppI18n.f(R.string.i18n_data_todo_0003, -daysAway)
+        daysAway == 0L -> AppI18n.s(R.string.i18n_data_todo_0004)
+        daysAway == 1L -> AppI18n.s(R.string.i18n_data_todo_0005)
+        else -> AppI18n.f(R.string.i18n_data_todo_0006, daysAway)
     }
 
     private fun candidates(groups: List<TodoGroup>, now: LocalDateTime): List<UrgentTodo> {

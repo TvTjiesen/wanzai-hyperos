@@ -2,6 +2,8 @@ package com.muyao.wanzaihyperos.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -17,8 +19,16 @@ import org.junit.Test
 class WeekAnchorTest {
 
     @Test
-    fun `锚点当天就是那一周`() {
-        assertEquals(6, weekFrom(anchorEpochDay = 100L, anchorWeek = 6, todayEpochDay = 100L))
+    fun `真实周一锚点当天就是那一周`() {
+        val monday = java.time.LocalDate.of(2026, 9, 14).toEpochDay()
+        assertEquals(6, weekFrom(anchorEpochDay = monday, anchorWeek = 6, todayEpochDay = monday))
+    }
+
+    @Test
+    fun `周日到周一推进一周`() {
+        val monday = java.time.LocalDate.of(2026, 9, 14).toEpochDay()
+        assertEquals(6, weekFrom(monday, 6, monday + 6))
+        assertEquals(7, weekFrom(monday, 6, monday + 7))
     }
 
     @Test
@@ -47,8 +57,48 @@ class WeekAnchorTest {
     }
 
     @Test
+    fun `校准仅接受合法周次与非未来周一`() {
+        val monday = java.time.LocalDate.of(2026, 9, 14).toEpochDay()
+        assertTrue(UiPrefs.calibrateWeek(monday, 18, monday + 4, persist = false))
+        assertEquals(18, UiPrefs.weekFromAnchor(monday + 4))
+        assertFalse(UiPrefs.calibrateWeek(monday, 26, monday + 4, persist = false))
+        assertFalse(UiPrefs.calibrateWeek(monday + 7, 2, monday + 4, persist = false))
+        UiPrefs.restoreAutomaticWeek()
+    }
+
+    @Test
+    fun `超出信任期一天即过期`() {
+        val monday = java.time.LocalDate.of(2026, 9, 14).toEpochDay()
+        assertEquals(23, weekFrom(monday, 6, monday + 120))
+        assertNull(weekFrom(monday, 6, monday + 121))
+    }
+
+    @Test
     fun `算出非正数不算`() {
         assertNull(weekFrom(100L, 0, 100L))
         assertNull(weekFrom(100L, -3, 100L))
+    }
+
+    @Test
+    fun `周中保存自动锚点归一化到周一并按周一跨周`() {
+        UiPrefs.restoreAutomaticWeek()
+        val wednesday = java.time.LocalDate.of(2026, 9, 16).toEpochDay()
+        val sunday = java.time.LocalDate.of(2026, 9, 20).toEpochDay()
+        val nextMonday = java.time.LocalDate.of(2026, 9, 21).toEpochDay()
+        UiPrefs.saveWeekAnchor(wednesday, 1)
+        assertEquals(1, UiPrefs.weekFromAnchor(sunday))
+        assertEquals(2, UiPrefs.weekFromAnchor(nextMonday))
+    }
+
+    @Test
+    fun `手动校准优先于自动同步且恢复自动后可再次接管`() {
+        UiPrefs.restoreAutomaticWeek()
+        val monday = java.time.LocalDate.of(2026, 9, 14).toEpochDay()
+        assertTrue(UiPrefs.calibrateWeek(monday, 9, monday + 2, persist = false))
+        assertEquals(9, UiPrefs.noteWeek(known = 3, todayEpochDay = monday + 2, persist = true))
+        UiPrefs.restoreAutomaticWeek()
+        assertEquals(3, UiPrefs.noteWeek(known = 3, todayEpochDay = monday + 2, persist = true))
+        assertEquals(3, UiPrefs.weekFromAnchor(monday + 6))
+        assertEquals(4, UiPrefs.weekFromAnchor(monday + 7))
     }
 }

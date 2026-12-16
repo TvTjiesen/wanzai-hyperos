@@ -30,6 +30,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 internal fun avatarUrl(raw: String?): HttpUrl? = raw?.toHttpUrlOrNull()?.takeIf {
     it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.port == 443
@@ -92,7 +94,7 @@ internal fun TronAvatar(owner: Long, userNo: String, name: String, rawUrl: Strin
         Box(Modifier.size(72.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center) {
             val image = bitmap
-            if (image != null) Image(image.asImageBitmap(), "个人头像", Modifier.size(72.dp), contentScale = ContentScale.Crop)
+            if (image != null) Image(image.asImageBitmap(), AppI18n.s(R.string.i18n_tron_0234), Modifier.size(72.dp), contentScale = ContentScale.Crop)
             else Text(name.take(1).ifBlank { "—" }, style = MiuixTheme.textStyles.title1,
                 color = MiuixTheme.colorScheme.onSurface)
         }

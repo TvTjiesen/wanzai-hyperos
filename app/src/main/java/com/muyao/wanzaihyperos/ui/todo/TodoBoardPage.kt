@@ -22,7 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.data.ListState
-import com.muyao.wanzaihyperos.ui.design.AppCard
 import com.muyao.wanzaihyperos.ui.design.BodyMark
 import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
@@ -55,6 +55,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallStates
 import androidx.compose.foundation.layout.width
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 多來源待辦（B6）。
@@ -121,8 +123,8 @@ fun TodoBoardPage(
 
     // 頂欄走共享殼（SecondaryScaffold）：漸變、安全區、返回鍵、欄高只由設計層決定一次。
     com.muyao.wanzaihyperos.ui.design.SecondaryScaffold(
-        title = "全部待办",
-        subtitle = "按来源分组",
+        title = AppI18n.s(R.string.i18n_search_0015),
+        subtitle = "",
         onBack = onExit,
         modifier = modifier,
         scrollProgress = veilProgress,
@@ -137,19 +139,20 @@ fun TodoBoardPage(
                     .padding(top = innerPadding.calculateTopPadding()),
             )
         } else {
+            val urgent = remember(board) { TodoNext.pick(board.groups, java.time.LocalDateTime.now()) }
+            val visibleGroups = remember(board, filter) {
+                board.groups.filter { filter == null || it.source == filter }
+            }
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    // 安全區只讓一次：頂欄高度（含狀態列）由殼給。
-                    .padding(top = innerPadding.calculateTopPadding()),
+                modifier = Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(
                     start = Dims.screenH,
                     end = Dims.screenH,
                     bottom = Dims.screenV,
-                    top = Dims.screenV,
+                    top = Dims.screenV + innerPadding.calculateTopPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(Dims.cardGap),
+                verticalArrangement = Arrangement.Top,
             ) {
                 // ── 首屏英雄区（稿 v2.1 `todos.png` 顶部三行）──────────────────
                 // 稿：「待办聚合 / 需要你处理 / 课程作业与门户事务 · 独立来源」。
@@ -159,7 +162,7 @@ fun TodoBoardPage(
                     // 返工总单 B6：首个区块标题左边挂球。脸色走 ofList(state)：
                     // 首次加载 => Loading，失败/登录过期 => Error，有内容 => Idle。
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = Dims.tight, bottom = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = Dims.tight, bottom = 2.dp + Dims.cardGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow {
@@ -167,47 +170,38 @@ fun TodoBoardPage(
                                 state = AiBallStates.ofList(state),
                                 diameter = AiBall.DIAMETER_PAGE,
                                 hitSlop = AiBall.INLINE_SLOP,
-                                stateDescription = com.muyao.wanzaihyperos.ui.common.listStateDescription("待办聚合", state) +
-                                    (board.knownTotal?.let { "\n已确认来源共 $it 项；未知来源不当成零。" }
-                                        ?: "\n完整数量未知，不当成零。") +
-                                    "\n只读展示；需你在对应系统处理，不代办。",
+                                stateDescription = board.knownTotal?.let { AppI18n.f(R.string.i18n_ui_0044, it) }
+                                    ?: com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_search_0015), state),
                             )
                         }
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "待办聚合",
-                            fontSize = Type.micro,
-                            letterSpacing = 0.08.em,
-                            fontWeight = Type.weightTitle,
-                            color = colors.primary,
-                        )
-                        Text(
-                            text = "需要你处理",
-                            fontSize = Type.displayTitle,
-                            fontWeight = Type.weightTitle,
-                            letterSpacing = (-0.01).em,
-                            color = colors.onBackground,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                        Text(
-                            text = "课程作业与门户事务 · 独立来源",
-                            fontSize = Type.micro,
-                            color = colors.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                                            }}
+                            Text(
+                                text = board.knownTotal?.let { AppI18n.f(R.string.i18n_ui_0045, it) } ?: AppI18n.s(R.string.i18n_search_0015),
+                                style = MiuixTheme.textStyles.headline1.copy(fontFeatureSettings = Type.tabular),
+                                fontSize = Type.displayTitle,
+                                fontWeight = Type.weightTitle,
+                                letterSpacing = (-0.01).em,
+                                color = colors.onBackground,
+                            )
+                            Text(
+                                text = if (board.knownTotal != null) AppI18n.s(R.string.i18n_ui_0046) else AppI18n.s(R.string.i18n_ui_0047),
+                                fontSize = Type.micro,
+                                color = colors.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }}
                 }
                 // ── 来源筛子（稿 `.subnav` 那两颗）────────────────────────────
                 // 默认**都不选中 = 两组都列**（稿上默认就是两段都在）。
                 // 点一下只看那一组，再点一下回到全部 —— 这是真筛子，不是装饰按钮。
                 item(key = "source-filter") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp + Dims.cardGap),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         TodoSourceChip(
-                            text = "门户审批",
+                            text = AppI18n.s(R.string.i18n_ui_0048),
                             on = filter == com.muyao.wanzaihyperos.data.todo.TodoSource.PORTAL,
                             onClick = {
                                 filter = if (filter == com.muyao.wanzaihyperos.data.todo.TodoSource.PORTAL) {
@@ -218,7 +212,7 @@ fun TodoBoardPage(
                             },
                         )
                         TodoSourceChip(
-                            text = "课程作业",
+                            text = AppI18n.s(R.string.i18n_ui_0049),
                             on = filter == com.muyao.wanzaihyperos.data.todo.TodoSource.TRONCLASS,
                             onClick = {
                                 filter = if (filter == com.muyao.wanzaihyperos.data.todo.TodoSource.TRONCLASS) {
@@ -231,15 +225,6 @@ fun TodoBoardPage(
                     }
                 }
 
-                item {
-                    Text(
-                        text = board.knownTotal?.let { "共 $it 条待办" }
-                            ?: "部分来源未取到，总数未知",
-                        style = MiuixTheme.textStyles.body1.copy(fontFeatureSettings = Type.tabular),
-                        color = MiuixTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = Dims.tight),
-                    )
-                }
                 // ── 門戶審批的出口 ──────────────────────────────────────
                 //
                 // 這一頁的審批條目**刻意不可點**（見 [TodoItem.actionable]）——
@@ -247,18 +232,25 @@ fun TodoBoardPage(
                 // 但「不可點」不能變成「沒地方去」：Route.Busyness（門戶我的事務）
                 // 以前在整個工程裡沒有一處 backStack.add，用戶根本到不了。
                 // 這顆按鈕就是那個出口；接線在 WanzaiRoot.kt（Lead 負責）。
-                item(key = "portal") { PortalApprovalEntry(board, onOpenBills) }
+                item(key = "portal") {
+                    Box(Modifier.padding(bottom = Dims.cardGap)) {
+                        PortalApprovalEntry(board, onOpenBills)
+                    }
+                }
                 // 「最近要交的那一件」摆最上面。
                 // 分组是必要的（两边的「办」法不同），但分组之后就看不出「今天最该先动哪件」——
                 // 真机上 19 条作业散在两组里，要自己滚动比对日期。
                 // 没截止时间的一条都不参与（學在城院 end_time 实测常为 null，
                 // 門戶那条给的是创建时间）—— 那些只计数，编一个时间会让人照着错的顺序做事。
-                val urgent = TodoNext.pick(board.groups, java.time.LocalDateTime.now())
                 if (urgent != null) {
-                    item(key = "urgent") { UrgentCard(urgent, onOpenHomework) }
+                    item(key = "urgent") {
+                        Box(Modifier.padding(bottom = Dims.cardGap)) {
+                            UrgentCard(urgent, onOpenHomework)
+                        }
+                    }
                 }
-                items(board.groups.filter { filter == null || it.source == filter }, key = { it.source.name }) { group ->
-                    SourceSection(group, onOpenHomework)
+                visibleGroups.forEach { group ->
+                    sourceSectionItems(group, onOpenHomework)
                 }
                 item(key = "reload") {
                     // 稿 v2.1 頁尾：「重新讀取各來源」。
@@ -268,24 +260,15 @@ fun TodoBoardPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = Dims.cardGap)
                             .height(44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, reloadColors.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .clickable(onClickLabel = "重新读取各来源") { scope.launch { runCatching { repository.refresh() } } },
+                            .clickable(onClickLabel = AppI18n.s(R.string.i18n_ui_0050)) { scope.launch { runCatching { repository.refresh() } } },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = "重新读取各来源", fontSize = Type.secondary, color = reloadColors.primary)
+                        Text(text = AppI18n.s(R.string.i18n_ui_0050), fontSize = Type.secondary, color = reloadColors.primary)
                     }
-                }
-
-                item {
-                    Text(
-                        text = "分组展示是因为两边的“办”法不同（作业要交、审批要批）。" +
-                            "某个来源没取到时显示“—”而不是 0 —— 我们还不知道，不等于没有。",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                    )
                 }
             }
         }
@@ -315,12 +298,19 @@ private fun PortalApprovalEntry(board: TodoBoard, onOpenBills: () -> Unit) {
     val hasAny = portal != null && !portal.failed && portal.items.isNotEmpty()
     if (!hasAny) return
 
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+    val cardShape = RoundedCornerShape(Dims.cardCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(colors.surface)
+            .border(1.dp, colors.dividerLine.copy(alpha = 0.55f), cardShape),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 // 命中區 ≥44dp：整張卡可點，而不是只有右邊那幾個字。
-                .clickable(onClickLabel = "打开门户我的事务") { onOpenBills() }
+                .clickable(onClickLabel = AppI18n.s(R.string.i18n_ui_0051)) { onOpenBills() }
                 .padding(Dims.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -328,19 +318,18 @@ private fun PortalApprovalEntry(board: TodoBoard, onOpenBills: () -> Unit) {
             Spacer(Modifier.size(Dims.tight))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "门户 · 审批",
+                    text = AppI18n.s(R.string.i18n_ui_0048),
                     style = MiuixTheme.textStyles.body1,
                     color = colors.onSurface,
                 )
                 Text(
-                    // 如實：這一頁只列得出來，批要回門戶批。
-                    text = "本页只列出审批条目标题，处理请回门户",
+                    text = AppI18n.s(R.string.i18n_ui_0052),
                     style = MiuixTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariantSummary,
                 )
             }
             Text(
-                text = "去门户 ›",
+                text = AppI18n.s(R.string.i18n_ui_0053),
                 style = MiuixTheme.textStyles.footnote2,
                 color = colors.primary,
             )
@@ -358,14 +347,21 @@ private fun PortalApprovalEntry(board: TodoBoard, onOpenBills: () -> Unit) {
 private fun UrgentCard(urgent: UrgentTodo, onOpen: (TodoItem) -> Unit) {
     val colors = MiuixTheme.colorScheme
     val openable = urgent.item.actionable && urgent.item.courseId > 0
-    AppCard(modifier = Modifier.fillMaxWidth()) {
+    val cardShape = RoundedCornerShape(Dims.cardCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(colors.surface)
+            .border(1.dp, colors.dividerLine.copy(alpha = 0.55f), cardShape),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp)
                 .then(
                     if (openable) {
-                        Modifier.clickable(onClickLabel = "打开这项作业") { onOpen(urgent.item) }
+                        Modifier.clickable(onClickLabel = AppI18n.s(R.string.i18n_ui_0054)) { onOpen(urgent.item) }
                     } else {
                         Modifier
                     },
@@ -378,7 +374,7 @@ private fun UrgentCard(urgent: UrgentTodo, onOpen: (TodoItem) -> Unit) {
                 )
                 Spacer(Modifier.size(Dims.tight))
                 Text(
-                    text = "最近要交",
+                    text = AppI18n.s(R.string.i18n_ui_0055),
                     style = MiuixTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -386,7 +382,7 @@ private fun UrgentCard(urgent: UrgentTodo, onOpen: (TodoItem) -> Unit) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = urgent.item.title.ifBlank { "（无标题）" },
+                    text = urgent.item.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                     style = MiuixTheme.textStyles.title4,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -417,11 +413,29 @@ private fun UrgentCard(urgent: UrgentTodo, onOpen: (TodoItem) -> Unit) {
     }
 }
 
-@Composable
-private fun SourceSection(group: TodoGroup, onOpenHomework: (TodoItem) -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    AppCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp)) {
+/** Virtualized group section: keeps unified grouped card aesthetics while lazily composing only visible rows. */
+private fun LazyListScope.sourceSectionItems(group: TodoGroup, onOpenHomework: (TodoItem) -> Unit) {
+    val hasRows = !group.failed && group.items.isNotEmpty()
+    item(key = "group-head-${group.source.name}") {
+        val colors = MiuixTheme.colorScheme
+        val shape = if (hasRows) {
+            RoundedCornerShape(topStart = Dims.cardCorner, topEnd = Dims.cardCorner)
+        } else {
+            RoundedCornerShape(Dims.cardCorner)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (hasRows) 0.dp else Dims.cardGap)
+                .clip(shape)
+                .background(colors.surface)
+                .padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 14.dp,
+                    bottom = if (hasRows) 8.dp else 14.dp,
+                ),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -449,32 +463,48 @@ private fun SourceSection(group: TodoGroup, onOpenHomework: (TodoItem) -> Unit) 
                     fontWeight = FontWeight.Bold,
                 )
             }
-
-            when {
-                group.failed -> {
-                    Spacer(Modifier.height(6.dp))
-                    // 失敗時把原因寫出來，而不是顯示一片空白 ——
-                    // 空白會被讀成「這個來源沒有待辦」。
-                    Text(
-                        text = group.error.orEmpty(),
-                        style = MiuixTheme.textStyles.body2,
-                        color = colors.onSurfaceVariantSummary,
-                    )
-                }
-
-                group.items.isEmpty() -> {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "这个来源没有待办",
-                        style = MiuixTheme.textStyles.body2,
-                        color = colors.onSurfaceVariantSummary,
-                    )
-                }
-
-                else -> {
-                    Spacer(Modifier.height(8.dp))
-                    group.items.forEach { item -> TodoRow(item, onOpenHomework) }
-                }
+            if (group.failed) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = group.error.orEmpty(),
+                    style = MiuixTheme.textStyles.body2,
+                    color = colors.onSurfaceVariantSummary,
+                )
+            } else if (group.items.isEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = AppI18n.s(R.string.i18n_ui_0056),
+                    style = MiuixTheme.textStyles.body2,
+                    color = colors.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+    if (hasRows) {
+        val lastIdx = group.items.lastIndex
+        itemsIndexed(
+            items = group.items,
+            key = { index, item -> "todo-${group.source.name}-$index-${item.title}" },
+        ) { index, item ->
+            val isLast = index == lastIdx
+            val shape = if (isLast) {
+                RoundedCornerShape(bottomStart = Dims.cardCorner, bottomEnd = Dims.cardCorner)
+            } else {
+                RoundedCornerShape(0.dp)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (isLast) Dims.cardGap else 0.dp)
+                    .clip(shape)
+                    .background(MiuixTheme.colorScheme.surface)
+                    .padding(
+                        start = 14.dp,
+                        end = 14.dp,
+                        bottom = if (isLast) 14.dp else 0.dp,
+                    ),
+            ) {
+                TodoRow(item, onOpenHomework)
             }
         }
     }
@@ -498,7 +528,7 @@ private fun TodoRow(item: TodoItem, onOpen: (TodoItem) -> Unit) {
             .padding(vertical = 6.dp)
             .then(
                 if (openable) {
-                    Modifier.clickable(onClickLabel = "打开这项作业") { onOpen(item) }
+                    Modifier.clickable(onClickLabel = AppI18n.s(R.string.i18n_ui_0054)) { onOpen(item) }
                 } else {
                     Modifier
                 },
@@ -509,7 +539,7 @@ private fun TodoRow(item: TodoItem, onOpen: (TodoItem) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = item.title.ifBlank { "（无标题）" },
+                text = item.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                 style = MiuixTheme.textStyles.body1,
                 color = colors.onSurface,
                 maxLines = 2,
@@ -518,7 +548,7 @@ private fun TodoRow(item: TodoItem, onOpen: (TodoItem) -> Unit) {
             )
             if (openable) {
                 Text(
-                    text = "去交 ›",
+                    text = AppI18n.s(R.string.i18n_ui_0057),
                     style = MiuixTheme.textStyles.footnote2,
                     color = colors.primary,
                 )

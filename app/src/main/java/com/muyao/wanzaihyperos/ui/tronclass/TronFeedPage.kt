@@ -39,6 +39,8 @@ import com.muyao.wanzaihyperos.ui.design.infoItems
 import com.muyao.wanzaihyperos.ui.design.InfoItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院「**課程動態**」。
@@ -77,9 +79,9 @@ fun TronFeedPage(
     val content = state as? ListState.Content
     val feed = content?.items?.firstOrNull()
     val failures = listOfNotNull(
-        feed?.bulletinsError?.let { TronSourceFailure("课程公告", it) },
-        feed?.todosError?.let { TronSourceFailure("待交作业", it) },
-        feed?.coursesError?.let { TronSourceFailure("我的课程", it) },
+        feed?.bulletinsError?.let { TronSourceFailure(AppI18n.s(R.string.i18n_data_tron_0006), it) },
+        feed?.todosError?.let { TronSourceFailure(AppI18n.s(R.string.i18n_tron_0235), it) },
+        feed?.coursesError?.let { TronSourceFailure(AppI18n.s(R.string.i18n_app_0017), it) },
     )
     val meta = content?.meta ?: (state as? ListState.Empty)?.meta ?: ListMeta()
     val hasProblem = tronHasPartialProblem(meta, failures)
@@ -92,9 +94,9 @@ fun TronFeedPage(
         StatePlaceholder(
             state = if (feed?.isEmpty == true) PageState.Empty else pageState,
             modifier = modifier,
-            detail = if (feed?.isEmpty == true || pageState == PageState.Empty) "目前没有动态" else null,
+            detail = if (feed?.isEmpty == true || pageState == PageState.Empty) AppI18n.s(R.string.i18n_tron_0255) else null,
             onAction = onFallbackToWeb,
-            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
         )
         return
     }
@@ -102,16 +104,17 @@ fun TronFeedPage(
     if (feed == null) {
         AppList(modifier = modifier) {
             item { TronPartialNotice(meta, failures, repository::refresh) }
-            item { HintText("动态尚未确认，不能据此判断没有公告、作业或课程。") }
+            item { HintText(AppI18n.s(R.string.i18n_tron_0256)) }
         }
         return
     }
 
     // 公告按課程分組：空白課程名的（全校公告）排最後 —— 各課的更具體，該先看到。
     val bulletinGroups = feed.bulletins
-        .groupBy { it.courseName.trim().ifBlank { "全校公告" } }
+        .groupBy { it.courseName.trim() }
         .toList()
-        .sortedBy { (name, _) -> if (name == "全校公告") 1 else 0 }
+        .sortedBy { (name, _) -> if (name.isEmpty()) 1 else 0 }
+        .map { (name, items) -> name.ifEmpty { AppI18n.s(R.string.i18n_tron_0257) } to items }
 
     AppList(modifier = modifier) {
         if (hasProblem) {
@@ -119,17 +122,17 @@ fun TronFeedPage(
         }
         if (feed.isEmpty) {
             item(key = "feed-unconfirmed") {
-                HintText("动态尚未确认，不能据此判断没有公告、作业或课程。")
+                HintText(AppI18n.s(R.string.i18n_tron_0256))
             }
         }
         // ── 課堂動態：稿上這一組叫「课堂动态／公告与待交」 ─────────────────
         item(key = "feed-head") {
             TronSection(
-                text = "课堂动态",
+                text = AppI18n.s(R.string.i18n_tron_0258),
                 icon = MarkIcon.Message,
                 trailing = {
                     Text(
-                        text = "公告与待交",
+                        text = AppI18n.s(R.string.i18n_tron_0259),
                         fontSize = Type.caption,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -140,11 +143,11 @@ fun TronFeedPage(
         bulletinGroups.forEach { (courseName, list) ->
             item(key = "bulletin-head-$courseName") {
                 TronSection(
-                    text = "课程公告 · $courseName",
+                    text = AppI18n.f(R.string.i18n_tron_0260, courseName),
                     icon = MarkIcon.Pin,
                     trailing = {
                         Text(
-                            text = "${list.size} 条",
+                            text = AppI18n.f(R.string.i18n_tron_0261, list.size),
                             fontSize = Type.caption,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             // 分组条数会随课程数变化，走等宽数字，否则右端会左右跳（#41）。
@@ -158,15 +161,15 @@ fun TronFeedPage(
             // 所以不畫那個箭頭 —— 畫了就是騙人點。
             infoItems(list, key = { it.id }) { b ->
                 InfoItem(
-                    title = b.title.ifBlank { "（无标题公告）" },
+                    title = b.title.ifBlank { AppI18n.s(R.string.i18n_tron_0047) },
                     subtitle = listOfNotNull(
                         b.authorName.takeIf { it.isNotBlank() },
                         b.createdAtLocal,
                     ).joinToString("　"),
                     // 未讀與已讀分得出來，且不只靠顏色：文字寫出來。
                     trailing = when (b.isRead) {
-                        false -> "未读"
-                        true -> "已读"
+                        false -> AppI18n.s(R.string.i18n_tron_0262)
+                        true -> AppI18n.s(R.string.i18n_tron_0263)
                         null -> null
                     },
                     trailingColor = if (b.isRead == false) {
@@ -183,11 +186,11 @@ fun TronFeedPage(
         if (feed.todos.isNotEmpty()) {
             item(key = "todo-head") {
                 TronSection(
-                    text = "待交作业 · ${feed.todos.size}",
+                    text = AppI18n.f(R.string.i18n_tron_0264, feed.todos.size),
                     icon = MarkIcon.Todo,
                     trailing = {
                         Text(
-                            text = "截止优先",
+                            text = AppI18n.s(R.string.i18n_tron_0245),
                             fontSize = Type.caption,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -201,12 +204,12 @@ fun TronFeedPage(
             )
             infoItems(ordered, key = { it.id }) { t ->
                 InfoItem(
-                    title = t.title.ifBlank { "（无标题作业）" },
+                    title = t.title.ifBlank { AppI18n.s(R.string.i18n_tron_0265) },
                     subtitle = listOfNotNull(
                         t.courseName.takeIf { it.isNotBlank() },
-                        t.localTimeText.takeIf { it.isNotBlank() }?.let { "$it 截止" },
+                        t.localTimeText.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_tron_0266, it) },
                     ).joinToString("　"),
-                    trailing = if (t.locked) "已锁定" else null,
+                    trailing = if (t.locked) AppI18n.s(R.string.i18n_tron_0267) else null,
                 )
             }
         }
@@ -215,13 +218,13 @@ fun TronFeedPage(
         if (feed.courses.isNotEmpty()) {
             item(key = "course-head") {
                 TronSection(
-                    text = "我修的课 · ${feed.courses.size}",
+                    text = AppI18n.f(R.string.i18n_tron_0268, feed.courses.size),
                     icon = MarkIcon.Course,
                 )
             }
             infoItems(feed.courses, key = { it.id }) { c ->
                 InfoItem(
-                    title = c.name.ifBlank { "（未命名课程）" },
+                    title = c.name.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) },
                     subtitle = c.subtitle.takeIf { it.isNotBlank() },
                 )
             }
@@ -229,8 +232,7 @@ fun TronFeedPage(
 
         item(key = "feed-note") {
             HintText(
-                "说明：“动态”是把公告、待交作业与我的课合在一起的视图 —— " +
-                    "学在城院本身没有单独的“动态”接口，所以这里不会比原站更全。",
+                AppI18n.s(R.string.i18n_tron_0269),
             )
         }
     }
@@ -244,13 +246,13 @@ internal fun tronHasPartialProblem(meta: ListMeta, failures: List<TronSourceFail
 internal fun tronPartialTimeText(meta: ListMeta, zone: ZoneId = ZoneId.systemDefault()): String {
     val time = meta.updatedAtMillis?.let {
         DateTimeFormatter.ofPattern("MM-dd HH:mm").format(Instant.ofEpochMilli(it).atZone(zone))
-    } ?: "时间未知"
-    return "保留可显示资料 · 上次完整取得 $time · 本次未全部确认"
+    } ?: AppI18n.s(R.string.i18n_tron_0270)
+    return AppI18n.f(R.string.i18n_tron_0271, time)
 }
 
 internal fun tronSourceEmptyText(source: String, error: HzcuException?, unconfirmed: Boolean): String =
-    if (error != null || unconfirmed) "$source 尚未确认，不能判断为空。"
-    else "目前没有$source"
+    if (error != null || unconfirmed) AppI18n.f(R.string.i18n_tron_0272, source)
+    else AppI18n.f(R.string.i18n_tron_0273, source)
 
 internal suspend fun tronRetryRead(refresh: suspend () -> Unit): String? = try {
     refresh()
@@ -258,7 +260,7 @@ internal suspend fun tronRetryRead(refresh: suspend () -> Unit): String? = try {
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: Exception) {
-    "重试未完成：${error.shortErrorText()}"
+    AppI18n.f(R.string.i18n_tron_0274, error.shortErrorText())
 }
 
 @Composable
@@ -272,24 +274,24 @@ internal fun TronPartialNotice(
     var retryFailure by remember { mutableStateOf<String?>(null) }
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Dims.cardPadding)) {
-            Text("部分来源尚未确认", style = MiuixTheme.textStyles.body1,
+            Text(AppI18n.s(R.string.i18n_tron_0275), style = MiuixTheme.textStyles.body1,
                 color = MiuixTheme.colorScheme.error)
             HintText(tronPartialTimeText(meta))
             failures.forEach { failure ->
-                HintText("${failure.source}取数失败：${failure.error.shortErrorText()}")
+                HintText(AppI18n.f(R.string.i18n_tron_0276, failure.source, failure.error.shortErrorText()))
             }
             if (failures.isEmpty()) {
-                HintText(meta.lastRefreshError?.let { "刷新未完成：${it.shortErrorText()}" }
-                    ?: "这份资料可能不是最新的。")
+                HintText(meta.lastRefreshError?.let { AppI18n.f(R.string.i18n_tron_0277, it.shortErrorText()) }
+                    ?: AppI18n.s(R.string.i18n_tron_0278))
             }
             retryFailure?.let { HintText(it) }
             Text(
-                text = if (retrying || meta.refreshing) "正在重新读取…" else "重试读取",
+                text = if (retrying || meta.refreshing) AppI18n.s(R.string.i18n_tron_0279) else AppI18n.s(R.string.i18n_tron_0280),
                 style = MiuixTheme.textStyles.body1,
                 color = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .clickable(enabled = !retrying && !meta.refreshing, role = Role.Button,
-                        onClickLabel = "重新读取学在城院资料") {
+                        onClickLabel = AppI18n.s(R.string.i18n_tron_0281)) {
                         if (retrying || meta.refreshing) return@clickable
                         retrying = true
                         retryFailure = null

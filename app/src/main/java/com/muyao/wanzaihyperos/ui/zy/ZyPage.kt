@@ -53,6 +53,8 @@ import java.time.LocalDate
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **智雲課堂**原生頁：本週課表 + 每堂課的回放入口。
@@ -102,7 +104,7 @@ fun ZyPage(
         // 登入頁是原站自己的頁面，登完由使用者按返回 —— 所以 onExit 只是關掉這一層，
         // **不是**離開智雲頁（這正是舊版 onclick=onExit 的病根）。
         WebShellPage(
-            title = "智云课堂登录",
+            title = AppI18n.s(R.string.i18n_app_0024),
             url = ZyEngine.BASE + "/#/pages/liveCourse/index?tenant_code=" + ZyEngine.TENANT,
             onExit = {
                 refreshRequest++
@@ -130,8 +132,8 @@ fun ZyPage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "智云课堂",
-        subtitle = "本周课表与回放",
+        title = AppI18n.s(R.string.i18n_demo_0054),
+        subtitle = AppI18n.s(R.string.i18n_ui_0100),
         onBack = onExit,
         onRefresh = {
             if (state !is ListState.FirstLoad && meta?.refreshing != true) refreshRequest++
@@ -140,21 +142,24 @@ fun ZyPage(
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "zy-hero") {
                     SecHero(
-                        eyebrow = "ZHIYUN / 智云课堂",
-                        title = "把课堂留在手边",
-                        sub = "本周按日浏览 · 播放与进度由官方播放器负责。",
+                        eyebrow = AppI18n.s(R.string.i18n_ui_0101),
+                        title = AppI18n.s(R.string.i18n_ui_0102),
+                        sub = AppI18n.s(R.string.i18n_ui_0103),
                     )
                 }
 
                 when {
                     needsLogin -> item(key = "zy-login-banner") {
-                        ResultBanner(message = "智云课堂会话已失效。在官网重新连接后，返回本页会自动刷新。", ok = false)
+                        ResultBanner(message = AppI18n.s(R.string.i18n_ui_0104), ok = false)
                     }
 
                     failed != null -> item(key = "zy-failed") {
@@ -162,31 +167,31 @@ fun ZyPage(
                     }
 
                     state is ListState.FirstLoad -> item(key = "zy-loading") {
-                        HintText("正在连接智云课堂并加载课表…")
+                        HintText(AppI18n.s(R.string.i18n_ui_0105))
                     }
 
                     meta?.refreshing == true -> item(key = "zy-refreshing") {
-                        HintText("正在刷新课表，暂时显示上次结果。")
+                        HintText(AppI18n.s(R.string.i18n_ui_0106))
                     }
 
                     meta?.hasRefreshProblem == true -> item(key = "zy-stale") {
-                        val detail = meta.lastRefreshError?.userText ?: "课表尚未更新"
-                        ResultBanner(message = "$detail。暂时显示上次结果。", ok = false)
+                        val detail = meta.lastRefreshError?.userText ?: AppI18n.s(R.string.i18n_ui_0107)
+                        ResultBanner(message = AppI18n.f(R.string.i18n_ui_0108, detail), ok = false)
                     }
                 }
                 item(key = "zy-login-exit") {
                     Button(
                         onClick = { webLogin = true },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("打开智云官网重新连接") }
+                    ) { Text(AppI18n.s(R.string.i18n_ui_0109)) }
                 }
 
                 if (state is ListState.Empty) {
                     item(key = "zy-empty") {
                         HintText(if (meta?.refreshing == true || meta?.hasRefreshProblem == true) {
-                            "上次加载时本周没有课程安排。"
+                            AppI18n.s(R.string.i18n_ui_0110)
                         } else {
-                            "本周没有课程安排。"
+                            AppI18n.s(R.string.i18n_ui_0111)
                         })
                     }
                 } else if (items.isNotEmpty()) {
@@ -195,8 +200,7 @@ fun ZyPage(
 
                 item {
                     HintText(
-                        "说明：只有学校给了回放的课才能点开播放。" +
-                            "播放用的是智云课堂自己的页面（观看进度由学校统计）。",
+                        AppI18n.s(R.string.i18n_ui_0112),
                     )
                 }
             }
@@ -298,7 +302,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.zyWeek(
     if (dayItems.isEmpty()) {
         // 「這一天沒課」與「這一週沒課」是兩件事，不能混著說。
         item(key = "zy-day-empty") {
-            HintText(week[index].first + " 这一天没有课程。别的日期仍以服务端课表为准。")
+            HintText(week[index].first + AppI18n.s(R.string.i18n_ui_0113))
         }
     } else {
         item(key = "zy-day-title") {
@@ -340,13 +344,13 @@ private fun zyRow(c: ZyScheduleItem, onOpenReplay: (ZyScheduleItem) -> Unit) {
  */
 private fun weekDates(today: LocalDate): List<Triple<String, String, String>> {
     val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-    val names = listOf("一", "二", "三", "四", "五", "六", "日")
+    val names = listOf(AppI18n.s(R.string.i18n_main_0429), AppI18n.s(R.string.i18n_main_0430), AppI18n.s(R.string.i18n_main_0431), AppI18n.s(R.string.i18n_main_0432), AppI18n.s(R.string.i18n_main_0433), AppI18n.s(R.string.i18n_main_0434), AppI18n.s(R.string.i18n_main_0435))
     return (0 until 7).map { i ->
         val d = monday.plusDays(i.toLong())
         Triple(
             names[i] + " " + String.format("%02d", d.dayOfMonth),
             d.toString(),
-            d.monthValue.toString() + "月" + String.format("%02d", d.dayOfMonth) + "日",
+            d.monthValue.toString() + AppI18n.s(R.string.i18n_ui_0114) + String.format("%02d", d.dayOfMonth) + AppI18n.s(R.string.i18n_main_0435),
         )
     }
 }

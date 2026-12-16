@@ -1,175 +1,362 @@
 package com.muyao.wanzaihyperos.nav
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.ui.main.pages.motionRevealRect
+import com.muyao.wanzaihyperos.ui.main.pages.motionSourceVisible
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
-import top.yukonga.miuix.kmp.nav.transition.NavRole
+import kotlin.math.abs
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 
 /**
- * 路由（二级页）切换动效：**照抄参考（变焦环 `[local]\hzr` MainActivity 的 AnimatedContent）**。
+ * 璺敱锛堜簩绾ч〉锛夊垏鎹㈠姩鏁堬細**鐓ф妱鍙傝€冿紙鍙樼劍鐜?`[local]\\hzr` MainActivity 鐨?AnimatedContent锛?*銆? *
+ * ## 涓轰粈涔堣鎹㈡帀 `NavTransitions.MiuixDefault`
  *
- * ## 为什么要换掉 `NavTransitions.MiuixDefault`
+ * 涓氫富瑕佺殑鏄€屽叏閮ㄥ鐢ㄥ彉鐒︾幆鐨勫姩鏁堛€嶏紝涓嶆槸鍙湁搴曢儴浜斾釜 tab 閭ｄ竴娈点€? * tab 閭ｆ鍦?`WanzaiMainShell` 鐨?`AnimatedContent` 閲岋紝鏁板€煎凡缁?1:1 鎶勮繃鍘讳簡锛? * 浣?*鐐硅繘浠讳綍涓€涓簩绾ч〉**锛堟牎鍘?/ 鎴愮哗 / 閫氱煡 / 寰呭姙 / 鎼滅储 / Web 澶栧３锛屽叡 13 鏉¤矾鐢憋級
+ * 璧扮殑鏄?`NavDisplay`锛岄偅閲屽綋鏃惰繕鏄?Miuix 棰勮 鈥斺€?棰勮鍙湁浣嶇Щ + 杞诲井鍘嬫殫锛? * **娌℃湁缂╂斁銆佷篃娌℃湁鏁撮〉娣″叆**锛岀湅璧锋潵灏辨槸"纭垏"锛屽拰浠栭獋鐨勯偅鍙?闆烽渾鍔ㄦ晥"瀵瑰緱涓娿€? *
+ * ## 涓轰粈涔堜笉鑳界洿鎺ュ啓 `slideInHorizontally(280) { it / 5 }`
  *
- * 业主要的是「全部套用变焦环的动效」，不是只有底部五个 tab 那一段。
- * tab 那段在 `WanzaiMainShell` 的 `AnimatedContent` 里，数值已经 1:1 抄过去了；
- * 但**点进任何一个二级页**（校历 / 成绩 / 通知 / 待办 / 搜索 / Web 外壳，共 13 条路由）
- * 走的是 `NavDisplay`，那里当时还是 Miuix 预设 —— 预设只有位移 + 轻微压暗，
- * **没有缩放、也没有整页淡入**，看起来就是"硬切"，和他骂的那句"雷霆动效"对得上。
- *
- * ## 为什么不能直接写 `slideInHorizontally(280) { it / 5 }`
- *
- * Miuix 的 nav 只暴露**基于深度**的 API（javap 核过 `miuix-nav` 0.9.4 产物）：
+ * Miuix 鐨?nav 鍙毚闇?*鍩轰簬娣卞害**鐨?API锛坖avap 鏍歌繃 `miuix-nav` 0.9.4 浜х墿锛夛細
  * `navGraphicsTransition(opaqueDepth, dismissDirection, motion, scrim, block)`
- * + `navDirectionalTransition(push, pop, predictivePop)`，
- * `block` 里能改的只有 graphicsLayer。所以参考那套
- * `EnterTransition + ExitTransition` 的**时长**得换算成一条深度曲线：
+ * + `navDirectionalTransition(push, pop, predictivePop)`锛? * `block` 閲岃兘鏀圭殑鍙湁 graphicsLayer銆傛墍浠ュ弬鑰冮偅濂? * `EnterTransition + ExitTransition` 鐨?*鏃堕暱**寰楁崲绠楁垚涓€鏉℃繁搴︽洸绾匡細
  *
- * - 总时长 = 位移的 280ms（`motion` 只有一个，不能每个属性各给一条）；
- * - 淡入在参考里是 200ms ⇒ 深度每走 `1 - 200/280` 就已经不透明了，乘 1.4 再夹 [0,1]；
- * - 淡出 160ms ⇒ 深度走到 `160/280 ≈ 0.571` 就该全透明，乘 1.75 再夹 [0,1]。
+ * - 鎬绘椂闀?= 浣嶇Щ鐨?280ms锛坄motion` 鍙湁涓€涓紝涓嶈兘姣忎釜灞炴€у悇缁欎竴鏉★級锛? * - 娣″叆鍦ㄥ弬鑰冮噷鏄?200ms 鈬?娣卞害姣忚蛋 `1 - 200/280` 灏卞凡缁忎笉閫忔槑浜嗭紝涔?1.4 鍐嶅す [0,1]锛? * - 娣″嚭 160ms 鈬?娣卞害璧板埌 `160/280 鈮?0.571` 灏辫鍏ㄩ€忔槑锛屼箻 1.75 鍐嶅す [0,1]銆? *
+ * 浣嶇Щ/缂╂斁鐨勬瘮渚嬶紙1/5銆?/9銆?.97銆?.98锛変笌鍙傝€冮€愬瓧鐩稿悓锛岀紦鍔ㄥ悓涓? * `FastOutSlowInEasing`銆?*涓€娆″彧鏀硅繖涓€澶?*锛屽埆鐨勭幓鐠冨弬鏁颁竴寰嬫病鍔ㄣ€? *
+ * ## 娣卞害绾﹀畾锛堜粠 `MiuixDefault$lambda$0` 鐨勫瓧鑺傜爜璇诲嚭鏉ョ殑锛屼笉鏄寽鐨勶級
  *
- * 位移/缩放的比例（1/5、1/9、0.97、0.98）与参考逐字相同，缓动同为
- * `FastOutSlowInEasing`。**一次只改这一处**，别的玻璃参数一律没动。
- *
- * ## 深度约定（从 `MiuixDefault$lambda$0` 的字节码读出来的，不是猜的）
- *
- * 稳定在栈顶时 `relativeDepth = 0`；进场页 1 → 0，离场页 0 → 1，
- * 所以进场用 `d`、离场用 `1 - d` 的方向是反的，必须按 `role` 分支。
- */
+ * `relativeDepth = animatedTop - entryIndex`锛氬墠杩涢〉 -1 鈫?0锛岃瑕嗙洊椤?0 鈫?1锛? * 杩斿洖鏃堕《灞傞〉 0 鈫?-1锛屼笅闈竴椤?1 鈫?0銆傛墜鍔挎湡闂撮《灞傚皻鏈爣璁?removing锛? * `role` 鍙兘杩樻槸 Incoming锛屼笉鑳藉崟鍑?Outgoing/Covered 鍒ゆ柇璋佹鍦ㄩ€€鍑恒€? */
 /**
- * @param motionMs 整条深度动画的时长（热调键 `wz_nav_ms`，见 [GlassTuning.navMs]）。
- *   **`<= 0` 不再表示"用 Miuix 默认曲线"**（第 9 轮审计头条）：那条路会让"关掉动效"变成
- *   "位移照旧、只是时长换成库的默认值" —— 用户关掉动画想省掉的正是"整页推一遍"。
- * @param reducedMotion 减弱动效 / 系统关了动画程序时长 ⇒ **只留 alpha 淡入淡出**
- *   （[REDUCED_FADE_MS]，标准 §6：位移与弹簧全停，换成 120–160ms 纯 alpha；**反馈要留**）。
- */
-fun wanzaiRouteTransitions(motionMs: Int, reducedMotion: Boolean = false): NavTransition {
+ * @param motionMs 鏁存潯娣卞害鍔ㄧ敾鐨勬椂闀匡紙鐑皟閿?`wz_nav_ms`锛岃 [GlassTuning.navMs]锛夈€? *   **`<= 0` 涓嶅啀琛ㄧず"鐢?Miuix 榛樿鏇茬嚎"**锛堢 9 杞璁″ご鏉★級锛氶偅鏉¤矾浼氳"鍏虫帀鍔ㄦ晥"鍙樻垚
+ *   "浣嶇Щ鐓ф棫銆佸彧鏄椂闀挎崲鎴愬簱鐨勯粯璁ゅ€? 鈥斺€?鐢ㄦ埛鍏虫帀鍔ㄧ敾鎯崇渷鎺夌殑姝ｆ槸"鏁撮〉鎺ㄤ竴閬?銆? * @param reducedMotion 鍑忓急鍔ㄦ晥 / 绯荤粺鍏充簡鍔ㄧ敾绋嬪簭鏃堕暱 鈬?**鍙暀 alpha 娣″叆娣″嚭**
+ *   锛圼REDUCED_FADE_MS]锛屾爣鍑?搂6锛氫綅绉讳笌寮圭哀鍏ㄥ仠锛屾崲鎴?120鈥?60ms 绾?alpha锛?*鍙嶉瑕佺暀**锛夈€? */
+fun wanzaiRouteTransitions(
+    motionMs: Int,
+    reducedMotion: Boolean = false,
+    predictiveBack: Boolean = true,
+): NavTransition {
     val ms = routeMotionMs(motionMs, reducedMotion)
-    // 三档（位移 / 淡入 / 淡出）用同一条 tween：Miuix 的 nav 只暴露"一条深度曲线"，
-    // 各属性的时间差靠下面那些无量纲的比例倍数表达。
-    val motion = NavMotion(
-        NavSettleSpec.Tween(ms, FastOutSlowInEasing),
-        NavSettleSpec.Tween(ms, FastOutSlowInEasing),
-        NavSettleSpec.Tween(ms, FastOutSlowInEasing),
-    )
-    // 位移/淡入/淡出的**比例**按 280ms 这条时间轴算出来的（见档头），
-    // 时长被热调时比例仍然自洽：它们是无量纲的进度倍数。
-    // 减弱动效时把位移与缩放整条抹掉（`slide = 0`），只留 alpha。
     val slide = if (reducedMotion || motionMs <= 0) 0f else 1f
+    // Use velocity-preserving springs for gesture commit/cancel so fast predictive-back flicks
+    // never brake to zero velocity (which Tween + FastOutSlowInEasing caused).
+    val motion = if (slide > 0f) {
+        NavMotion(
+            commit = NavSettleSpec.Spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = ROUTE_CLOSE_STIFFNESS,
+                clampOvershoot = true,
+            ),
+            cancel = NavSettleSpec.Spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = ROUTE_CANCEL_STIFFNESS,
+                clampOvershoot = true,
+            ),
+            programmatic = NavSettleSpec.Tween(ms, FastOutSlowInEasing),
+        )
+    } else {
+        NavMotion(
+            NavSettleSpec.Tween(ms, FastOutSlowInEasing),
+            NavSettleSpec.Tween(ms, FastOutSlowInEasing),
+            NavSettleSpec.Tween(ms, FastOutSlowInEasing),
+        )
+    }
     return navDirectionalTransition(
-        // 前进：新页从右被推进来，旧页往左被推走
-        wanzaiPageTransition(sign = 1f, motion = motion, slide = slide),
-        // 后退 / 预测式返回：整体镜像
-        wanzaiPageTransition(sign = -1f, motion = motion, slide = slide),
-        wanzaiPageTransition(sign = -1f, motion = motion, slide = slide),
+        // 鍓嶈繘锛氭柊椤典粠鍙宠鎺ㄨ繘鏉ワ紝鏃ч〉寰€宸﹁鎺ㄨ蛋
+        wanzaiPageTransition(sign = 1f, motion = motion, slide = slide, predictiveBack = predictiveBack),
+        wanzaiPageTransition(sign = -1f, motion = motion, slide = slide,
+            predictiveBack = predictiveBack),
+        wanzaiPredictivePageTransition(predictiveBack, motion, slide),
     )
 }
 
-/** A route surface is clipped to the source card; its text keeps the final layout throughout. */
+private const val ROUTE_CLOSE_STIFFNESS = 760f
+private const val ROUTE_CANCEL_STIFFNESS = 780f
+
+internal const val MORPH_OPEN_DAMPING = Spring.DampingRatioNoBouncy
+internal const val MORPH_OPEN_STIFFNESS = 580f
+internal const val MORPH_CLOSE_DAMPING = Spring.DampingRatioNoBouncy
+internal const val MORPH_CLOSE_STIFFNESS = 760f
+internal const val MORPH_CANCEL_STIFFNESS = 780f
+private const val MORPH_CONTENT_IN_START = 0.38f
+private const val MORPH_CONTENT_IN_END = 0.82f
+private const val MORPH_CONTENT_OUT_START = 0.22f
+private const val MORPH_CONTENT_OUT_END = 0.68f
+
+private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+    if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+internal fun morphShellAlpha(progress: Float, closing: Boolean, fallbackAlpha: Float = 1f): Float {
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
+    val handoff = if (closing) smoothstep(0f, 0.08f, p) else 1f - smoothstep(0f, 0.08f, p) * 0.08f
+    return fallbackAlpha * handoff
+}
+
+internal fun morphContentAlpha(progress: Float, closing: Boolean): Float {
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
+    return if (closing) 1f - smoothstep(MORPH_CONTENT_OUT_START, MORPH_CONTENT_OUT_END, p)
+    else smoothstep(MORPH_CONTENT_IN_START, MORPH_CONTENT_IN_END, p)
+}
+
+internal fun morphContentScale(progress: Float, closing: Boolean): Float {
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
+    return if (closing) {
+        val t = 1f - smoothstep(MORPH_CONTENT_OUT_START, MORPH_CONTENT_OUT_END, p)
+        0.96f + 0.04f * t
+    } else {
+        0.96f + 0.04f * smoothstep(MORPH_CONTENT_IN_START, MORPH_CONTENT_IN_END, p)
+    }
+}
+
+internal fun morphCornerRadius(sourceRadius: Float, progress: Float, closing: Boolean, density: Float): Float {
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
+    val t = if (closing) 1f - p else p
+    val targetRadius = 28f * density
+    val eased = smoothstep(0f, 1f, t)
+    return sourceRadius + (targetRadius - sourceRadius) * eased
+}
+
+internal fun morphDisplayRadius(frameRadius: Float, sourceRadius: Float, progress: Float, validSource: Boolean): Float {
+    if (!validSource || sourceRadius <= 0f || !progress.isFinite()) return frameRadius
+    val p = progress.coerceIn(0f, 1f)
+    return sourceRadius * kotlin.math.sqrt(1f - p)
+}
+
+internal fun morphForegroundScale(progress: Float, closing: Boolean): Float = 1f
+
+internal val LocalMorphContentAlpha = compositionLocalOf<(() -> Float)?> { null }
+internal val LocalMorphContentScale = compositionLocalOf<(() -> Float)?> { null }
+
+internal class MorphNavTracker(
+    val state: HomeMorphState,
+    val currentTopRoute: () -> Any?,
+)
+
+internal val LocalMorphNavTracker = staticCompositionLocalOf<MorphNavTracker?> { null }
+
+internal class MorphForegroundPhaseState {
+    var closingPhase = false
+}
+
+/** Source and visible viewport are window-local; destination is already NavDisplay-local. */
+internal fun homeMorphBounds(
+    sourceInWindow: Rect,
+    visibleViewportInWindow: Rect,
+    hostOriginInWindow: Offset?,
+    destinationInHost: Rect,
+    progress: Float,
+): Rect? {
+    if (hostOriginInWindow == null || hostOriginInWindow == Offset.Unspecified ||
+        !hostOriginInWindow.x.isFinite() || !hostOriginInWindow.y.isFinite()
+    ) return null
+    if (!motionSourceVisible(sourceInWindow, visibleViewportInWindow)) return null
+    val sourceInHost = sourceInWindow.translate(-hostOriginInWindow.x, -hostOriginInWindow.y)
+    return interpolateHomeMorphBounds(sourceInHost, destinationInHost, progress)
+}
+
+internal fun interpolateHomeMorphBounds(source: Rect, destination: Rect, progress: Float): Rect? {
+    if (!validMorphRect(source) || !validMorphRect(destination) || !progress.isFinite()) return null
+    return motionRevealRect(source, destination, progress)
+}
+
+private fun validMorphRect(rect: Rect): Boolean =
+    rect.left.isFinite() && rect.top.isFinite() && rect.right.isFinite() && rect.bottom.isFinite() &&
+        rect.width.isFinite() && rect.height.isFinite() && rect.width > 0f && rect.height > 0f
+
+/** Immutable per-frame shape value: replacing it invalidates the graphics-layer outline. */
+internal data class HomeMorphClipShape(
+    val bounds: Rect,
+    val cornerRadius: Float,
+    val continuous: Boolean = false,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val clipped = Rect(
+            bounds.left.coerceIn(0f, size.width),
+            bounds.top.coerceIn(0f, size.height),
+            bounds.right.coerceIn(0f, size.width),
+            bounds.bottom.coerceIn(0f, size.height),
+        )
+        val radius = cornerRadius.coerceAtLeast(0f).coerceAtMost(minOf(clipped.width, clipped.height) / 2f)
+        return if (radius == 0f) {
+            Outline.Rectangle(clipped)
+        } else {
+            // Hardware-accelerated rounded rect outline avoids per-frame CPU path tessellation.
+            Outline.Rounded(RoundRect(clipped, CornerRadius(radius, radius)))
+        }
+    }
+}
+
+/**
+ * Morph only the clip outline; page content keeps its final layout size and unit scale.
+ * Read NavDisplay's measured window origin at draw time without rebuilding the transition.
+ */
 internal fun homeRouteTransitions(
     state: HomeMorphState,
     fallback: NavTransition,
     reducedMotion: Boolean,
     activeRoute: Any?,
+    hostOriginInWindow: () -> Offset?,
+    predictiveBack: Boolean = true,
 ): NavTransition {
-    val source = state.origin?.takeIf { state.matches(activeRoute) } ?: return fallback
-    val motion = NavMotion(
-        NavSettleSpec.Tween(if (reducedMotion) 0 else 340, FastOutSlowInEasing),
-        NavSettleSpec.Tween(if (reducedMotion) 0 else 300, FastOutSlowInEasing),
-        NavSettleSpec.Tween(if (reducedMotion) 0 else 300, FastOutSlowInEasing),
-    )
-    fun transition(pop: Boolean) = navGraphicsTransition(opaqueDepth = 1f, motion = motion) { scope ->
-        val outgoing = scope.role == NavRole.Outgoing || scope.role == NavRole.Covered
-        val isDetail = if (pop) outgoing else !outgoing
-        val depth = scope.relativeDepth.coerceIn(0f, 1f)
-        if (isDetail) {
-            val p = 1f - depth
-            val destination = Rect(0f, 0f, scope.layoutSize.width.toFloat(), scope.layoutSize.height.toFloat())
-            val valid = !reducedMotion && source.isValid()
-            val frame = if (valid) motionRevealRect(source.bounds, destination, p) else null
-            alpha = if (reducedMotion || valid) 1f else p
-            if (frame != null && p < 1f) {
-                clip = true
-                shape = GenericShape { _, _ -> addRoundRect(RoundRect(frame, CornerRadius(24f * density * (1f - p)))) }
-            }
-        } else {
-            alpha = 1f
+    val origin = state.resolveFor(activeRoute) ?: return fallback
+    if (!origin.isValid()) return fallback
+    val open = NavSettleSpec.Spring(MORPH_OPEN_DAMPING, MORPH_OPEN_STIFFNESS, clampOvershoot = true)
+    val close = NavSettleSpec.Spring(MORPH_CLOSE_DAMPING, MORPH_CLOSE_STIFFNESS, clampOvershoot = true)
+    val cancel = NavSettleSpec.Spring(MORPH_CLOSE_DAMPING, MORPH_CANCEL_STIFFNESS, clampOvershoot = true)
+    fun transition(isPop: Boolean) = navGraphicsTransition(
+        opaqueDepth = 1f,
+        dismissDirection = if (predictiveBack) NavSwipeDirection.LeftToRight else NavSwipeDirection.None,
+        motion = if (reducedMotion) reducedMotionBackMotion() else NavMotion(
+            commit = close,
+            cancel = cancel,
+            programmatic = if (isPop) close else open,
+        ),
+        scrim = { 0f },
+    ) { scope ->
+        resetRouteLayer()
+        val width = scope.layoutSize.width.toFloat().coerceAtLeast(1f)
+        val height = scope.layoutSize.height.toFloat().coerceAtLeast(1f)
+        val destination = Rect(0f, 0f, width, height)
+        val host = hostOriginInWindow()
+        val rawProgress = (1f + scope.relativeDepth).coerceIn(0f, 1f)
+        val p = if (reducedMotion) rawProgress else morphTransformProgress(
+            scope.relativeDepth, isPop, scope.gesture != null,
+        )
+        if (reducedMotion || host == null || host == Offset.Unspecified || !host.x.isFinite() || !host.y.isFinite() ||
+            !origin.isValid() || !motionSourceVisible(origin.bounds, origin.viewport)
+        ) {
+            alpha = if (isPop) rawProgress else 1f
+            return@navGraphicsTransition
         }
+        val source = origin.bounds.translate(-host.x, -host.y)
+        val frame = interpolateHomeMorphBounds(source, destination, p)
+        if (frame == null) {
+            alpha = if (isPop) rawProgress else 1f
+            return@navGraphicsTransition
+        }
+        shape = HomeMorphClipShape(frame, morphCornerRadius(
+            origin.corners.radiusPx(origin.bounds, scope.density.density), p, isPop, scope.density.density,
+        ))
+        clip = p < 0.999f
+        alpha = if (isPop) (rawProgress / 0.22f).coerceIn(0f, 1f) else 1f
     }
-    return navDirectionalTransition(transition(false), transition(true), transition(true))
+    val pop = transition(true)
+    return navDirectionalTransition(transition(false), pop, pop)
 }
 
-/** 减弱动效那一档的时长（标准 §6 的 120–160ms 带内）。 */
+internal fun homeDetailProgress(depth: Float): Float? {
+    if (!depth.isFinite() || depth > 0f) return null
+    return (1f + depth).coerceIn(0f, 1f)
+}
+
+internal fun morphTransformProgress(depth: Float, isPop: Boolean, isGesture: Boolean): Float {
+    val raw = if (!depth.isFinite() || depth > 0f) return if (isPop) 0f else 1f else (1f + depth).coerceIn(0f, 1f)
+    return if (isGesture) raw else androidx.compose.ui.util.lerp(
+        0f, 1f, FastOutSlowInEasing.transform(raw),
+    )
+}
+
+private fun reducedMotionBackMotion(): NavMotion = NavMotion(
+    NavSettleSpec.Tween(REDUCED_FADE_MS, FastOutSlowInEasing),
+    NavSettleSpec.Tween(REDUCED_FADE_MS, FastOutSlowInEasing),
+    NavSettleSpec.Tween(REDUCED_FADE_MS, FastOutSlowInEasing),
+)
+
+/** NavDisplay owns the event stream and cancellation; only its predictivePop branch follows it. */
+private fun wanzaiPredictivePageTransition(followGesture: Boolean, motion: NavMotion, slide: Float = 1f): NavTransition =
+    navGraphicsTransition(opaqueDepth = 1f, motion = motion, scrim = { 0f }, dismissDirection = if (followGesture) NavSwipeDirection.LeftToRight else NavSwipeDirection.None) { scope ->
+        applyPredictivePageTransform(scope, followGesture, slide)
+    }
+
+private fun GraphicsLayerScope.resetRouteLayer() {
+    translationX = 0f
+    translationY = 0f
+    scaleX = 1f
+    scaleY = 1f
+    alpha = 1f
+    clip = false
+    shape = RectangleShape
+}
+
+private fun GraphicsLayerScope.applyPredictivePageTransform(scope: NavTransitionScope, followGesture: Boolean, slide: Float) {
+    resetRouteLayer()
+    if (!scope.relativeDepth.isFinite()) return
+    val top = scope.relativeDepth <= 0f
+    if (!followGesture) {
+        // This branch is ordinary pop (or predictive-back disabled): preserve visible content and fade it on settle.
+        val p = abs(scope.relativeDepth).coerceIn(0f, 1f)
+        alpha = if (top) (1f - p).coerceIn(0f, 1f) else 1f
+    } else {
+        val p = if (top) (-scope.relativeDepth).coerceIn(0f, 1f) else scope.relativeDepth.coerceIn(0f, 1f)
+        if (top) {
+            translationX = kotlin.math.round(scope.layoutSize.width * p * slide)
+            alpha = if (slide > 0f) 1f else (1f - p).coerceIn(0f, 1f)
+        } else {
+            translationX = kotlin.math.round(-scope.layoutSize.width * COVERED_PARALLAX * p * slide)
+        }
+    }
+}
+
+/** 鍑忓急鍔ㄦ晥閭ｄ竴妗ｇ殑鏃堕暱锛堟爣鍑?搂6 鐨?120鈥?60ms 甯﹀唴锛夈€?*/
 internal const val REDUCED_FADE_MS = 140
 
 /**
- * 路由转场到底跑多少毫秒 —— 抽出来是因为"减弱动效时不许变成库默认时长"这件事
- * 必须能被单测钉住（`RouteTransitionsTest`），而不是靠读 KDoc。
- */
+ * 璺敱杞満鍒板簳璺戝灏戞绉?鈥斺€?鎶藉嚭鏉ユ槸鍥犱负"鍏虫帀鍔ㄦ晥"蹇呴』閽変綇锛? * 鐢ㄦ埛鍏虫帀鍔ㄧ敾鍚庝笉鑳芥剰澶栧洖鍒板簱鐨勯粯璁や綅绉汇€? */
 internal fun routeMotionMs(motionMs: Int, reducedMotion: Boolean): Int =
     if (reducedMotion || motionMs <= 0) REDUCED_FADE_MS else motionMs
 
-/** 位移总时长 = 参考里 `tween<IntOffset>(280)`，可被热调覆盖。 */
-private const val SLIDE_MS = 280
+private const val COVERED_PARALLAX = 0.25f
 
-/** 进场位移：参考 `slideInHorizontally { it / 5 * dir }`。 */
-private const val ENTER_SHIFT = 1f / 5f
-
-/** 离场位移：参考 `slideOutHorizontally { -it / 9 * dir }`。 */
-private const val EXIT_SHIFT = 1f / 9f
-
-/** 进场起始缩放：参考 `scaleIn(initialScale = 0.97f)`。 */
-private const val ENTER_SCALE_FROM = 0.97f
-
-/** 离场目标缩放：参考 `scaleOut(targetScale = 0.98f)`。 */
-private const val EXIT_SCALE_TO = 0.98f
-
-/** 淡入 200ms / 总 280ms ⇒ 深度进度要乘这个倍数才对齐时间轴。 */
-private const val ENTER_RATE = SLIDE_MS / 200f
-
-/** 淡出 160ms / 总 280ms。 */
-private const val EXIT_RATE = SLIDE_MS / 160f
-
-/**
- * @param slide 显示位移的比例：`1` = 正常；`0` = **只留 alpha**（减弱动效那一档）。
- *   缩放也跟着关掉 —— 标准 §6 要的是"位移与弹簧全部停掉"，缩放在这里只是一种位移。
- */
-private fun wanzaiPageTransition(sign: Float, motion: NavMotion, slide: Float = 1f): NavTransition =
+private fun wanzaiPageTransition(sign: Float, motion: NavMotion, slide: Float = 1f, predictiveBack: Boolean = true): NavTransition =
     navGraphicsTransition(
-        // 与 `MiuixDefault` 实抄时取的是同一个值（字节码里 `fconst_1`），不改它
         opaqueDepth = 1f,
         motion = motion,
+        dismissDirection = if (predictiveBack && slide > 0f) NavSwipeDirection.LeftToRight else NavSwipeDirection.None,
     ) { scope ->
-    // `block` 的真身是 `GraphicsLayerScope.(NavTransitionScope) -> Unit`：
-    // 接收者是 graphicsLayer，参数才是深度上下文（编译器只在这一种形状下认）。
-    val width = scope.layoutSize.width
-    val depth = scope.relativeDepth
-    val leaving = scope.role == NavRole.Outgoing || scope.role == NavRole.Covered
-
-    if (leaving) {
-        // 参考的离场：slideOut 280ms + fadeOut 160ms + scaleOut 0.98
-        val fade = (depth * ENTER_RATE).coerceIn(0f, 1f)
-        alpha = (1f - depth * EXIT_RATE).coerceIn(0f, 1f)
-        translationX = -width * EXIT_SHIFT * depth * sign * slide
-        val s = 1f + (EXIT_SCALE_TO - 1f) * fade * slide
-        scaleX = s
-        scaleY = s
-    } else {
-        // 参考的进场：slideIn 280ms + fadeIn 200ms + scaleIn 0.97
-        val away = 1f - depth
-        val fade = (away * ENTER_RATE).coerceIn(0f, 1f)
-        alpha = fade
-        translationX = width * ENTER_SHIFT * depth * sign * slide
-        val s = ENTER_SCALE_FROM + (1f - ENTER_SCALE_FROM) * fade * slide
-        scaleX = s
-        scaleY = s
+        if (scope.gesture != null) {
+            applyPredictivePageTransform(scope, predictiveBack, slide)
+            return@navGraphicsTransition
+        }
+        resetRouteLayer()
+        if (!scope.relativeDepth.isFinite()) return@navGraphicsTransition
+        val width = scope.layoutSize.width.toFloat()
+        val depth = abs(scope.relativeDepth).coerceIn(0f, 1f)
+        val leaving = if (sign > 0f) scope.relativeDepth >= 0f else scope.relativeDepth <= 0f
+        if (leaving) {
+            // Forward cover shifts bottom left with parallax; back pop slides top all the way out right.
+            alpha = if (slide == 0f && sign < 0f) (1f - depth).coerceIn(0f, 1f) else 1f
+            translationX = kotlin.math.round(width * depth * slide * (if (sign < 0f) 1f else -COVERED_PARALLAX))
+            scaleX = 1f
+            scaleY = 1f
+        } else {
+            // Forward push slides top in from the right (+width -> 0); back pop restores covered page from parallax.
+            alpha = if (slide > 0f) 1f else (1f - depth).coerceIn(0f, 1f)
+            translationX = kotlin.math.round(width * depth * slide * (if (sign > 0f) 1f else -COVERED_PARALLAX))
+            scaleX = 1f
+            scaleY = 1f
+        }
     }
-}

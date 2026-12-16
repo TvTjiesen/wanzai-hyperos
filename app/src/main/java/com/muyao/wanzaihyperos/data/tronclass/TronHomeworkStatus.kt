@@ -5,6 +5,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **我的提交狀態**（每項作業交了沒）。
@@ -65,8 +67,8 @@ data class TronHomeworkStatus(
      */
     val label: String
         get() = when (statusCode) {
-            "submitted" -> "已交"
-            "absent" -> "未交"
+            "submitted" -> AppI18n.s(R.string.i18n_data_tron_0046)
+            "absent" -> AppI18n.s(R.string.i18n_demo_0311)
             else -> status.ifBlank { "—" }
         }
 }

@@ -11,7 +11,7 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
+import com.muyao.wanzaihyperos.ui.design.GlobalPredictiveBack
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -68,6 +68,8 @@ import com.muyao.wanzaihyperos.ui.common.PageState
 import com.muyao.wanzaihyperos.ui.design.AppCard
 import com.muyao.wanzaihyperos.ui.design.ThemedScaffold
 import com.muyao.wanzaihyperos.ui.common.StatePlaceholder
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /** 加载状态：进度 / 内容 / 失败。**不把失败显示成空白页**。 */
 private sealed interface WebLoadState {
@@ -233,7 +235,7 @@ fun WebShellPage(
         boundaryStopped = true
         pageStarted = false
         canGoBack = false
-        loadState = WebLoadState.Failed("账号已切换，请关闭此页面", -1)
+        loadState = WebLoadState.Failed(AppI18n.s(R.string.i18n_ui_0063), -1)
         val actions: List<() -> Unit> = listOf(
             { denyPendingCapture() },
             { permissionGate.dispose() },
@@ -267,16 +269,18 @@ fun WebShellPage(
     var needsWebLogin by remember { mutableStateOf<String?>(null) }
 
     // 系统返回：优先让 WebView 退一步，退无可退才退出本页。
-    BackHandler(enabled = canGoBack) {
+    // Web history is committed only on release. At the first document NavDisplay
+    // owns the fullscreen route preview; history itself must not preview an exit.
+    GlobalPredictiveBack(enabled = canGoBack, predictive = false, onBack = {
         webView?.let { view ->
-            if (view.canGoBack()) {
+            if (!boundaryStopped && view.canGoBack()) {
                 denyPendingCapture()
-                view.goBack()
+                if (!publishWebAction { view.goBack() }) stopAtBoundary(view)
             } else {
                 onExit()
             }
         }
-    }
+    })
 
     DisposableEffect(lifecycle, webView) {
         val view = webView
@@ -316,7 +320,7 @@ fun WebShellPage(
 color = Color.Transparent,
                     subtitle = subtitle ?: hostOf(currentUrl),
                     navigationIcon = {
-                        WanzaiIconButton(label = "返回", onClick = { denyPendingCapture(); onExit() }) {
+                        WanzaiIconButton(label = AppI18n.s(R.string.action_back), onClick = { denyPendingCapture(); onExit() }) {
                             Icon(
                                 imageVector = MiuixIcons.ChevronBackward,
                                 contentDescription = null,
@@ -326,7 +330,7 @@ color = Color.Transparent,
                         }
                     },
                     actions = {
-                        WanzaiIconButton(label = "重新加载", onClick = {
+                        WanzaiIconButton(label = AppI18n.s(R.string.i18n_ui_0064), onClick = {
                             denyPendingCapture()
                             if (!boundaryStopped && !publishWebAction {
                                     if (onReload == null) webView?.reload() else onReload()
@@ -344,7 +348,7 @@ color = Color.Transparent,
                         //   想換帳號或不想再留著時只能重裝 App（實際踩過）。
                         //   所以把它做成頂欄上一個明確的按鈕，而不是藏起來。
                         if (onClearCredential != null) {
-                            WanzaiIconButton(label = "清除已保存的登录信息", onClick = { denyPendingCapture(); onClearCredential() }) {
+                            WanzaiIconButton(label = AppI18n.s(R.string.i18n_ui_0065), onClick = { denyPendingCapture(); onClearCredential() }) {
                                 Icon(
                                     imageVector = MiuixIcons.Delete,
                                     contentDescription = null,
@@ -353,7 +357,7 @@ color = Color.Transparent,
                                 )
                             }
                         }
-                        WanzaiIconButton(label = "关闭", onClick = { denyPendingCapture(); onExit() }) {
+                        WanzaiIconButton(label = AppI18n.s(R.string.action_close), onClick = { denyPendingCapture(); onExit() }) {
                             Icon(
                                 imageVector = MiuixIcons.Close,
                                 contentDescription = null,
@@ -598,7 +602,7 @@ color = Color.Transparent,
                                         tint = colors.onSurfaceVariantSummary,
                                     )
                                     Text(
-                                        text = "正在打开…",
+                                        text = AppI18n.s(R.string.i18n_ui_0066),
                                         style = MiuixTheme.textStyles.body2,
                                         color = colors.onSurfaceVariantSummary,
                                     )
@@ -613,8 +617,7 @@ color = Color.Transparent,
                             ) {
                                 StatePlaceholder(
                                     state = PageState.Error,
-                                    detail = "打不开这个页面：${s.message}（错误码 ${s.code}）。\n" +
-                                        "地址：${hostOf(currentUrl)}",
+                                    detail = AppI18n.f(R.string.i18n_ui_0067, s.message, s.code, hostOf(currentUrl)),
                                     onRetry = {
                                         if (!boundaryStopped) {
                                             // 先回到 Loading（不透明遮罩会盖住 WebView），
@@ -646,17 +649,14 @@ color = Color.Transparent,
                                                 modifier = Modifier.padding(top = 2.dp),
                                             )
                                             Text(
-                                                text = "如果这个入口需要校园网或 WebVPN，连上校园网后重试。" +
-                                                    "另有一些系统（如学在城院、CJH52）有自己的一套登录，" +
-                                                    "与本 App 的学校统一身份认证不互通，" +
-                                                    "即使网络可达也会要求先登录一次。",
+                                                text = AppI18n.s(R.string.i18n_ui_0068),
                                                 style = MiuixTheme.textStyles.footnote2,
                                                 color = colors.onSurfaceVariantSummary,
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
                                         TextButton(
-                                            text = "退出并返回",
+                                            text = AppI18n.s(R.string.i18n_ui_0069),
                                             onClick = onExit,
                                             modifier = Modifier.padding(top = 4.dp),
                                         )
@@ -673,25 +673,23 @@ color = Color.Transparent,
     permissionConfirmation?.let { confirmation ->
         val resources = confirmation.ticket.resources.joinToString("、") {
             when (it) {
-                WebCaptureResource.Camera -> "相机"
-                WebCaptureResource.Microphone -> "麦克风"
+                WebCaptureResource.Camera -> AppI18n.s(R.string.i18n_tron_0193)
+                WebCaptureResource.Microphone -> AppI18n.s(R.string.i18n_ui_0070)
             }
         }
         WanzaiOverlayDialog(
             show = true,
             onDismissRequest = { if (pendingWebPermission === confirmation) denyPendingCapture() },
-            title = "允许网页使用$resources？",
-            summary = "实际请求网站：${confirmation.ticket.origin.display}\n" +
-                "仅允许这一次请求。App 已有的权限不代表网页获得授权；" +
-                "允许后仍需检查系统权限。取消、离开网页或切换地址即拒绝。",
+            title = AppI18n.f(R.string.i18n_ui_0071, resources),
+            summary = AppI18n.f(R.string.i18n_ui_0072, confirmation.ticket.origin.display),
         ) {
             TextButton(
-                text = "取消",
+                text = AppI18n.s(R.string.action_cancel),
                 onClick = { if (pendingWebPermission === confirmation) denyPendingCapture() },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             )
             TextButton(
-                text = "允许这一次",
+                text = AppI18n.s(R.string.i18n_ui_0073),
                 onClick = { confirmCapture(confirmation) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             )
@@ -722,14 +720,14 @@ private fun hostOf(url: String): String = runCatching {
 
 /** 把 WebView 的错误码翻成人话。 */
 private fun describeError(code: Int): String = when (code) {
-    WebViewClient.ERROR_HOST_LOOKUP -> "域名解析不了"
-    WebViewClient.ERROR_CONNECT -> "连不上服务器"
-    WebViewClient.ERROR_TIMEOUT -> "连接超时"
-    WebViewClient.ERROR_UNKNOWN -> "未知错误"
-    WebViewClient.ERROR_BAD_URL -> "地址格式不对"
-    WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "SSL 握手失败"
-    WebViewClient.ERROR_UNSUPPORTED_SCHEME -> "不支持的地址协议"
-    WebViewClient.ERROR_FILE_NOT_FOUND -> "页面不存在"
-    else -> "加载失败"
+    WebViewClient.ERROR_HOST_LOOKUP -> AppI18n.s(R.string.i18n_ui_0074)
+    WebViewClient.ERROR_CONNECT -> AppI18n.s(R.string.i18n_ui_0075)
+    WebViewClient.ERROR_TIMEOUT -> AppI18n.s(R.string.i18n_ui_0076)
+    WebViewClient.ERROR_UNKNOWN -> AppI18n.s(R.string.i18n_net_0019)
+    WebViewClient.ERROR_BAD_URL -> AppI18n.s(R.string.i18n_ui_0077)
+    WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> AppI18n.s(R.string.i18n_ui_0078)
+    WebViewClient.ERROR_UNSUPPORTED_SCHEME -> AppI18n.s(R.string.i18n_ui_0079)
+    WebViewClient.ERROR_FILE_NOT_FOUND -> AppI18n.s(R.string.i18n_ui_0080)
+    else -> AppI18n.s(R.string.state_error_title)
 }
 

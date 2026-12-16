@@ -30,21 +30,19 @@ class AccountConfigurationTest {
         assertEquals(1, summary.unknownCount)
         assertEquals(1, summary.webOnlyCount)
         assertFalse(summary.reading)
-        assertEquals("7 来源 · 5 项已确认配置 · 1 项未知", summary.countText())
-        assertTrue(summary.boundaryText().contains("配置不等于在线"))
-        assertTrue(summary.boundaryText().contains("不向学校验证"))
-        assertTrue(summary.boundaryText().contains("智云在网页内确认，不计入已配置"))
+        assertEquals("已登录 5 / 7 项", summary.countText())
+        assertEquals("", summary.boundaryText())
     }
 
     @Test fun loadingDoesNotInventZeroAndKnownEmptyDoesNotCountWebOnly() {
         val loading = accountConfigurationSummary(emptyList())
         assertTrue(loading.reading)
-        assertEquals("7 来源 · 配置读取中", loading.countText())
-        assertFalse(loading.countText().contains("0 项"))
+        assertEquals("正在读取状态", loading.countText())
+        assertFalse(loading.countText().contains("0 /"))
         val known = accountConfigurationSummary(
             (0..5).map { source("$it", AccountStatus.LoggedOut) } + source("zy", AccountStatus.InWebOnly),
         )
-        assertEquals("7 来源 · 0 项已确认配置", known.countText())
+        assertEquals("已登录 0 / 7 项", known.countText())
         assertFalse(known.reading)
     }
 
@@ -55,8 +53,7 @@ class AccountConfigurationTest {
         ))
         assertEquals(1, summary.configuredCount)
         assertEquals(1, summary.unknownCount)
-        assertTrue(summary.countText().contains("1 项已确认配置 · 1 项未知"))
-        assertTrue(summary.boundaryText().contains("未知单独列出"))
+        assertEquals("已登录 1 / 4 项", summary.countText())
     }
 
     @Test fun realSnapshotUsesOnlySyntheticLocalStoresAndKeepsStoredTime() {

@@ -33,6 +33,8 @@ import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「我的課程」原生頁（B1）。
@@ -115,22 +117,25 @@ fun CoursesPage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "我的课程",
+        title = AppI18n.s(R.string.i18n_app_0017),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
         // ★ 只讓 top：底欄由宿主 Scaffold 畫並已讓過，再讓一次會多出一條空白。
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "courses-hero") {
                     CjhHero(
-                        eyebrow = "CJH52 / 学生服务",
-                        title = "我的课程",
-                        sub = "独立于教务与学在城院的原生阅读入口。",
+                        eyebrow = AppI18n.s(R.string.i18n_cjh_0011),
+                        title = AppI18n.s(R.string.i18n_app_0017),
+                        sub = AppI18n.s(R.string.i18n_cjh_0012),
                     )
                 }
                 item(key = "courses-stale") { CjhStaleNotice(pageState) }
@@ -146,14 +151,13 @@ fun CoursesPage(
                             // 但網頁版是**已被驗證**的那條路。使用者不該因為我們改用了原生頁
                             // 就失去一條能用的路。
                             onAction = onFallbackToWeb,
-                            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+                            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
                         )
                     }
                 } else {
                     item(key = "courses-summary") {
                         Text(
-                            text = "共 ${courses.size} 门课 · " +
-                                "${courses.sumOf { it.slots.size }} 个上课时段",
+                            text = AppI18n.f(R.string.i18n_ui_0037, courses.size, courses.sumOf { it.slots.size }),
                             style = TextStyle(fontFeatureSettings = Type.tabular),
                             fontSize = Type.body,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -166,13 +170,13 @@ fun CoursesPage(
                     // 稿 `cjhCourses.png` 的說明：這一頁只裝 CJH52 的課程，
                     // 不吞掉「查課表 / 主課表 / 學在課表」三條各自獨立的路。
                     CjhNotice(
-                        text = "这是 CJH52 我的课程；查课表 ID153、主课表与学在课表仍独立保留。",
+                        text = AppI18n.s(R.string.i18n_ui_0038),
                     )
                 }
                 if (onOpenTimetable != null) {
                     item(key = "courses-timetable") {
                         CjhChip(
-                            label = "CJH52 查课表",
+                            label = AppI18n.s(R.string.i18n_ui_0039),
                             onClick = onOpenTimetable,
                             modifier = Modifier.padding(top = Dims.tight),
                         )
@@ -180,13 +184,13 @@ fun CoursesPage(
                 }
                 item(key = "courses-origin") {
                     CjhOriginSection(
-                        webLabel = "我的课程完整网页版",
+                        webLabel = AppI18n.s(R.string.i18n_ui_0040),
                         onOpenWeb = onFallbackToWeb,
                         onRefresh = refresh,
                         onOpenDirectory = onOpenDirectory,
                     )
                 }
-                item(key = "courses-source") { CjhSourceCaption("CJH52 接口") }
+                item(key = "courses-source") { CjhSourceCaption(AppI18n.s(R.string.i18n_cjh_0015)) }
             }
         }
     }
@@ -207,9 +211,9 @@ fun CoursesPage(
 @Composable
 private fun CourseBlock(course: Course) {
     CjhKvRow(
-        label = course.name.ifBlank { "（未命名课程）" },
+        label = course.name.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) },
         value = if (course.slots.isEmpty()) {
-            "尚未排定上课时段"
+            AppI18n.s(R.string.i18n_ui_0041)
         } else {
             course.slots.joinToString("\n") { slotText(it) }
         },
@@ -217,7 +221,7 @@ private fun CourseBlock(course: Course) {
         labelWeight = 0.46f,
     )
     CjhKvRow(
-        label = "教师 / 学期",
+        label = AppI18n.s(R.string.i18n_ui_0042),
         value = (course.teacherName.ifBlank { "—" }) + " / —",
     )
 }
@@ -240,7 +244,7 @@ private fun slotText(slot: CourseSlot): String {
     }.joinToString(" ")
     val wherePart = buildList {
         if (slot.displayLocation.isNotBlank()) add(slot.displayLocation)
-        slot.weekRange?.let { add("${it.first}-${it.last} 周") }
+        slot.weekRange?.let { add(AppI18n.f(R.string.i18n_ui_0043, it.first, it.last)) }
     }.joinToString(" · ")
     return listOf(whenPart, wherePart).filter { it.isNotBlank() }.joinToString("\n")
 }

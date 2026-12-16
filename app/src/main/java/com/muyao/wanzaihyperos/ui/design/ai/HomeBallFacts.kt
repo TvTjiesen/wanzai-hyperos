@@ -23,7 +23,6 @@ internal data class HomeBallObservation(
 internal object HomeBallFacts {
     fun observe(
         source: SlotSource,
-        schedule: ListState<*>,
         jw: ListState<*>,
         todos: ListState<*>,
         rollcalls: ListState<*>,
@@ -33,17 +32,13 @@ internal object HomeBallFacts {
         localRequests: Int,
         waiting: Boolean,
     ): HomeBallObservation {
-        val selected = when (source) {
-            SlotSource.JIAOWU, SlotSource.WAIT -> jw
-            SlotSource.TRONCLASS -> schedule
-            SlotSource.NONE -> null
-        }
+        val selected = if (source == SlotSource.NONE) null else jw
         val relevant = listOfNotNull(selected, todos, rollcalls)
         val reading = localRequests > 0 || relevant.any { it.metaOrNull?.refreshing == true || it.metaOrNull?.loadingMore == true } ||
             (source in setOf(SlotSource.JIAOWU, SlotSource.WAIT) && jwCrawling)
         val failed = relevant.any { it is ListState.Failed || it == ListState.SessionExpired || it.metaOrNull?.lastRefreshError != null } ||
             todoFacts.status == HomeTaskFacts.Status.Failed || rollcallFacts.status == HomeTaskFacts.Status.Failed ||
-            (source == SlotSource.NONE && scheduleFailed(schedule) && scheduleFailed(jw))
+            (source == SlotSource.NONE && scheduleFailed(jw))
         val unknown = selected == null || relevant.any { it == ListState.FirstLoad || it.metaOrNull?.stale == true } ||
             todoFacts.status == HomeTaskFacts.Status.Unknown || rollcallFacts.status == HomeTaskFacts.Status.Unknown
         return HomeBallObservation(reading, failed, unknown, waiting,

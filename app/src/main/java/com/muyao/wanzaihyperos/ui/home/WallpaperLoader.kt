@@ -1,7 +1,8 @@
 package com.muyao.wanzaihyperos.ui.home
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import android.os.Looper
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -12,7 +13,7 @@ import java.util.LinkedHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Allocation ceiling includes the decoded ARGB bitmap; stats use sparse getPixel, not a full copy. */
+/** Output allocation ceiling; codec scratch memory is separate. Stats use sparse getPixel, not a full copy. */
 data class WallpaperBudget(
     val maxPixels: Long = 4_000_000L,
     val maxArgbBytes: Long = 16_000_000L,
@@ -97,6 +98,16 @@ private object WallpaperMemoryCache {
     fun clear() = cache.clear()
 }
 
+/** Synchronous warm lookup used to keep a returning home page on its last valid frame. */
+internal fun cachedWallpaper(
+    file: File,
+    targetWidth: Int = 1440,
+    targetHeight: Int = 3200,
+    budget: WallpaperBudget = WallpaperBudget(),
+): LoadedWallpaper? = WallpaperMemoryCache.get(
+    wallpaperCacheKey(file, targetWidth, targetHeight, budget) + ":" + com.muyao.wanzaihyperos.data.UiPrefs.wallpaperRev,
+)
+
 private fun wallpaperCacheKey(file: File, targetWidth: Int, targetHeight: Int, budget: WallpaperBudget): String =
     file.absoluteFile.path + ":" + file.lastModified() + ":" + file.length() + ":" + targetWidth + ":" + targetHeight + ":" + budget.maxPixels + ":" + budget.maxArgbBytes
 
@@ -120,7 +131,7 @@ suspend fun loadWallpaper(
         }
 }
 
-/** Compatibility path for existing import/crop callers already executing on IO. */
+/** Import/crop callers run on IO; decoding applies EXIF before publishing the sampled bitmap. */
 internal fun decodeWallpaperBitmap(
     file: File,
     targetWidth: Int,
@@ -130,16 +141,15 @@ internal fun decodeWallpaperBitmap(
     if (Looper.myLooper() == Looper.getMainLooper()) return null
     if (!file.isFile) return null
     return try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val plan = wallpaperDecodePlan(bounds.outWidth, bounds.outHeight, targetWidth, targetHeight, budget) ?: return null
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = plan.sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-            inScaled = false
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val plan = wallpaperDecodePlan(info.size.width, info.size.height, targetWidth, targetHeight, budget)
+                ?: throw IllegalArgumentException("Invalid wallpaper dimensions")
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+            decoder.setTargetSize(plan.width, plan.height)
         }
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
-        if (bitmap.width.toLong() * bitmap.height > budget.maxPixels || bitmap.allocationByteCount.toLong() > budget.maxArgbBytes) {
+        if (bitmap.config != Bitmap.Config.ARGB_8888 ||
+            bitmap.width.toLong() * bitmap.height > budget.maxPixels || bitmap.allocationByteCount.toLong() > budget.maxArgbBytes) {
             bitmap.recycle()
             null
         } else bitmap

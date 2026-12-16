@@ -7,6 +7,7 @@ import com.muyao.wanzaihyperos.data.tronclass.TronHome
 import com.muyao.wanzaihyperos.data.tronclass.TronMyStats
 import com.muyao.wanzaihyperos.net.HzcuException
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -15,8 +16,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 class PartialUiTest {
-    private fun source(name: String): String = SourceScan.sources()
-        .first { it.first.endsWith("ui/tronclass/$name") }.second
+    private fun source(name: String): String = TestI18nSource.resolveZhCn(
+        SourceScan.sources().first { it.first.endsWith("ui/tronclass/$name") }.second,
+    )
 
     @Test fun failedEmptySourcesAreNotConfirmedEmpty() {
         val error = HzcuException.Transport("synthetic-offline")

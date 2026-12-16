@@ -5,6 +5,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.text.font.FontWeight
@@ -15,12 +18,22 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /** 主题模式的三个选项。[mode] 直接对应 Miuix 的 [ColorSchemeMode]。 */
-enum class AppThemeMode(val label: String, val mode: ColorSchemeMode) {
-    System("跟随系统", ColorSchemeMode.System),
-    Light("浅色", ColorSchemeMode.Light),
-    Dark("深色", ColorSchemeMode.Dark),
+enum class AppThemeMode(val mode: ColorSchemeMode) {
+    System(ColorSchemeMode.System),
+    Light(ColorSchemeMode.Light),
+    Dark(ColorSchemeMode.Dark),
+    ;
+
+    val label: String
+        get() = when (this) {
+            System -> AppI18n.s(R.string.i18n_data_0048)
+            Light -> AppI18n.s(R.string.i18n_data_0049)
+            Dark -> AppI18n.s(R.string.i18n_data_0050)
+        }
 }
 
 /**
@@ -42,6 +55,12 @@ class AppUiState {
     /** 登录页上填的学号，仅用于「我的」页回显；**不是凭据存储**。 */
     var displayAccount by mutableStateOf("")
 
+    /** 完整演示模式开关：开启后 WanzaiRoot 切到内存态 DemoAppGraph，零落盘零网络污染。 */
+    var demoMode by mutableStateOf(false)
+
+    /** 在登录页手动重看引导时置 true。 */
+    var showOnboardingOverride by mutableStateOf(false)
+
     private data class TabSelection(val index: Int, val requestRevision: Long)
     private var tabSelection by mutableStateOf(TabSelection(0, 0L))
 
@@ -56,6 +75,9 @@ class AppUiState {
     var notifyFilter by mutableStateOf(4)
     val notifyListState = androidx.compose.foundation.lazy.LazyListState()
     val notifyListPositions = mutableMapOf<String, Pair<Int, Int>>()
+
+    /** Cross-overlay request from global search to open shell overlays (appearance/periods/reminders). */
+    var requestedShellOverlay by mutableStateOf<String?>(null)
 
     /** Settling updates the visible page, but cannot overwrite a newer unconsumed request. */
     internal fun publishSettledTab(index: Int, expectedRevision: Long): Boolean {
@@ -72,6 +94,44 @@ class AppUiState {
      *   SharedPreferences，否则会出现「一半偏好记得、一半不记得」这种更难解释的状态。
      */
     var timetableGrid by mutableStateOf(false)
+
+    companion object {
+        /**
+         * Preserves session, Demo mode, tab selection, and UI preferences across
+         * Activity recreation (e.g. Per-App Language switching via LocaleManager).
+         */
+        val Saver: Saver<AppUiState, Any> = listSaver(
+            save = { state ->
+                listOf(
+                    state.themeMode.name,
+                    state.loggedIn,
+                    state.displayAccount,
+                    state.demoMode,
+                    state.showOnboardingOverride,
+                    state.selectedTab,
+                    state.notifyFilter,
+                    state.timetableGrid,
+                )
+            },
+            restore = { saved ->
+                AppUiState().apply {
+                    themeMode = when (saved.getOrNull(0) as? String) {
+                        "Light" -> AppThemeMode.Light
+                        "Dark" -> AppThemeMode.Dark
+                        else -> AppThemeMode.System
+                    }
+                    loggedIn = saved.getOrNull(1) as? Boolean ?: false
+                    displayAccount = saved.getOrNull(2) as? String ?: ""
+                    demoMode = saved.getOrNull(3) as? Boolean ?: false
+                    showOnboardingOverride = saved.getOrNull(4) as? Boolean ?: false
+                    val savedTab = saved.getOrNull(5) as? Int ?: 0
+                    if (savedTab != 0) selectedTab = savedTab
+                    notifyFilter = saved.getOrNull(6) as? Int ?: 4
+                    timetableGrid = saved.getOrNull(7) as? Boolean ?: false
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -94,9 +154,9 @@ fun syncUiStateFromPrefs(uiState: AppUiState) {
     uiState.timetableGrid = com.muyao.wanzaihyperos.data.UiPrefs.timetableGrid
 }
 
-/** 记住一个 [AppUiState]。 */
+/** 记住一个 [AppUiState]，并在语言切换等 Activity 重建时保留状态。 */
 @Composable
-fun rememberAppUiState(): AppUiState = remember { AppUiState() }
+fun rememberAppUiState(): AppUiState = rememberSaveable(saver = AppUiState.Saver) { AppUiState() }
 
 /**
  * 主题容器：**唯一**的 `MiuixTheme` 提供者。
@@ -133,21 +193,22 @@ fun WanzaiTheme(
     //   必须重建控制器。少这个 key 的症状是「设置里选了米白，页面还是冷的」。
     val background = appearance?.let { com.muyao.wanzaihyperos.ui.design.BackgroundPreset.of(it.background) }
         ?: com.muyao.wanzaihyperos.ui.design.AppColors.background
-    val customization = (appearance?.customization ?: com.muyao.wanzaihyperos.data.UiPrefs.themeCustomization).copy(useSystemWallpaper = false)
+        val customization = (appearance?.customization ?: com.muyao.wanzaihyperos.data.UiPrefs.themeCustomization).copy(useSystemWallpaper = false)
+        val appFont = remember(customization.fontFamily) {
+            com.muyao.wanzaihyperos.ui.design.AppFontChoice.of(customization.fontFamily).fontFamily()
+        }
+        // 字重層次与字族同源（同一份 customization）：`weighted` 加粗易读 / `light` 清淡排版 /
+        // `balanced` 标准层次。与 `Type.weight*` 那三条 getter 读的是同一个值
+        //（`UiPrefs.applyAppearance` 在同一帧把两者一起写），所以 Miuix 样式与各页令牌不会互相打架。
+        val weightScheme = com.muyao.wanzaihyperos.ui.design.AppFontWeightScheme.of(customization.fontWeightScheme)
     val desktopWallpaper = com.muyao.wanzaihyperos.ui.home.rememberDesktopWallpaper(customization.useSystemWallpaper)
     if (appearance == null) com.muyao.wanzaihyperos.ui.home.DesktopWallpaperWindow(customization.useSystemWallpaper)
     val inheritedCustomization = com.muyao.wanzaihyperos.ui.design.LocalThemeCustomization.current
     val inheritedDensity = androidx.compose.ui.platform.LocalDensity.current
     val customizedDensity = androidx.compose.ui.unit.Density(inheritedDensity.density * customization.displayScale / inheritedCustomization.displayScale, inheritedDensity.fontScale * customization.textScale / inheritedCustomization.textScale)
     val context = androidx.compose.ui.platform.LocalContext.current
-    val accentPair = when (customization.accent) {
-        "blue" -> 0xFF0064D6L to 0xFF0A84FFL
-        "teal" -> 0xFF007A72L to 0xFF63D2C4L
-        "purple" -> 0xFF8944C8L to 0xFFBF8AF5L
-        "rose" -> 0xFFBF2859L to 0xFFFF6482L
-        "orange" -> 0xFFA35200L to 0xFFFFAB40L
-        else -> 0xFF5056B8L to 0xFF9D9AFFL
-    }
+    val accentPreset = themeAccentPresets.firstOrNull { it.id == customization.accent } ?: themeAccentPresets.first()
+    val accentPair = accentPreset.lightHex to accentPreset.darkHex
     val baseAccentLight = if (customization.dynamicColor && android.os.Build.VERSION.SDK_INT >= 31)
         Color(context.getColor(android.R.color.system_accent1_600)) else if (customization.accentHex.isNotEmpty()) com.muyao.wanzaihyperos.ui.design.readableThemeAccent(customization.accentHex, false) else Color(accentPair.first)
     val baseAccentDark = if (customization.dynamicColor && android.os.Build.VERSION.SDK_INT >= 31)
@@ -206,24 +267,27 @@ fun WanzaiTheme(
         )
     }
     MiuixTheme(controller = controller) {
-        // 全 App 统一 MiSans：只换字族，字号/字重仍由各页显式给。
+        // 全 App 统一字族 + 字重層次：字族由「字体」设置给，字重由「字重层次」设置给。
         // 用同一套 colors 再包一层，只覆盖 TextStyles（Miuix 的 Text 只认主题里的样式）。
+        // 标题族（title1..4 / headline1..2）走 titleWeight，正文族（main / body1..2 / button /
+        // paragraph / subtitle）走 bodyWeight；footnote 只换字族 —— 不需要它跟着加重，
+        // 那两档本来就是「旁注」，压太重会和正文抢注意力。
         val base = MiuixTheme.textStyles
         val styles = base.copy(
-            main = base.main.copy(fontFamily = MiSans),
-            paragraph = base.paragraph.copy(fontFamily = MiSans),
-            body1 = base.body1.copy(fontFamily = MiSans),
-            body2 = base.body2.copy(fontFamily = MiSans),
-            button = base.button.copy(fontFamily = MiSans),
-            footnote1 = base.footnote1.copy(fontFamily = MiSans),
-            footnote2 = base.footnote2.copy(fontFamily = MiSans),
-            headline1 = base.headline1.copy(fontFamily = MiSans),
-            headline2 = base.headline2.copy(fontFamily = MiSans),
-            subtitle = base.subtitle.copy(fontFamily = MiSans),
-            title1 = base.title1.copy(fontFamily = MiSans),
-            title2 = base.title2.copy(fontFamily = MiSans),
-            title3 = base.title3.copy(fontFamily = MiSans),
-            title4 = base.title4.copy(fontFamily = MiSans),
+            main = base.main.copy(fontFamily = appFont, fontWeight = weightScheme.bodyWeight),
+            paragraph = base.paragraph.copy(fontFamily = appFont, fontWeight = weightScheme.bodyWeight),
+            body1 = base.body1.copy(fontFamily = appFont, fontWeight = weightScheme.bodyWeight),
+            body2 = base.body2.copy(fontFamily = appFont, fontWeight = weightScheme.bodyWeight),
+            button = base.button.copy(fontFamily = appFont, fontWeight = weightScheme.bodyWeight),
+            footnote1 = base.footnote1.copy(fontFamily = appFont),
+            footnote2 = base.footnote2.copy(fontFamily = appFont),
+            headline1 = base.headline1.copy(fontFamily = appFont, fontWeight = weightScheme.titleWeight),
+            headline2 = base.headline2.copy(fontFamily = appFont, fontWeight = weightScheme.titleWeight),
+            subtitle = base.subtitle.copy(fontFamily = appFont, fontWeight = weightScheme.bodyWeight),
+            title1 = base.title1.copy(fontFamily = appFont, fontWeight = weightScheme.titleWeight),
+            title2 = base.title2.copy(fontFamily = appFont, fontWeight = weightScheme.titleWeight),
+            title3 = base.title3.copy(fontFamily = appFont, fontWeight = weightScheme.titleWeight),
+            title4 = base.title4.copy(fontFamily = appFont, fontWeight = weightScheme.titleWeight),
         )
         MiuixTheme(
             colors = MiuixTheme.colorScheme,
@@ -236,6 +300,8 @@ fun WanzaiTheme(
                 // 读两条状态：`UiPrefs.glassMode`（mutableStateOf，读了就会重组）
                 // 与 `motion.glassIsTranslucent`（减弱透明度/高对比 ⇒ 一律先退实底）。
                 val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
+                val quality = io.github.neoruaa.glasmio.core.GlassQuality.fromKey(appearance?.customization?.glassQuality ?: com.muyao.wanzaihyperos.data.UiPrefs.themeCustomization.glassQuality)
+                val effectiveGlass = if (!quality.isLiquidEnabled) "off" else (appearance?.glass ?: com.muyao.wanzaihyperos.data.UiPrefs.glassMode)
                 // ★ 弹层宿主必须在这里挂一次，否则全 App 的 OverlayDialog 都画不出来。
                 //
                 // miuix 0.9.4 的 OverlayDialog 自己不画任何东西：它只是往
@@ -258,7 +324,7 @@ fun WanzaiTheme(
                         androidx.compose.ui.platform.LocalDensity provides customizedDensity,
                         com.muyao.wanzaihyperos.ui.design.glass.LocalBarMaterial provides
                             com.muyao.wanzaihyperos.ui.design.glass.barMaterialFor(
-                                glassMode = appearance?.glass ?: com.muyao.wanzaihyperos.data.UiPrefs.glassMode,
+                                glassMode = effectiveGlass,
                                 translucent = motion.glassIsTranslucent,
                             ),
                     ) {
@@ -272,3 +338,19 @@ fun WanzaiTheme(
         )
     }
 }
+
+internal data class ThemeAccentPreset(
+    val id: String,
+    val label: String,
+    val lightHex: Long,
+    val darkHex: Long,
+)
+
+internal val themeAccentPresets: List<ThemeAccentPreset> get() = listOf(
+    ThemeAccentPreset("indigo", AppI18n.s(R.string.i18n_ui_0001), 0xFF3B82F6L, 0xFF60A5FAL),
+    ThemeAccentPreset("blue", AppI18n.s(R.string.i18n_ui_0002), 0xFF0EA5E9L, 0xFF38BDF8L),
+    ThemeAccentPreset("teal", AppI18n.s(R.string.i18n_ui_0003), 0xFF10B981L, 0xFF34D399L),
+    ThemeAccentPreset("purple", AppI18n.s(R.string.i18n_ui_0004), 0xFF8B5CF6L, 0xFFA78BFAL),
+    ThemeAccentPreset("rose", AppI18n.s(R.string.i18n_ui_0005), 0xFFF43F5EL, 0xFFFB7185L),
+    ThemeAccentPreset("orange", AppI18n.s(R.string.i18n_ui_0006), 0xFFF59E0BL, 0xFFFBBF24L),
+)

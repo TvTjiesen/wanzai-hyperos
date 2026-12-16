@@ -19,6 +19,8 @@ import com.muyao.wanzaihyperos.ui.design.AppList
 import com.muyao.wanzaihyperos.ui.design.SecondaryScaffold
 import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
 import kotlinx.coroutines.launch
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 我的班級（原生化）。
@@ -69,7 +71,7 @@ fun ClazzPage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "我的班级",
+        title = AppI18n.s(R.string.i18n_demo_0011),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
@@ -82,15 +84,18 @@ fun ClazzPage(
         //   不是「有資料才長出來」的裝飾），只有中間那組鍵值行隨狀態變。
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "clazz-hero") {
                     CjhHero(
-                        eyebrow = "CJH52 / 学生服务",
-                        title = "我的班级",
-                        sub = "独立于教务与学在城院的原生阅读入口。",
+                        eyebrow = AppI18n.s(R.string.i18n_cjh_0011),
+                        title = AppI18n.s(R.string.i18n_demo_0011),
+                        sub = AppI18n.s(R.string.i18n_cjh_0012),
                     )
                 }
                 item(key = "clazz-stale") { CjhStaleNotice(pageState) }
@@ -99,7 +104,7 @@ fun ClazzPage(
                         StatePlaceholder(
                             state = pageState,
                             onAction = onFallbackToWeb,
-                            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+                            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
                         )
                     }
                 } else {
@@ -107,13 +112,13 @@ fun ClazzPage(
                 }
                 item(key = "clazz-origin") {
                     CjhOriginSection(
-                        webLabel = "我的班级完整网页版",
+                        webLabel = AppI18n.s(R.string.i18n_cjh_0014),
                         onOpenWeb = onFallbackToWeb,
                         onRefresh = refresh,
                         onOpenDirectory = onOpenDirectory,
                     )
                 }
-                item(key = "clazz-source") { CjhSourceCaption("CJH52 接口") }
+                item(key = "clazz-source") { CjhSourceCaption(AppI18n.s(R.string.i18n_cjh_0015)) }
             }
         }
     }
@@ -128,22 +133,22 @@ fun ClazzPage(
  */
 @Composable
 private fun ClazzFields(clazz: ClazzInfo) {
-    CjhKvRow(label = "班级", value = orDash(clazz.name))
+    CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0016), value = orDash(clazz.name))
     CjhKvRow(
-        label = "院系 / 年级",
+        label = AppI18n.s(R.string.i18n_cjh_0017),
         value = orDash(
             listOf(clazz.collegeName, clazz.grade)
                 .filter { it.isNotBlank() }
                 .joinToString(" / "),
         ),
     )
-    CjhKvRow(label = "专业", value = orDash(clazz.specialty))
+    CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0018), value = orDash(clazz.specialty))
     CjhKvRow(
-        label = "人数",
-        value = clazz.headcount?.let { "$it 人" } ?: "—",
+        label = AppI18n.s(R.string.i18n_cjh_0019),
+        value = clazz.headcount?.let { AppI18n.f(R.string.i18n_cjh_0020, it) } ?: "—",
     )
-    CjhKvRow(label = "班主任", value = orDash(clazz.teacherName))
-    CjhKvRow(label = "辅导员", value = orDash(clazz.counselorName))
+    CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0021), value = orDash(clazz.teacherName))
+    CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0022), value = orDash(clazz.counselorName))
 }
 
 /** 空白即未知 —— 統一寫全角破折號，不寫 0、不寫「暂无」。 */

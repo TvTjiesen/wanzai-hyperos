@@ -1,7 +1,6 @@
 package com.muyao.wanzaihyperos.ui.design.liquid
 
-import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
-import io.github.neoruaa.glasmio.glass.progressiveBackdropBlur
+import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.effects.blur
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -28,10 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.ui.design.AppColors
+import com.muyao.wanzaihyperos.ui.design.TopVeil
 import com.muyao.wanzaihyperos.ui.design.Type
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,8 @@ import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * iOS 那套"大标题 + 悬浮玻璃"顶栏的公共外壳。
@@ -135,8 +138,8 @@ val LocalOpenCrownStage = compositionLocalOf<(() -> Unit)?> { null }
 /** 顶栏栏身高度（不含状态栏） */
 val IosBarHeight = 52.dp
 
-/** 渐变纱往下多延伸的一段：模糊在这里彻底淡到没有 */
-private val IosTailHeight = 4.dp
+/** 渐变纱往下多延伸的一段：匹配 Glasmio 原生顶部渐变模糊的渐隐过渡带 */
+private val IosTailHeight = 28.dp
 
 /*
  * 渐变纱：**只采样一次**。
@@ -319,45 +322,42 @@ fun IosTopBar(
     veilBlurDp: Float = GlassTuning.VEIL_DEFAULT_DP,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val veilBlurDp = if (veilBlurDp <= 0f) 14f else veilBlurDp
     val backgroundLuminance = io.github.neoruaa.glasmio.glass.render.rememberBackdropLuminance()
     val titleInk = if ((backgroundLuminance.value ?: backdropColor.luminance()) < 0.45f) Color.White else Color.Black
     androidx.compose.runtime.SideEffect { chrome.sampledTopLuminance = backgroundLuminance.value }
     val statusTop = statusBarTopPadding()
     val bandHeight = statusTop + IosBarHeight + IosTailHeight
     val motion = rememberMotion()
-    val animatedProgress by animateFloatAsState(chrome.progress, label = "barCollapse")
-    val progress = if (motion.canMove) animatedProgress else chrome.progress
-    // 死区 + smoothstep：大标题刚起步时完全不糊
-    // 沉浸态（表冠放大居中）时顶栏纱必须完全消失，否则会和居中大表冠打架
-    val veilAlpha = if (forceHidden) 0f else veilAlphaOf(progress)
-
+    val animatedProgress = animateFloatAsState(chrome.progress, label = "barCollapse")
+    val progressTarget = chrome.progress
+    val targetVeilVisible = !forceHidden && veilAlphaOf(progressTarget) > 0.001f
+    var veilVisible by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(targetVeilVisible, forceHidden, motion.canMove) {
+        if (targetVeilVisible) {
+            veilVisible = true
+        } else if (forceHidden || !motion.canMove) {
+            veilVisible = false
+        } else {
+            snapshotFlow { veilAlphaOf(animatedProgress.value) }
+                .first { it <= 0.001f }
+            veilVisible = false
+        }
+    }
+    // Keep the existing spring and smoothstep curve, but read animation state in the draw phase.
     Box(modifier = modifier.fillMaxWidth().height(bandHeight)) {
-        if (veilAlpha > 0.001f) {
-            val materialModifier = Modifier.fillMaxSize()
-                .graphicsLayer {
-                    alpha = veilAlpha
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .drawWithCache {
-                    val featherStart = (statusTop.toPx() + IosBarHeight.toPx() * .50f) / size.height.coerceAtLeast(1f)
-                    val edgeMask = Brush.verticalGradient(
-                        0f to Color.White,
-                        featherStart.coerceIn(0f, 1f) to Color.White,
-                        1f to Color.Transparent,
-                    )
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(edgeMask, blendMode = BlendMode.DstIn)
-                    }
-                }
+        if (veilVisible) {
             val liveBackdrop = backdrop
-            if (liveBackdrop != null) {
-                Box(materialModifier.drawPlainBackdrop(
-                    backdrop = liveBackdrop,
-                    shape = { androidx.compose.ui.graphics.RectangleShape },
-                    effects = { progressiveBackdropBlur((veilBlurDp.coerceIn(0f, 32f) * .55f).dp.toPx()) },
-                    luminanceState = backgroundLuminance,
-                ))
+            if (liveBackdrop != null && backdropIsLive(liveBackdrop)) {
+                val veilAlpha = if (motion.canMove) veilAlphaOf(animatedProgress.value) else veilAlphaOf(progressTarget)
+                Box(
+                    Modifier.fillMaxSize().progressiveBlurBackdrop(
+                        backdrop = liveBackdrop,
+                        progress = veilAlpha,
+                        maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp,
+                        luminanceState = backgroundLuminance,
+                    ),
+                )
             }
         }
 
@@ -371,7 +371,7 @@ fun IosTopBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (canGoBack) {
-                    WanzaiIconButton(label = "返回", onClick = onBack) {
+                    WanzaiIconButton(label = AppI18n.s(R.string.action_back), onClick = onBack) {
                         Icon(
                             MiuixIcons.ChevronBackward,
                             contentDescription = null,
@@ -395,7 +395,9 @@ fun IosTopBar(
                             color = titleInk,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.alpha(veilAlpha),
+                            modifier = Modifier.graphicsLayer {
+                                alpha = if (motion.canMove) veilAlphaOf(animatedProgress.value) else veilAlphaOf(progressTarget)
+                            },
                         )
                     }
                 }

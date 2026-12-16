@@ -99,8 +99,7 @@ class AccountSourcesTest {
         assertFalse("教务那一源 App 确实会替他登录，这句是假话", note.contains("不代登录"))
         assertFalse(note.contains("不代填"))
         assertFalse("退出登录口目前界面上按不到，不许承诺清除", note.contains("退出登录"))
-        assertTrue("必须写明教务会自动续登这件事", note.contains("教务例外"))
-        assertTrue("智云课堂的会话读不到，得说清", note.contains("智云课堂的会话在网页里"))
+        assertTrue("脚注应简洁说明各系统状态独立", note.contains("相互独立"))
     }
 
     @Test

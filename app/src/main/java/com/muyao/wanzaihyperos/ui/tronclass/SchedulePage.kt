@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.tronclass
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.data.CountValue
+import com.muyao.wanzaihyperos.data.UiPrefs
 import com.muyao.wanzaihyperos.ui.design.AppCard
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.tronclass.ScheduleRepository
@@ -39,12 +42,15 @@ import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.HintText
 import com.muyao.wanzaihyperos.ui.design.InfoItem
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
+import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.infoItems
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **課表**（「我的課」板塊裡的第二級頁面）。
@@ -78,6 +84,16 @@ fun ScheduleContent(
 ) {
     val state by repository.state.collectAsState()
     val schedule = (state as? ListState.Content)?.items?.firstOrNull()
+    val todayEpochDay = java.time.LocalDate.now().toEpochDay()
+    val mondayEpochDay = com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.mondayEpochDayOf(java.time.LocalDate.now())
+    var demoCalibratedWeek by remember(repository.allowsPersistentCalibration) { mutableStateOf<Int?>(null) }
+    val manualActive = if (repository.allowsPersistentCalibration) UiPrefs.weekAnchorManual else demoCalibratedWeek != null
+    val manualWeek = if (repository.allowsPersistentCalibration) {
+        if (UiPrefs.weekAnchorManual) UiPrefs.weekFromAnchor(todayEpochDay) else null
+    } else {
+        demoCalibratedWeek
+    }
+    var showCalibration by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (state is ListState.FirstLoad) runCatching { repository.refresh() }
@@ -88,7 +104,7 @@ fun ScheduleContent(
             state = state.toPageState(),
             modifier = modifier,
             onAction = onOpenWeb,
-            actionLabel = "改用网页版",
+            actionLabel = AppI18n.s(R.string.i18n_cjh_0013),
         )
         return
     }
@@ -96,11 +112,15 @@ fun ScheduleContent(
     // 0 = 本週，1 = 全部。用 Int 而不是枚舉：只有兩項，不會再長。
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(TAB_WEEK) }
     val currentWeek = schedule.currentWeek.orNull
+    val displayedWeek = manualWeek
+        ?: currentWeek
+        ?: (if (repository.allowsPersistentCalibration) UiPrefs.weekFromAnchor(todayEpochDay) else null)
+        ?: com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.estimateWeek(todayEpochDay)
 
     val scope = rememberCoroutineScope()
 
     AppList(modifier = modifier) {
-        item { BackRow("返回", onBack) }
+        item { BackRow(AppI18n.s(R.string.action_back), onBack) }
 
         // 稿上的頁頭。這一句「独立于教务权威课表」是有資訊量的：
         // 教務也有一張課表，兩張會不一致（調課只改教務），
@@ -108,8 +128,8 @@ fun ScheduleContent(
         item {
             TronHero(
                 eyebrow = "TRONCLASS / SCHEDULE",
-                title = "学在课表",
-                sub = "独立于教务权威课表，保留本周与整学期视图。",
+                title = AppI18n.s(R.string.i18n_tron_0215),
+                sub = AppI18n.s(R.string.i18n_tron_0216),
                 icon = MarkIcon.Schedule,
             )
         }
@@ -120,14 +140,19 @@ fun ScheduleContent(
             CjhChipFlow(
                 modifier = Modifier.padding(horizontal = Dims.screenH),
                 chips = listOf(
-                    CjhChipSpec("刷新", { scope.launch { runCatching { repository.refresh() } } }),
-                ),
+                    CjhChipSpec(AppI18n.s(R.string.action_refresh), { scope.launch { runCatching { repository.refresh() } } }),
+                    CjhChipSpec(AppI18n.f(R.string.i18n_tron_0217, displayedWeek?.let { AppI18n.f(R.string.i18n_tron_0218, it) } ?: ""), { showCalibration = true }),
+                    if (manualActive) CjhChipSpec(AppI18n.s(R.string.i18n_tron_0219), {
+                        if (repository.allowsPersistentCalibration) UiPrefs.restoreAutomaticWeek()
+                        else demoCalibratedWeek = null
+                    }) else null,
+                ).filterNotNull(),
             )
         }
 
         item {
             com.muyao.wanzaihyperos.ui.design.SlidingChoiceRow(
-                labels = listOf("本周", "全部"),
+                labels = listOf(AppI18n.s(R.string.i18n_main_0384), AppI18n.s(R.string.i18n_search_0008)),
                 selectedIndex = tab,
                 onSelect = { tab = it },
                 modifier = Modifier.padding(horizontal = Dims.screenH),
@@ -140,31 +165,31 @@ fun ScheduleContent(
                 item {
                     HintText(
                         if (schedule.unparsed.isEmpty()) {
-                            "没有取到上课时间（不是“这学期没课”，是学校没给这个字段）。"
+                            AppI18n.s(R.string.i18n_tron_0220)
                         } else {
-                            "上课时间的格式认不出来，已原样列在下面。"
+                            AppI18n.s(R.string.i18n_tron_0221)
                         },
                     )
                 }
             }
 
-            tab == TAB_WEEK && currentWeek == null -> {
+            tab == TAB_WEEK && displayedWeek == null -> {
                 item {
-                    HintText("不知道现在是第几周（没有取到教学周），所以没法算“本周”。切到“全部”看整学期的课。")
+                    HintText(AppI18n.s(R.string.i18n_tron_0222))
                 }
             }
 
             tab == TAB_WEEK -> {
-                val week = currentWeek!!
-                item { TronSection(text = "本周 · 第 $week 周", icon = MarkIcon.Schedule) }
+                val week = displayedWeek!!
+                item { TronSection(text = AppI18n.f(R.string.i18n_tron_0223, week), icon = MarkIcon.Schedule) }
                 val days = schedule.activeDays
                 if (days.isEmpty()) {
-                    item { HintText("这一周没有课。") }
+                    item { HintText(AppI18n.s(R.string.i18n_tron_0224)) }
                 } else {
                     days.forEach { day ->
                         val atDay = schedule.slotsAt(week, day)
                         if (atDay.isEmpty()) return@forEach
-                        item { TronSection(text = DAY_NAMES.getOrElse(day - 1) { "周$day" }, icon = MarkIcon.Course) }
+                        item { TronSection(text = DAY_NAMES.getOrElse(day - 1) { AppI18n.f(R.string.i18n_tron_0225, day) }, icon = MarkIcon.Course) }
                         infoItems(atDay, key = { "${it.courseId}-${it.periodStart}-${it.weekStart}" }) { slot ->
                             SlotItem(slot, onOpenCourse)
                         }
@@ -173,11 +198,11 @@ fun ScheduleContent(
             }
 
             else -> {
-                item { TronSection(text = "整学期（${schedule.slots.size} 格）", icon = MarkIcon.Schedule) }
+                item { TronSection(text = AppI18n.f(R.string.i18n_tron_0226, schedule.slots.size), icon = MarkIcon.Schedule) }
                 // 依「星期 → 節次」排，同一天同節次的合併顯示課名。
                 schedule.activeDays.forEach { day ->
                     val atDay = schedule.slots.filter { it.dayOfWeek == day }
-                    item { TronSection(text = DAY_NAMES.getOrElse(day - 1) { "周$day" }, icon = MarkIcon.Course) }
+                    item { TronSection(text = DAY_NAMES.getOrElse(day - 1) { AppI18n.f(R.string.i18n_tron_0225, day) }, icon = MarkIcon.Course) }
                     infoItems(atDay, key = { "${it.courseId}-${it.periodStart}-${it.weekStart}" }) { slot ->
                         SlotItem(slot, onOpenCourse)
                     }
@@ -186,7 +211,7 @@ fun ScheduleContent(
         }
 
         if (schedule.unparsed.isNotEmpty()) {
-            item { TronSection(text = "认不出的上课时间（${schedule.unparsed.size}）", icon = MarkIcon.Warn) }
+            item { TronSection(text = AppI18n.f(R.string.i18n_tron_0227, schedule.unparsed.size), icon = MarkIcon.Warn) }
             infoItems(schedule.unparsed, key = { "${it.first}|${it.second}" }) { (course, raw) ->
                 InfoItem(
                     title = course,
@@ -194,24 +219,40 @@ fun ScheduleContent(
                     trailingColor = MiuixTheme.colorScheme.error,
                 )
             }
-            item { HintText("上面这些是学校给的原文，本 App 认不出格式，所以原样列出（没有丢）。") }
+            item { HintText(AppI18n.s(R.string.i18n_tron_0228)) }
         }
 
         item {
             HintText(
-                "说明：学校没有给“第几节是几点”的对照表，所以只显示第几节，" +
-                    "不写具体时间（写出来就是编的）。要精确到点请用网页版。",
+                AppI18n.s(R.string.i18n_tron_0229),
             )
         }
         item {
             ActionRow(
-                title = "查看原站完整课表",
-                subtitle = "调课、代课与换教室以原站为准",
-                action = "打开",
+                title = AppI18n.s(R.string.i18n_tron_0230),
+                subtitle = AppI18n.s(R.string.i18n_tron_0231),
+                action = AppI18n.s(R.string.i18n_tron_0006),
                 onClick = onOpenWeb,
             )
         }
-        item { HintText("来源：学在城院接口 · 以原站为准") }
+        item { HintText(AppI18n.s(R.string.i18n_tron_0105)) }
+    }
+    if (showCalibration) {
+        WeekCalibrationDialog(
+            initialWeek = displayedWeek ?: 1,
+            onDismiss = { showCalibration = false },
+            onConfirm = { week ->
+                if (week in 1..25) {
+                    if (repository.allowsPersistentCalibration) {
+                        UiPrefs.calibrateWeek(mondayEpochDay, week, todayEpochDay)
+                    } else {
+                        demoCalibratedWeek = week
+                    }
+                }
+                tab = TAB_WEEK
+                showCalibration = false
+            },
+        )
     }
 }
 
@@ -229,7 +270,7 @@ private fun SlotItem(slot: TronScheduleSlot, onOpenCourse: (Int, String, android
         Column(modifier = Modifier.padding(Dims.cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = slot.courseName.ifBlank { "（未知课程）" },
+                    text = slot.courseName.ifBlank { AppI18n.s(R.string.i18n_tron_0232) },
                     style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -254,6 +295,48 @@ private fun SlotItem(slot: TronScheduleSlot, onOpenCourse: (Int, String, android
     }
 }
 
+@Composable
+private fun WeekCalibrationDialog(initialWeek: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    var selected by remember(initialWeek) { mutableIntStateOf(initialWeek.coerceIn(1, 25)) }
+    com.muyao.wanzaihyperos.ui.components.WanzaiOverlayDialog(
+        show = true,
+        onDismissRequest = onDismiss,
+        title = AppI18n.s(R.string.i18n_main_0380),
+        summary = AppI18n.s(R.string.i18n_tron_0233),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.muyao.wanzaihyperos.ui.components.WanzaiTextButton(
+                    text = "−",
+                    onClick = { selected = (selected - 1).coerceAtLeast(1) },
+                )
+                Text(
+                    text = AppI18n.f(R.string.i18n_data_sched_0018, selected),
+                    style = MiuixTheme.textStyles.title3.copy(fontFeatureSettings = Type.tabular),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                com.muyao.wanzaihyperos.ui.components.WanzaiTextButton(
+                    text = "+",
+                    onClick = { selected = (selected + 1).coerceAtMost(25) },
+                )
+            }
+            HintText(com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.REFERENCE_NOTICE)
+            com.muyao.wanzaihyperos.ui.components.WanzaiPaperPrimaryButton(
+                text = AppI18n.s(R.string.i18n_main_0405),
+                onClick = { onConfirm(selected) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 private const val TAB_WEEK = 0
 
-private val DAY_NAMES = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val DAY_NAMES: List<String> get() = listOf(AppI18n.s(R.string.i18n_data_sched_0019), AppI18n.s(R.string.i18n_data_sched_0020), AppI18n.s(R.string.i18n_data_sched_0021), AppI18n.s(R.string.i18n_demo_0272), AppI18n.s(R.string.i18n_data_sched_0022), AppI18n.s(R.string.i18n_data_sched_0023), AppI18n.s(R.string.i18n_data_sched_0024))

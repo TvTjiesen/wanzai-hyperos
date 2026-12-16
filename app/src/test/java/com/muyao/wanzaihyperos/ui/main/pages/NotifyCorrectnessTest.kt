@@ -7,8 +7,8 @@ import com.muyao.wanzaihyperos.data.portal.PortalNewsItem
 import com.muyao.wanzaihyperos.data.startRefresh
 import com.muyao.wanzaihyperos.net.HzcuException
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyFreshnessLabel
-import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyHeroLabel
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotifyCorrectnessTest {
-    private fun source(name: String): String = SourceScan.sources().first { it.first == name }.second
+    private fun source(name: String): String = TestI18nSource.resolveZhCn(SourceScan.sources().first { it.first == name }.second)
     private fun page(): String = source("main/ui/main/pages/NotifySectionPage.kt")
     private fun redesign(): String = source("main/ui/main/pages/redesign/NotifyOverview.kt")
 
@@ -51,9 +51,9 @@ class NotifyCorrectnessTest {
         assertSame(row, failure.items.single())
         assertEquals(initial.meta.updatedAtMillis, failure.meta.updatedAtMillis)
         assertTrue(failure.meta.stale)
-        assertEquals("更新未成功 · 暂用已有内容 · 01-01 00:00", notifyFreshnessLabel(failure.meta, ZoneId.of("UTC")))
-        assertTrue(notifyFreshnessLabel(ListMeta(stale = true)).contains("本地内容"))
-        assertTrue(notifyFreshnessLabel(ListMeta()).contains("时间未知"))
+        assertEquals("更新失败 · 01-01 00:00", notifyFreshnessLabel(failure.meta, ZoneId.of("UTC")))
+        assertTrue(notifyFreshnessLabel(ListMeta(stale = true)).contains("暂未更新"))
+        assertEquals("", notifyFreshnessLabel(ListMeta()))
         assertTrue(notifyFreshnessLabel(initial.startRefresh().let { (it as ListState.Content).meta }).contains("正在更新"))
     }
 
@@ -62,15 +62,15 @@ class NotifyCorrectnessTest {
         val failedEmpty = empty.startRefresh().failWith(HzcuException.Transport()) as ListState.Empty
         assertEquals(empty.meta.updatedAtMillis, failedEmpty.meta.updatedAtMillis)
         assertTrue(failedEmpty.meta.stale)
-        assertTrue(notifyFreshnessLabel(failedEmpty.meta, ZoneId.of("UTC")).contains("更新未成功"))
+        assertTrue(notifyFreshnessLabel(failedEmpty.meta, ZoneId.of("UTC")).contains("更新失败"))
         assertSame(ListState.SessionExpired, ListState.Content(listOf(PortalNewsItem("1", "x", ""))).failWith(HzcuException.LoginExpired("替身会话失效")))
     }
 
-    @Test fun notificationHeroOmitsUnknownValues() {
-        assertEquals("总未读 304（服务端） · 09:40", notifyHeroLabel(304, false, "09:40"))
-        assertTrue(notifyHeroLabel(304, true, "09:40").contains("上次结果"))
-        assertEquals("", notifyHeroLabel(null, false, ""))
-        assertEquals("09:40", notifyHeroLabel(null, false, "09:40"))
+    @Test fun notificationHeroSubtitleIsOnlyTheSourceClock() {
+        val src = page()
+        assertFalse("通知页不得读取 unread 状态", src.contains("graph.unread"))
+        assertTrue("副行必须直接使用来源更新时间", "val heroSubtitle = heroClock" in src)
+        assertTrue("通知页不应请求 unread", !src.contains("graph.unread.refresh"))
     }
 
     @Test fun filtersAndImportantActionsRemainReachable() {
@@ -86,7 +86,7 @@ class NotifyCorrectnessTest {
         assertTrue("row action cues are not nested focusable controls", selector.contains("clearAndSetSemantics"))
         assertTrue(src.contains("onClick = onOpenTodos"))
         assertTrue(src.contains("openRollcalls.forEach"))
-        assertTrue(src.contains("graph.unread.refresh(force = true)"))
+        assertFalse("通知页面不请求 unread", src.contains("graph.unread"))
         assertTrue(src.contains("notifyBroadcastItems("))
         assertTrue(src.contains("graph.news"))
         assertFalse(src.contains("graph.messages"))

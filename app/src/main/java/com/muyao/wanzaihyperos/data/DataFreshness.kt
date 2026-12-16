@@ -4,6 +4,7 @@ import com.muyao.wanzaihyperos.net.isCredentialRejected
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.muyao.wanzaihyperos.R
 
 /**
  * This timestamp describes a successful fetch, never the publication date of its records.
@@ -25,13 +26,13 @@ fun dataFreshnessLabel(meta: ListMeta, zone: ZoneId = ZoneId.systemDefault()): S
     }
     val rejected = meta.lastRefreshError.isCredentialRejected
     return when {
-        meta.refreshing -> if (time == null) "正在检查更新" else "正在更新 · 保留已有内容"
+        meta.refreshing -> AppI18n.s(R.string.i18n_data_0017)
         meta.lastRefreshError != null -> {
-            val reason = if (rejected) " · 账号或密码不对，去教务那页重新登录" else ""
-            if (time == null) "暂未更新成功$reason" else "更新未成功$reason · 暂用已有内容 · $time"
+            val reason = if (rejected) AppI18n.s(R.string.i18n_data_0018) else ""
+            if (time == null) AppI18n.f(R.string.i18n_data_0019, reason) else AppI18n.f(R.string.i18n_data_0020, reason, time)
         }
-        meta.stale -> if (time == null) "本地内容 · 更新时间未知" else "本地内容 · 上次更新 $time"
-        time != null -> "上次检查成功 · $time"
-        else -> "更新时间未知"
+        meta.stale -> if (time == null) AppI18n.s(R.string.state_stale_title) else AppI18n.f(R.string.i18n_data_0021, time)
+        time != null -> AppI18n.f(R.string.i18n_data_0021, time)
+        else -> ""
     }
 }

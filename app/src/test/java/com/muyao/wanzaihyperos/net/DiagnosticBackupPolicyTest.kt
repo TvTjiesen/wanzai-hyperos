@@ -1,5 +1,6 @@
 package com.muyao.wanzaihyperos.net
 
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.*
@@ -32,8 +33,8 @@ class DiagnosticBackupPolicyTest {
     }
 
     @Test fun manualPreferenceExportKeepsItsExplicitNonPrivateWhitelist() {
-        val source = File("src/main/java/com/muyao/wanzaihyperos/data/PrefsBackup.kt").readText()
-        val whitelist = source.substringAfter("private val labels = linkedMapOf(").substringBefore(")")
+        val source = TestI18nSource.resolveZhCn(File("src/main/java/com/muyao/wanzaihyperos/data/PrefsBackup.kt").readText())
+        val whitelist = source.substringAfter("private val labels").substringAfter("linkedMapOf(").substringBefore(")")
         val keys = Regex("\"([^\"]+)\"\\s+to").findAll(whitelist).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("theme", "background", "glass", "container_style", "home_density",
             "home_modules", "apps_web_collapsed", "timetable_grid", "wallpaper_preset", "wallpaper_dim",

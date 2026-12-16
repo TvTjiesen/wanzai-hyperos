@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 正文前图标（Body Marks）—— 正文、分区标题、列表条目前面那一枚小图形。
@@ -562,35 +564,35 @@ private fun DrawScope.drawMark(
  * 而图标的语义（「这是待办，不是消息」）就丢了。
  */
 fun markDescription(icon: MarkIcon): String = when (icon) {
-    MarkIcon.Schedule -> "课表"
-    MarkIcon.Course -> "课程"
-    MarkIcon.Todo -> "待办"
-    MarkIcon.Run -> "校园跑"
-    MarkIcon.Message -> "消息"
-    MarkIcon.App -> "应用"
-    MarkIcon.Account -> "账号"
-    MarkIcon.Appearance -> "外观"
-    MarkIcon.Data -> "成绩"
-    MarkIcon.Web -> "网页来源"
-    MarkIcon.Pin -> "地点"
-    MarkIcon.Card -> "一卡通"
-    MarkIcon.Library -> "图书"
-    MarkIcon.Link -> "外链"
-    MarkIcon.Book -> "许可"
-    MarkIcon.Star -> "品牌"
-    MarkIcon.Wifi -> "校园网"
-    MarkIcon.Bus -> "班车"
-    MarkIcon.Ticket -> "预约"
-    MarkIcon.Scan -> "扫一扫"
-    MarkIcon.Warn -> "提醒"
-    MarkIcon.Info -> "说明"
-    MarkIcon.Clock -> "时间"
-    MarkIcon.File -> "文件"
-    MarkIcon.Growth -> "成长"
-    MarkIcon.Search -> "搜索"
-    MarkIcon.Wrench -> "报修"
-    MarkIcon.Phone -> "联系电话"
-    MarkIcon.Lock -> "隐私"
+    MarkIcon.Schedule -> AppI18n.s(R.string.i18n_data_0063)
+    MarkIcon.Course -> AppI18n.s(R.string.i18n_data_0058)
+    MarkIcon.Todo -> AppI18n.s(R.string.i18n_data_0060)
+    MarkIcon.Run -> AppI18n.s(R.string.i18n_data_0061)
+    MarkIcon.Message -> AppI18n.s(R.string.tab_messages)
+    MarkIcon.App -> AppI18n.s(R.string.tab_apps)
+    MarkIcon.Account -> AppI18n.s(R.string.i18n_design_0016)
+    MarkIcon.Appearance -> AppI18n.s(R.string.i18n_data_0070)
+    MarkIcon.Data -> AppI18n.s(R.string.i18n_data_tron_0002)
+    MarkIcon.Web -> AppI18n.s(R.string.i18n_design_0017)
+    MarkIcon.Pin -> AppI18n.s(R.string.i18n_design_0018)
+    MarkIcon.Card -> AppI18n.s(R.string.i18n_demo_0023)
+    MarkIcon.Library -> AppI18n.s(R.string.i18n_design_0019)
+    MarkIcon.Link -> AppI18n.s(R.string.i18n_design_0020)
+    MarkIcon.Book -> AppI18n.s(R.string.i18n_design_0021)
+    MarkIcon.Star -> AppI18n.s(R.string.i18n_design_0022)
+    MarkIcon.Wifi -> AppI18n.s(R.string.i18n_ui_0036)
+    MarkIcon.Bus -> AppI18n.s(R.string.i18n_design_0023)
+    MarkIcon.Ticket -> AppI18n.s(R.string.i18n_design_0024)
+    MarkIcon.Scan -> AppI18n.s(R.string.i18n_data_0071)
+    MarkIcon.Warn -> AppI18n.s(R.string.i18n_design_0025)
+    MarkIcon.Info -> AppI18n.s(R.string.i18n_design_0026)
+    MarkIcon.Clock -> AppI18n.s(R.string.i18n_design_0027)
+    MarkIcon.File -> AppI18n.s(R.string.i18n_design_0028)
+    MarkIcon.Growth -> AppI18n.s(R.string.i18n_design_0029)
+    MarkIcon.Search -> AppI18n.s(R.string.action_search)
+    MarkIcon.Wrench -> AppI18n.s(R.string.i18n_demo_0037)
+    MarkIcon.Phone -> AppI18n.s(R.string.i18n_design_0030)
+    MarkIcon.Lock -> AppI18n.s(R.string.i18n_design_0031)
 }
 
 /** 给图标挂无障碍描述的小工具（`contentDescription` 只能这样挂）。 */

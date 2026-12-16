@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 把任意异常收敛成 [HzcuException]。
@@ -38,7 +40,7 @@ import kotlinx.coroutines.sync.withLock
  */
 internal fun Throwable.asHzcuException(): HzcuException =
     this as? HzcuException ?: HzcuException.Transport(
-        details = "异常类型：${this.javaClass.simpleName}",
+        details = AppI18n.f(R.string.i18n_data_portal_0009, this.javaClass.simpleName),
         cause = this,
     )
 

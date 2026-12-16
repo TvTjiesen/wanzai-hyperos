@@ -5,6 +5,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 某門課的**出勤記錄**（每一次點名我出席的狀況）。
@@ -45,23 +47,23 @@ data class TronAttendance(
     /** 方式翻成人話；認不出來原樣顯示（**不編**）。 */
     val sourceLabel: String
         get() = when (source) {
-            "qr", "qr_rollcall", "roomis" -> "扫码"
-            "number" -> "数字"
-            "radar" -> "雷达"
-            "self_registration" -> "自助"
-            "manual" -> "老师点名"
-            "auto_attendance" -> "自动"
-            "merged_rollcall" -> "合并"
-            else -> source.ifBlank { "点名" }
+            "qr", "qr_rollcall", "roomis" -> AppI18n.s(R.string.i18n_data_tron_0023)
+            "number" -> AppI18n.s(R.string.i18n_data_tron_0024)
+            "radar" -> AppI18n.s(R.string.i18n_data_tron_0025)
+            "self_registration" -> AppI18n.s(R.string.i18n_data_tron_0026)
+            "manual" -> AppI18n.s(R.string.i18n_data_tron_0027)
+            "auto_attendance" -> AppI18n.s(R.string.i18n_data_tron_0028)
+            "merged_rollcall" -> AppI18n.s(R.string.i18n_data_tron_0029)
+            else -> source.ifBlank { AppI18n.s(R.string.i18n_data_tron_0030) }
         }
 
     /** 出席狀態翻成人話；認不出來原樣顯示。 */
     val statusLabel: String
         get() = when (myStatus) {
-            "on_call" -> "已到"
-            "on_leave" -> "请假"
-            "absent" -> "缺勤"
-            "late" -> "迟到"
+            "on_call" -> AppI18n.s(R.string.i18n_data_tron_0031)
+            "on_leave" -> AppI18n.s(R.string.i18n_data_tron_0032)
+            "absent" -> AppI18n.s(R.string.i18n_data_tron_0033)
+            "late" -> AppI18n.s(R.string.i18n_data_tron_0034)
             "" -> "—"
             else -> myStatus
         }

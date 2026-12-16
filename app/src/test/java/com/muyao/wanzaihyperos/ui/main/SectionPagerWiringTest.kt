@@ -23,12 +23,21 @@ class SectionPagerWiringTest {
         val shell = source("WanzaiMainShell")
         val select = shell.substringAfter("fun selectPage(target: Int)").substringBefore("DisposableEffect(Unit)")
         assertTrue(select.indexOf("selectionJob?.cancel()") < select.indexOf("selectionScope.launch"))
-        assertTrue(select.contains("pagerState.animateScrollToPage(page)"))
-        assertTrue(select.contains("else pagerState.scrollToPage(page)"))
-        assertTrue(select.contains("if (generation == selectionGeneration) requestedPage = null"))
+        assertTrue(select.contains("pagerState.animateScrollToPage(page, animationSpec = spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 420f))"))
+        assertTrue(select.contains("pagerState.scrollToPage(page)"))
+        assertTrue(select.contains("withContext(NonCancellable)"))
+        assertTrue(select.contains("if (generation == selectionGeneration)"))
+        assertTrue(select.contains("requestedPage = null"))
         val tap = shell.substringAfter("onSelect = { idx ->").substringBefore("backdrop =")
         assertTrue(tap.indexOf("uiState.selectedTab = idx") < tap.indexOf("selectPage(idx)"))
         assertTrue(shell.contains("!scrolling && pending == null && generation == selectionGeneration"))
+        assertTrue(shell.contains("val pageOffset = ((pagerState.currentPage - s) + pagerState.currentPageOffsetFraction)"))
+        assertTrue(shell.contains("softEdges && pagerState.isScrollInProgress && edgeFraction > 0.002f"))
+        assertTrue(shell.contains("!motion.highContrast && motion.glassIsTranslucent"))
+        assertTrue(shell.contains("edgeFraction * 8f"))
+        assertTrue(shell.contains("RoundedCornerShape((18f * edgeFraction).dp)"))
+        assertTrue(shell.contains("if (distanceToEdge >= 3.0 * radius) return pixel"))
+        assertTrue(shell.contains("renderEffect = if (clip && edgeShader != null)"))
         assertTrue(shell.contains("requestedPage == null && !pagerState.isScrollInProgress && pagerState.settledPage == settled"))
         assertTrue(shell.contains("uiState.selectedTab.coerceIn(0, maxIdx) == committedPage"))
         assertTrue(shell.contains("uiState.publishSettledTab(settled, revision)"))
@@ -38,6 +47,12 @@ class SectionPagerWiringTest {
         assertFalse(shell.contains("target != committedPage"))
         assertTrue(shell.contains("if (notifiedPage != settled)"))
         assertTrue(shell.contains("onDispose { selectionJob?.cancel() }"))
+    }
+
+    @Test fun nonAdjacentTabJumpNeverDimsOrFlashesHome() {
+        val shell = source("WanzaiMainShell")
+        assertFalse("回首页或跨页切换不再使用全屏暗化/缩放闪烁层", shell.contains("tabJumpReveal"))
+        assertFalse("HorizontalPager 不得再做 0.35f 淡入闪烁", shell.contains("0.35f + 0.65f"))
     }
 
     @Test fun everyCompletedTabGestureSubmitsIntentEvenOnCurrentTransitPage() {
@@ -64,8 +79,19 @@ class SectionPagerWiringTest {
         assertTrue(shell.contains("MainSection.entries.map { PageChrome() }"))
         assertTrue(shell.contains("LocalPageChrome provides pageChromes[s]"))
         assertTrue(shell.contains("LocalLargeTitle provides MainSection.entries[s].label"))
-        assertTrue(shell.contains("LocalPageActive provides (s == pagerState.settledPage && !pagerState.isScrollInProgress && !overlaysVisible)"))
-        assertTrue(shell.contains("LocalPageVisible provides (s == pagerState.settledPage && !overlaysVisible)"))
+        assertTrue(shell.contains("LocalPageActive provides (s == pagerState.settledPage && !pagerState.isScrollInProgress &&"))
+        assertTrue(shell.contains("(!overlaysVisible || returnFrameReady)"))
+        assertTrue(shell.contains("val baseOverlaysVisible = secondaryStack.isNotEmpty() || navDepth > 1"))
+        assertTrue("搜索关闭中保留源 ownership，但已收起时先恢复 backdrop/页面活跃态",
+            shell.contains("LocalSearchMotion.current?.expanded == false") &&
+                shell.contains("val returnFrameReady = searchActive &&"))
+        assertTrue("搜索展开期间冻结底层、开始关闭即交还源页绘制",
+            shell.contains("val freezeShellUnderOverlay = baseOverlaysVisible ||") &&
+                shell.contains("LocalSearchMotion.current?.expanded == true"))
+        assertTrue("次级路由覆盖主壳时必须同步暂停主壳 backdrop 录制与活跃态", shell.contains("secondaryStack.isNotEmpty() || navDepth > 1"))
+        assertTrue("主壳覆盖或退场动效期间必须暂停 GPU 亮度回读以避免 setSurface 卡顿", shell.contains("LocalBackdropLuminanceSamplingEnabled provides luminanceSamplingEnabled"))
+        assertTrue(shell.contains("LocalPageVisible provides (s == pagerState.settledPage &&"))
+        assertTrue(shell.contains("(!overlaysVisible || returnFrameReady)"))
         assertTrue(shell.contains("val pageBackdrop = rememberLayerBackdrop()"))
         assertTrue(shell.contains("val recordEnabled = !recorderOff && isCurrent"))
         assertTrue(shell.contains("remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }"))
@@ -79,8 +105,12 @@ class SectionPagerWiringTest {
         val home = File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt").readText()
         assertTrue(home.contains("homeUsesLightStatusIcons("))
         assertTrue(home.contains("chrome.sampledTopLuminance, statusCollapse"))
-        val statusIcons = home.substringAfter("LightStatusBarIcons(").substringBefore("val pageActive =")
-        assertTrue("只有当前正常首页可写状态栏，布局 preview 不得抢占", statusIcons.contains("active = activeHome && !previewOnly,"))
+        val statusIcons = home.substringAfter("HomeStatusBarIcons(").substringBefore("val pageActive =")
+        assertTrue("只有当前正常首页可写状态栏，布局 preview 与二级页顶层覆盖时不得抢占", statusIcons.contains("active = activeHome && !previewOnly && allowStatusBarIcons,"))
+        assertTrue("次级路由覆盖主壳时必须交还状态栏明暗控制", shell.contains("allowStatusBarIcons = navDepth <= 1,"))
+        val statusScope = home.substringAfter("private fun HomeStatusBarIcons(").substringBefore("private fun LightStatusBarIcons(")
+        assertTrue("折叠动画状态仅在状态栏子组合消费", statusScope.contains("animateFloatAsState(chrome.progress") && statusScope.contains("LightStatusBarIcons("))
+        assertFalse("返回状态栏明暗必须由真实首页亮度策略决定，不用固定白图标延时覆盖浅色首页", statusScope.contains("restoringAfterSearch") || statusScope.contains("light = if (restoringAfterSearch) true"))
         assertTrue(home.contains("DisposableEffect(light, window, active)"))
         assertTrue(home.contains("if (!active) return@DisposableEffect onDispose { }"))
         assertTrue("离场时应恢复先前状态栏外观", home.contains("onDispose { controller.isAppearanceLightStatusBars = previous }"))
@@ -88,10 +118,10 @@ class SectionPagerWiringTest {
 
     @Test fun onlyTopmostOverlayStaysActiveWhileMainPagerIsBlocked() {
         val shell = source("WanzaiMainShell")
-        assertTrue(shell.contains("LocalPageActive provides (showAppearance && !showPeriods && !showReminders)"))
+        assertTrue(shell.contains("LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Appearance)"))
         assertFalse(shell.contains("showAccessibility"))
-        assertTrue(shell.contains("LocalPageActive provides (showPeriods && !showReminders)"))
-        assertTrue(shell.contains("LocalPageActive provides showReminders"))
+        assertTrue(shell.contains("LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Periods)"))
+        assertTrue(shell.contains("LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Reminders)"))
         assertTrue(shell.contains("val swipeEnabled = !overlaysVisible && customization.swipePages"))
         assertTrue(shell.contains("userScrollEnabled = swipeEnabled && !crossAxis"))
     }

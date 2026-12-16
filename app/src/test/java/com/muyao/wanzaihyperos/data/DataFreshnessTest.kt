@@ -7,15 +7,15 @@ import java.time.ZoneId
 class DataFreshnessTest {
     private val utc = ZoneId.of("UTC")
     @Test fun successfulFetchIsNotCalledPublicationTime() {
-        assertEquals("上次检查成功 · 01-01 00:00", dataFreshnessLabel(ListMeta(updatedAtMillis = 0L), utc))
+        assertEquals("01-01 00:00 更新", dataFreshnessLabel(ListMeta(updatedAtMillis = 0L), utc))
     }
     @Test fun initialAndCachedFailuresRemainDistinct() {
-        assertEquals("暂未更新成功", dataFreshnessLabel(ListMeta(lastRefreshError = com.muyao.wanzaihyperos.net.HzcuException.Transport()), utc))
-        assertEquals("更新未成功 · 暂用已有内容 · 01-01 00:00", dataFreshnessLabel(ListMeta(updatedAtMillis = 0L, lastRefreshError = com.muyao.wanzaihyperos.net.HzcuException.Transport()), utc))
+        assertEquals("更新失败", dataFreshnessLabel(ListMeta(lastRefreshError = com.muyao.wanzaihyperos.net.HzcuException.Transport()), utc))
+        assertEquals("更新失败 · 01-01 00:00", dataFreshnessLabel(ListMeta(updatedAtMillis = 0L, lastRefreshError = com.muyao.wanzaihyperos.net.HzcuException.Transport()), utc))
     }
     @Test fun onlyAnActualRequestClaimsToBeUpdating() {
-        assertEquals("本地内容 · 更新时间未知", dataFreshnessLabel(ListMeta(stale = true), utc))
-        assertEquals("正在检查更新", dataFreshnessLabel(ListMeta(refreshing = true), utc))
+        assertEquals("暂未更新", dataFreshnessLabel(ListMeta(stale = true), utc))
+        assertEquals("正在更新", dataFreshnessLabel(ListMeta(refreshing = true), utc))
     }
 
     /**
@@ -28,17 +28,17 @@ class DataFreshnessTest {
     @Test fun aRejectedCredentialSaysWhatToFix() {
         val rejected = com.muyao.wanzaihyperos.net.HzcuException.LoginExpired("账号或密码不对")
         assertEquals(
-            "暂未更新成功 · 账号或密码不对，去教务那页重新登录",
+            "更新失败 · 请重新登录教务",
             dataFreshnessLabel(ListMeta(lastRefreshError = rejected), utc),
         )
         assertEquals(
-            "更新未成功 · 账号或密码不对，去教务那页重新登录 · 暂用已有内容 · 01-01 00:00",
+            "更新失败 · 请重新登录教务 · 01-01 00:00",
             dataFreshnessLabel(ListMeta(updatedAtMillis = 0L, lastRefreshError = rejected), utc),
         )
         // 认证被拒（统一的 CAS 语义）也要走同一条：两者对用户是同一件事。
         val cas = com.muyao.wanzaihyperos.net.HzcuException.AuthenticationRejected("密码错误")
         assertEquals(
-            "暂未更新成功 · 账号或密码不对，去教务那页重新登录",
+            "更新失败 · 请重新登录教务",
             dataFreshnessLabel(ListMeta(lastRefreshError = cas), utc),
         )
     }

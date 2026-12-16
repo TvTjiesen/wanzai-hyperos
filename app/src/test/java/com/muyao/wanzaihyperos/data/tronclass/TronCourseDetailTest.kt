@@ -181,6 +181,18 @@ class TronCourseDetailTest {
     }
 
     @Test
+    fun `未發布佔比不會拼出雙百分號`() {
+        val plain = TronScore("89.5", "89.5", true, 100, 60, "60")
+        val withPct = TronScore("89.5", "89.5", true, 100, 60, "60%")
+        val zero = TronScore("89.5", "89.5", true, 100, 0, "0.0")
+        val empty = TronScore("89.5", "89.5", true, 100, 0, "")
+        assertEquals("60%", plain.formattedUnpublishedPercentage)
+        assertEquals("60%", withPct.formattedUnpublishedPercentage)
+        assertNull(zero.formattedUnpublishedPercentage)
+        assertNull(empty.formattedUnpublishedPercentage)
+    }
+
+    @Test
     fun `出勤彙總不把 score 當成出勤得分`() {
         // 真機實情：5 次全到，score 仍是 "0" —— 所以模型刻意不收這個欄位。
         val summary = TronRollcallScoreParser.parse(

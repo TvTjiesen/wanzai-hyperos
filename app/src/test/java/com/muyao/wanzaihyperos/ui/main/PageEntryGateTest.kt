@@ -78,7 +78,15 @@ class PageEntryGateTest {
         }
         // 课表页刻意不挂 PageEntryGate：它的爬取器由 LocalPageVisible 管（见该页 JwHiddenEngine 注释）。
         val timetable = page("TimetableSectionPage")
-        assertTrue(timetable.contains("visible = com.muyao.wanzaihyperos.ui.main.LocalPageVisible.current"))
+        assertTrue(timetable.contains("val pageVisible = com.muyao.wanzaihyperos.ui.main.LocalPageVisible.current"))
+        assertTrue(timetable.contains("var jwHostRequested by remember { mutableStateOf(false) }"))
+        assertTrue(timetable.contains("if (pageVisible) jwHostRequested = true"))
+        assertTrue(timetable.contains("if (jwHostRequested)"))
+        assertTrue(timetable.contains("jwVerdictOf(jwState, jwCrawling || jwWillFetch.value, jwSlots.isNotEmpty())"))
+        assertTrue(timetable.contains("if (jwVerdict == JwVerdict.IN_FLIGHT)"))
+        assertTrue(timetable.contains("JwHiddenEngine(graph.jwEngine, visible = pageVisible)"))
+        assertFalse("课表页不再读取学在城院课表", timetable.contains("graph.schedule"))
+        assertFalse("离场不得销毁首次已请求的宿主", timetable.contains("jwHostRequested = false"))
         assertFalse(timetable.contains("LocalPageEntryGate.current"))
         val notify = page("NotifySectionPage")
         // 消息组的分组/选组刷新走同一个 refreshGate 循环，不再另开一条 effect；
@@ -93,7 +101,7 @@ class PageEntryGateTest {
         val text = page("TimetableSectionPage")
         assertTrue(text.contains("val jwWillFetch = remember(entryOwner) { androidx.compose.runtime.mutableStateOf(false) }"))
         assertTrue(text.contains("if (!pageActive) return@LaunchedEffect"))
-        assertTrue(text.contains("val jwPending = useJiaowu && jwCrawlingNow && jwState is ListState.FirstLoad"))
+        assertTrue(text.contains("if (jwVerdict == JwVerdict.IN_FLIGHT)"))
         assertTrue(text.contains("invokeOnCompletion { jwWillFetch.value = false }"))
         assertTrue(text.contains("LocalPageVisible.current"))
         assertTrue(text.contains("shouldRefreshTimetable(graph.jwTimetable.state.value, System.currentTimeMillis())"))

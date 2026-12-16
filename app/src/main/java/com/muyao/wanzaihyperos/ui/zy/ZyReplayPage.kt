@@ -19,6 +19,8 @@ import com.muyao.wanzaihyperos.ui.web.WebShellPage
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **回放播放頁**：用智雲課堂自己的播放頁。
@@ -85,9 +87,9 @@ fun ZyReplayPage(
     // v2.1 稿：顶栏「智云官方回放」，课名进副标题（「设计史 · 官方播放出口」）。
     // 地址里只有 course_id/sub_id，课名是 WanzaiRoot 传进来的 `title`；
     // 别的 Web 壳仍由 WebShellPage 用当前地址的主机名作副标题。
-    val replaySubtitle = if (title.isBlank()) "官方播放出口" else title + " · 官方播放出口"
+    val replaySubtitle = if (title.isBlank()) AppI18n.s(R.string.i18n_ui_0115) else title + AppI18n.s(R.string.i18n_ui_0116)
     WebShellPage(
-        title = "智云官方回放",
+        title = AppI18n.s(R.string.i18n_ui_0117),
         url = url,
         onExit = onExit,
         subtitle = replaySubtitle,
@@ -109,8 +111,8 @@ private fun ReplayUnmatched(
     modifier: Modifier = Modifier,
 ) {
     SecondaryScaffold(
-        title = "智云官方回放",
-        subtitle = "未匹配到课程",
+        title = AppI18n.s(R.string.i18n_ui_0117),
+        subtitle = AppI18n.s(R.string.i18n_ui_0118),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
@@ -122,15 +124,15 @@ private fun ReplayUnmatched(
         ) {
             ReplayHero(
                 eyebrow = "ZHIYUN / REPLAY",
-                title = "回放课程未匹配",
-                sub = "不以另一门课代替未知课程。",
+                title = AppI18n.s(R.string.i18n_ui_0119),
+                sub = AppI18n.s(R.string.i18n_ui_0120),
             )
             if (onPickCourse != null) {
                 Spacer(Modifier.height(Dims.sectionGap))
                 Button(
                     onClick = onPickCourse,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("选择智云课程") }
+                ) { Text(AppI18n.s(R.string.i18n_ui_0121)) }
             }
         }
     }

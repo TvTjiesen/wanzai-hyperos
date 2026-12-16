@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.tronclass.HomeworkDetail
@@ -48,6 +49,8 @@ import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import com.muyao.wanzaihyperos.ui.components.WanzaiOverlayDialog as OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 一項作業的**詳情 + 提交**（业主 2026-10-19：「我要在待办里实现查看作业详情并且提交作业」）。
@@ -91,8 +94,8 @@ fun HomeworkDetailPage(
     com.muyao.wanzaihyperos.ui.design.SecondaryScaffold(
         // 兜底文案對稿：稿的 top-title 就是「作業詳情與提交」。
         // （有作業名時仍優先用作業名 —— 那一行比「作業詳情」有用得多。）
-        title = title.ifBlank { "作业详情与提交" },
-        subtitle = courseName.ifBlank { "学在城院 · 作业" },
+        title = title.ifBlank { AppI18n.s(R.string.i18n_tron_0077) },
+        subtitle = courseName.ifBlank { AppI18n.s(R.string.i18n_data_todo_0001) },
         onBack = onExit,
         modifier = modifier,
         scrollProgress = veilProgress,
@@ -108,10 +111,8 @@ fun HomeworkDetailPage(
             repository = repository,
             onOpenWeb = onOpenWeb,
             listState = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                // 安全區只讓一次：頂欄高度（含狀態列）由殼給。
-                .padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
+            topInset = innerPadding.calculateTopPadding(),
         )
     }
 }
@@ -130,6 +131,7 @@ fun HomeworkDetailBody(
     listState: androidx.compose.foundation.lazy.LazyListState =
         androidx.compose.foundation.lazy.rememberLazyListState(),
     header: LazyListScope.() -> Unit = {},
+    topInset: Dp = 0.dp,
 ) {
     val scope = rememberCoroutineScope()
     val colors = MiuixTheme.colorScheme
@@ -153,7 +155,7 @@ fun HomeworkDetailBody(
 
     if (detail == null) {
         val error = (state as? ListState.Failed)?.error?.userText
-        AppList(modifier = modifier, state = listState) {
+        AppList(modifier = modifier, state = listState, topInset = topInset) {
             header()
             item {
                 StatePlaceholder(
@@ -162,12 +164,12 @@ fun HomeworkDetailBody(
                     onRetry = { scope.launch { runCatching { repository.refresh() } } },
                 )
             }
-            item { ActionRow(title = "改用网页版", action = "打开", onClick = onOpenWeb) }
+            item { ActionRow(title = AppI18n.s(R.string.i18n_cjh_0013), action = AppI18n.s(R.string.i18n_tron_0006), onClick = onOpenWeb) }
         }
         return
     }
 
-    AppList(modifier = modifier, state = listState) {
+    AppList(modifier = modifier, state = listState, topInset = topInset) {
         header()
 
         item {
@@ -182,9 +184,9 @@ fun HomeworkDetailBody(
         // 補 hero 之後若還留著，同一句話會出現兩次 —— 所以標題提到這裡。
         item {
             TronHero(
-                eyebrow = "ASSIGNMENT / 作业",
-                title = detail.title.ifBlank { "作业详情与提交" },
-                sub = detail.courseName.ifBlank { "学在城院 · 作业" },
+                eyebrow = AppI18n.s(R.string.i18n_tron_0078),
+                title = detail.title.ifBlank { AppI18n.s(R.string.i18n_tron_0077) },
+                sub = detail.courseName.ifBlank { AppI18n.s(R.string.i18n_data_todo_0001) },
                 icon = MarkIcon.File,
             )
         }
@@ -204,19 +206,17 @@ fun HomeworkDetailBody(
                     val hw = detail.homework
                     if (hw == null) {
                         HintText(
-                            if (detail.listFailed) "作业要求没取到（下面那一支接口失败），" +
-                                "所以截止时间与可交次数都不知道。"
-                            else "在这门课的作业清单里没找到这一项，" +
-                                "所以不看要求、也不提交（怕提交到错的地方）。",
+                            if (detail.listFailed) AppI18n.s(R.string.i18n_tron_0079)
+                            else AppI18n.s(R.string.i18n_tron_0080),
                         )
                     } else {
-                        KeyValueRow("截止时间", hw.deadlineLocal, labelWidth = Dims.labelColumnWide)
-                        KeyValueRow("可交次数", hw.submitLimitLabel, labelWidth = Dims.labelColumnWide)
+                        KeyValueRow(AppI18n.s(R.string.i18n_tron_0081), hw.deadlineLocal, labelWidth = Dims.labelColumnWide)
+                        KeyValueRow(AppI18n.s(R.string.i18n_tron_0082), hw.submitLimitLabel, labelWidth = Dims.labelColumnWide)
                         // 「形式 / 占比」稿上是一條：這兩項都是「這份作業長什麼樣」，
                         // 拆兩行反而看不出「個人正文與附件 / 10%」的對應關係。
                         val pct = hw.scorePercentage.toDoubleOrNull()?.takeIf { it > 0.0 }
                         KeyValueRow(
-                            label = "形式 / 占比",
+                            label = AppI18n.s(R.string.i18n_tron_0083),
                             value = listOfNotNull(
                                 hw.homeworkType.takeIf { it.isNotBlank() },
                                 pct?.let { "${hw.scorePercentage}%" },
@@ -226,13 +226,13 @@ fun HomeworkDetailBody(
                         // 稿上第四條 kv。原本「小組作業」只在**是小組作業時**
                         // 冒出一行 HintText，於是「不是小組作業」的人看不到這個欄位。
                         KeyValueRow(
-                            label = "小组作业",
-                            value = if (hw.submitByGroup) "是" else "否",
+                            label = AppI18n.s(R.string.i18n_tron_0084),
+                            value = if (hw.submitByGroup) AppI18n.s(R.string.i18n_tron_0085) else AppI18n.s(R.string.i18n_tron_0086),
                             labelWidth = Dims.labelColumnWide,
                         )
                         if (hw.submitByGroup) {
                             Spacer(Modifier.height(Dims.tight))
-                            HintText("这是小组作业：以小组为单位交，个人提交可能被服务器拒绝。")
+                            HintText(AppI18n.s(R.string.i18n_tron_0087))
                         }
                     }
                 }
@@ -241,7 +241,7 @@ fun HomeworkDetailBody(
 
         // ── 要求正文 ──────────────────────────────────────────────
         detail.homework?.plainDescription?.takeIf { it.isNotBlank() }?.let { req ->
-            item { TronSection(text = "作业要求", icon = MarkIcon.Pin) }
+            item { TronSection(text = AppI18n.s(R.string.i18n_tron_0088), icon = MarkIcon.Pin) }
             item {
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -253,19 +253,19 @@ fun HomeworkDetailBody(
                 }
             }
         } ?: detail.homework?.let {
-            item { HintText("这项作业没有填写要求说明。") }
+            item { HintText(AppI18n.s(R.string.i18n_tron_0089)) }
         }
 
         // ── 我交过的每一版 ────────────────────────────────────────
         item {
             TronSection(
-                text = "我的提交（${detail.submissions.size}）",
+                text = AppI18n.f(R.string.i18n_tron_0090, detail.submissions.size),
                 icon = MarkIcon.File,
                 trailing = {
                     // 稿上這一行右邊那句 —— 「我交了 3 次」到底算不算草稿，
                     // 是學生判斷「交夠了沒有」的唯一依據。
                     Text(
-                        text = "草稿不计正式次数",
+                        text = AppI18n.s(R.string.i18n_tron_0091),
                         fontSize = Type.caption,
                         color = colors.onSurfaceVariantSummary,
                     )
@@ -275,13 +275,12 @@ fun HomeworkDetailBody(
         if (!detail.submissionsKnown) {
             item {
                 HintText(
-                    if (detail.userId == null) "没取到我的编号，拿不到提交记录 —— " +
-                        "所以“交过几版”不知道，**不等于没交过**。"
-                    else "提交记录没取到，稍后下拉重试。这一项不影响要求与截止时间。",
+                    if (detail.userId == null) AppI18n.s(R.string.i18n_tron_0092)
+                    else AppI18n.s(R.string.i18n_tron_0093),
                 )
             }
         } else if (detail.submissions.isEmpty()) {
-            item { HintText("还没有提交记录。") }
+            item { HintText(AppI18n.s(R.string.i18n_tron_0094)) }
         } else {
             detail.submissions.forEach { s ->
                 item { SubmissionRow(s) }
@@ -289,14 +288,14 @@ fun HomeworkDetailBody(
         }
 
         // ── 提交区 ────────────────────────────────────────────────
-        item { TronSection(text = "提交正文", icon = MarkIcon.File) }
+        item { TronSection(text = AppI18n.s(R.string.i18n_tron_0095), icon = MarkIcon.File) }
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(Dims.cardPadding)) {
                     TextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        label = "我的正文",
+                        label = AppI18n.s(R.string.i18n_tron_0096),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     // Miuix 0.9.4 的 TextField **没有** isError/supportingText 参数，
@@ -314,7 +313,7 @@ fun HomeworkDetailBody(
                     Spacer(Modifier.height(Dims.sectionGap))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
-                            text = "保存草稿",
+                            text = AppI18n.s(R.string.i18n_tron_0097),
                             onClick = { confirmDraft = true },
                             enabled = !submitting && reason == null && draft.isNotBlank(),
                             modifier = Modifier.weight(1f),
@@ -326,13 +325,12 @@ fun HomeworkDetailBody(
                         ) {
                             // 「正式」二字是稿子特意拿來和「草稿」對立的：
                             // 「提交作業」讀不出這層對立，學生會以為和存草稿同一量級。
-                            Text(if (submitting) "提交中…" else "正式提交")
+                            Text(if (submitting) AppI18n.s(R.string.i18n_tron_0098) else AppI18n.s(R.string.i18n_tron_0099))
                         }
                     }
                     Spacer(Modifier.height(Dims.loose))
                     HintText(
-                        "只能交正文。要交文件的作业请用网页版 —— " +
-                            "那条上传链我们没验证过，不敢拿成绩试。",
+                        AppI18n.s(R.string.i18n_tron_0100),
                     )
                 }
             }
@@ -344,23 +342,23 @@ fun HomeworkDetailBody(
         // 而它其實是「交附件 / 撤回」的唯一入口。
         // 兩顆都跳網頁版：上傳（FileProvider 授權）與撤回（學校側窗口）
         // 兩條鏈本專案都沒驗證過，不拿成績試。
-        item { TronSection(text = "需要文件或撤回？", icon = MarkIcon.Warn) }
+        item { TronSection(text = AppI18n.s(R.string.i18n_tron_0101), icon = MarkIcon.Warn) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
-                    text = "上传作业附件",
+                    text = AppI18n.s(R.string.i18n_tron_0102),
                     onClick = onOpenWeb,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    text = "撤回正式提交",
+                    text = AppI18n.s(R.string.i18n_tron_0103),
                     onClick = onOpenWeb,
                     modifier = Modifier.weight(1f),
                 )
             }
         }
         item {
-            TronNotice("原站上传和撤回入口完整保留；本 App 不改变任何学校作业。")
+            TronNotice(AppI18n.s(R.string.i18n_tron_0104))
         }
 
         // ── 來源標註 ─────────────────────────────────────────────
@@ -368,7 +366,7 @@ fun HomeworkDetailBody(
         // 我們讀的是真接口，所以改成真的來源（寫「本地模擬樣例」才是造假）。
         item {
             Text(
-                text = "来源：学在城院接口 · 以原站为准",
+                text = AppI18n.s(R.string.i18n_tron_0105),
                 fontSize = Type.caption,
                 color = colors.onSurfaceVariantSummary,
             )
@@ -387,24 +385,23 @@ fun HomeworkDetailBody(
     OverlayDialog(
         show = confirmDraft != null,
         onDismissRequest = { confirmDraft = null },
-        title = if (confirmDraft == true) "保存草稿？" else "正式提交？",
+        title = if (confirmDraft == true) AppI18n.s(R.string.i18n_tron_0106) else AppI18n.s(R.string.i18n_tron_0107),
         summary = buildString {
             val asDraft = confirmDraft == true
-            append(if (asDraft) "草稿不会交上去，也不占可交次数。" else "提交后由老师评分。")
+            append(if (asDraft) AppI18n.s(R.string.i18n_tron_0108) else AppI18n.s(R.string.i18n_tron_0109))
             detail.homework?.takeIf { it.homeworkType.contains("file", true) }?.let {
-                append("\n注意：这项作业要求上传文件（形式 ${it.homeworkType}），" +
-                    "现在只交正文，老师那边看不到文件。")
+                append(AppI18n.f(R.string.i18n_tron_0110, it.homeworkType))
             }
-            append("\n课程：${detail.courseName.ifBlank { "—" }}")
-            append("\n作业：${detail.title.ifBlank { "（无标题）" }}")
-            append("\n已经正式交过 ${detail.submittedCount} 次")
+            append(AppI18n.f(R.string.i18n_tron_0111, detail.courseName.ifBlank { "—" }))
+            append(AppI18n.f(R.string.i18n_tron_0112, detail.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) }))
+            append(AppI18n.f(R.string.i18n_tron_0113, detail.submittedCount))
             detail.homework?.let { append(" · ${it.submitLimitLabel}") }
-            append("\n正文 ${draft.length} 个字，附件 0 个")
+            append(AppI18n.f(R.string.i18n_tron_0114, draft.length))
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(
-                text = "取消",
+                text = AppI18n.s(R.string.action_cancel),
                 onClick = { confirmDraft = null },
                 modifier = Modifier.weight(1f),
             )
@@ -420,14 +417,14 @@ fun HomeworkDetailBody(
                                 .getOrElse { e ->
                                     HomeworkSubmitResult(
                                         ok = false, httpStatus = 0,
-                                        message = "没发出去：${e.javaClass.simpleName}",
+                                        message = AppI18n.f(R.string.i18n_tron_0115, e.javaClass.simpleName),
                                     )
                                 }
                         notice = HomeworkNotice(
                             ok = result.ok,
                             text = when {
-                                result.ok && asDraft -> "草稿已保存"
-                                result.ok -> "提交成功"
+                                result.ok && asDraft -> AppI18n.s(R.string.i18n_tron_0116)
+                                result.ok -> AppI18n.s(R.string.i18n_tron_0117)
                                 else -> result.message
                             },
                         )
@@ -442,7 +439,7 @@ fun HomeworkDetailBody(
                     }
                 },
                 modifier = Modifier.weight(1f),
-            ) { Text(if (confirmDraft == true) "保存草稿" else "确定提交") }
+            ) { Text(if (confirmDraft == true) AppI18n.s(R.string.i18n_tron_0097) else AppI18n.s(R.string.i18n_tron_0118)) }
         }
     }
 }
@@ -457,10 +454,10 @@ private fun StatusLine(detail: HomeworkDetail) {
     val text = when {
         // 版數交給上面那顆膠囊講，這裡只講「交沒交」——
         // 兩行都寫「第 N 版」等於同一件事說兩遍。
-        detail.myStatus?.submitted == true -> "已交"
-        detail.myStatus?.submitted == false -> "未交"
-        else -> "交了没：不知道（状态那支没取到）"
-    } + if (detail.draftCount > 0) "　有 ${detail.draftCount} 份草稿" else ""
+        detail.myStatus?.submitted == true -> AppI18n.s(R.string.i18n_data_tron_0046)
+        detail.myStatus?.submitted == false -> AppI18n.s(R.string.i18n_demo_0311)
+        else -> AppI18n.s(R.string.i18n_tron_0119)
+    } + if (detail.draftCount > 0) AppI18n.f(R.string.i18n_tron_0120, detail.draftCount) else ""
     Text(
         text = text,
         style = MiuixTheme.textStyles.body2,
@@ -480,8 +477,8 @@ private fun SubmissionRow(submission: TronSubmission) {
         Column(modifier = Modifier.padding(Dims.cardPadding)) {
             Text(
                 text = buildString {
-                    append(if (submission.draft) "草稿" else "第 ${submission.id} 版")
-                    if (submission.latest) append(" · 最新")
+                    append(if (submission.draft) AppI18n.s(R.string.i18n_tron_0121) else AppI18n.f(R.string.i18n_tron_0122, submission.id))
+                    if (submission.latest) append(AppI18n.s(R.string.i18n_tron_0123))
                     append(" · ${submission.createdAtLocal.ifBlank { "时间未知" }}")
                 },
                 style = MiuixTheme.textStyles.body2,
@@ -493,12 +490,12 @@ private fun SubmissionRow(submission: TronSubmission) {
             // 長正文截到 120 字並留省略號：不截的話一版能撐滿兩屏，
             // 而這一頁要的是「我上次交的是什麼」，不是重讀全文。
             KeyValueRow(
-                label = "正文",
+                label = AppI18n.s(R.string.i18n_tron_0124),
                 value = submission.plainComment.ifBlank { "—" }.clip120(),
                 labelWidth = Dims.labelColumnWide,
             )
             KeyValueRow(
-                label = "教师评语",
+                label = AppI18n.s(R.string.i18n_tron_0125),
                 value = submission.instructorComment.ifBlank { "—" }.clip120(),
                 labelWidth = Dims.labelColumnWide,
             )
@@ -506,14 +503,14 @@ private fun SubmissionRow(submission: TronSubmission) {
             // 可改範圍內），所以這一格**不能**寫 0 —— 寫 0 是在說「你沒傳附件」，
             // 而我們其實不知道。如實寫「只在原站顯示」。
             KeyValueRow(
-                label = "附件",
-                value = "只在原站显示",
+                label = AppI18n.s(R.string.i18n_tron_0126),
+                value = AppI18n.s(R.string.i18n_tron_0127),
                 labelWidth = Dims.labelColumnWide,
             )
             if (!submission.draft) {
                 Spacer(Modifier.height(Dims.tight))
                 Text(
-                    text = "评分：${submission.scoreLabel}",
+                    text = AppI18n.f(R.string.i18n_tron_0128, submission.scoreLabel),
                     style = MiuixTheme.textStyles.footnote2,
                     color = if (submission.instructorScore.isNullOrBlank()) {
                         colors.onSurfaceVariantSummary
@@ -539,7 +536,7 @@ private fun String.clip120(): String = if (length > 120) take(120) + "…" else 
 private fun SubmittedPill(count: Int) {
     val colors = MiuixTheme.colorScheme
     Text(
-        text = "已有 $count 次正式提交 · 可查看版本",
+        text = AppI18n.f(R.string.i18n_tron_0129, count),
         fontSize = Type.caption,
         color = colors.primary,
         // 次數會變（1→2→3），走等寬數字，否則膠囊寬度會跟著跳。

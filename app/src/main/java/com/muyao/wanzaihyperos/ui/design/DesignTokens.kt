@@ -357,14 +357,28 @@ object Type {
     /** 行高倍數：中文小字（11~13）。**必須 ≥1.5**，否則行會黏。 */
     const val LINE_HEIGHT_SMALL = 1.55f
 
-    /** 字重：標題/主行用。 */
-    val weightTitle = FontWeight.Bold
+    /**
+     * 字重：標題/主行用。
+     *
+     * ★ 這三條是**屬性 getter**（不是常量）：讀的是
+     *   [com.muyao.wanzaihyperos.data.UiPrefs.fontWeightScheme]，檔位映射在
+     *   [AppFontWeightScheme]（`balanced` 標準 / `weighted` 加粗易讀 / `light` 清淡排版）。
+     *
+     * 為什麼非得是 getter：常量只在啟動時求值一次，換檔位就得靠每個頁面自己去接一次狀態 ——
+     * 只要有一頁忘了，那一頁就停在上次的字重（「設置裡選了加粗、這一頁還是細的」）。
+     * getter 讀的是 `mutableStateOf`，引用它的頁面會在換檔位的那一幀自動重組；
+     * 屬性名與型別 [FontWeight] 都沒變，既有頁面零改動。
+     */
+    val weightTitle: FontWeight
+        get() = AppFontWeightScheme.of(com.muyao.wanzaihyperos.data.UiPrefs.fontWeightScheme).titleWeight
 
-    /** 字重：主行（Medium 而不是 Bold —— 17 用 Bold 會太重）。 */
-    val weightBody = FontWeight.Medium
+    /** 字重：主行（標準檔 Medium 而不是 Bold —— 17 用 Bold 會太重；加粗檔升到 SemiBold）。 */
+    val weightBody: FontWeight
+        get() = AppFontWeightScheme.of(com.muyao.wanzaihyperos.data.UiPrefs.fontWeightScheme).bodyWeight
 
-    /** 字重：正文/說明（Regular）。 */
-    val weightRegular = FontWeight.Normal
+    /** 字重：正文/說明（標準檔 Regular；加粗檔升到 Medium）。 */
+    val weightRegular: FontWeight
+        get() = AppFontWeightScheme.of(com.muyao.wanzaihyperos.data.UiPrefs.fontWeightScheme).regularWeight
 
     /**
      * 等寬數字（`tnum`）。

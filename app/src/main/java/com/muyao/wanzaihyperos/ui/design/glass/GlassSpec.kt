@@ -10,6 +10,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **玻璃的主題級參數** —— 只放「跨元件共享」的那幾項。
@@ -64,10 +66,18 @@ data class GlassSpec(
  * - [FROSTED] 磨砂（只有模糊，沒有折射）
  * - [LIQUID] 液態（折射 + 色散 + 雙光源高光）
  */
-enum class BarMaterial(val label: String) {
-    SOLID("纯色"),
-    FROSTED("磨砂"),
-    LIQUID("液态"),
+enum class BarMaterial {
+    SOLID,
+    FROSTED,
+    LIQUID,
+    ;
+
+    val label: String
+        get() = when (this) {
+            SOLID -> AppI18n.s(R.string.i18n_design_0068)
+            FROSTED -> AppI18n.s(R.string.i18n_data_0052)
+            LIQUID -> AppI18n.s(R.string.i18n_data_0051)
+        }
 }
 
 /**

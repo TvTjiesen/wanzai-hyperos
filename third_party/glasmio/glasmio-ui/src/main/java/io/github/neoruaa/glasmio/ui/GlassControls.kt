@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -543,6 +544,9 @@ fun <T> GlasmioSegmentedControl(
     itemContent: (@Composable BoxScope.(value: T, selected: Boolean) -> Unit)? = null,
     // Opt in when invoking the selected item again is meaningful to the caller.
     selectOnIndicatorTap: Boolean = false,
+    // Integration extension: preview detents without committing selection or changing the native lens.
+    onPreviewSelected: ((T) -> Unit)? = null,
+    hapticDetents: Boolean = false,
 ) {
     require(items.isNotEmpty())
     require(height.value.isFinite() && height > 4.dp) { "Segment height must be finite and greater than 4 dp." }
@@ -555,6 +559,11 @@ fun <T> GlasmioSegmentedControl(
     val currentDeferSelection by rememberUpdatedState(deferSelection)
     val currentItems by rememberUpdatedState(items)
     val currentOnSelected by rememberUpdatedState(onSelected)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val currentHaptics by rememberUpdatedState(haptics)
+    val currentHapticDetents by rememberUpdatedState(hapticDetents)
+    val currentOnPreviewSelected by rememberUpdatedState(onPreviewSelected)
+    var lastDetent by remember { mutableIntStateOf(selectedIndex) }
     val scope = rememberCoroutineScope()
     val tabsBackdrop = rememberLayerBackdrop()
     val trackBackdrop = rememberLayerBackdrop()
@@ -589,14 +598,19 @@ fun <T> GlasmioSegmentedControl(
                 dragCoordinateSpace = { dragCoordinateSpace.value },
                 sharedValueAnimation = positionAnimation,
                 horizontalDragOnly = true,
-                onDragStarted = {},
+                consumeGestures = true,
+                onDragStarted = { lastDetent = currentSelectedIndex },
                 onDragStopped = {
                     val target = targetValue.fastRoundToInt().fastCoerceIn(0, currentItems.lastIndex)
                     if (currentEnabled) currentOnSelected(currentItems[target].first)
                     val restingIndex = if (currentEnabled && !currentDeferSelection) target else currentSelectedIndex
+                    lastDetent = restingIndex
+                    currentItems.getOrNull(restingIndex)?.let { currentOnPreviewSelected?.invoke(it.first) }
                     if (restingIndex >= 0) animateToValue(restingIndex.toFloat())
                 },
                 onDragCancelled = {
+                    lastDetent = currentSelectedIndex
+                    currentItems.getOrNull(currentSelectedIndex)?.let { currentOnPreviewSelected?.invoke(it.first) }
                     if (currentSelectedIndex >= 0) {
                         animateToValue(currentSelectedIndex.toFloat(), animatePress = false)
                     }
@@ -607,18 +621,34 @@ fun <T> GlasmioSegmentedControl(
                         (targetValue + dragAmount.x / currentTabWidthPx * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, currentItems.lastIndex.toFloat()),
                     )
+                    val detent = targetValue.fastRoundToInt().fastCoerceIn(0, currentItems.lastIndex)
+                    if (detent != lastDetent) {
+                        lastDetent = detent
+                        if (currentHapticDetents) currentHaptics.performHapticFeedback(
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                        )
+                        currentOnPreviewSelected?.invoke(currentItems[detent].first)
+                    }
                 },
                 lensStyle = NativeControlLensStyle.SegmentedIndicator,
             )
         }
         LaunchedEffect(selectedIndex, enabled, animation) {
+            lastDetent = selectedIndex
+            items.getOrNull(selectedIndex)?.let { currentOnPreviewSelected?.invoke(it.first) }
             if (selectedIndex >= 0) animation.animateToValue(selectedIndex.toFloat(), animatePress = false)
         }
         val onUserSelected: (T) -> Unit = remember(animation) {
             { value ->
                 if (currentEnabled) {
                     animation.press()
+                    val detent = currentItems.indexOfFirst { it.first == value }
+                    if (detent != currentSelectedIndex && currentHapticDetents) currentHaptics.performHapticFeedback(
+                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                    )
+                    lastDetent = detent
                     currentOnSelected(value)
+                    currentOnPreviewSelected?.invoke(value)
                     animation.release()
                 }
             }

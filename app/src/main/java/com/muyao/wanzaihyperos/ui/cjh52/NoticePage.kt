@@ -30,6 +30,8 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 日常通知（B3）。
@@ -82,21 +84,24 @@ fun NoticePage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "日常通知",
+        title = AppI18n.s(R.string.i18n_demo_0040),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "notice-hero") {
                     CjhHero(
-                        eyebrow = "CJH52 / 学生服务",
-                        title = "日常通知",
-                        sub = "独立于教务与学在城院的原生阅读入口。",
+                        eyebrow = AppI18n.s(R.string.i18n_cjh_0011),
+                        title = AppI18n.s(R.string.i18n_demo_0040),
+                        sub = AppI18n.s(R.string.i18n_cjh_0012),
                     )
                 }
                 item(key = "notice-stale") { CjhStaleNotice(pageState) }
@@ -104,20 +109,20 @@ fun NoticePage(
                     item(key = "notice-state") {
                         StatePlaceholder(
                             state = pageState,
-                            detail = if (pageState == PageState.Empty) "目前没有通知" else null,
+                            detail = if (pageState == PageState.Empty) AppI18n.s(R.string.i18n_cjh_0058) else null,
                             onAction = onFallbackToWeb,
-                            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+                            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
                         )
                     }
                 } else {
                     item(key = "notice-heading") {
                         MarkedHeading(
-                            text = "通知",
+                            text = AppI18n.s(R.string.i18n_data_0068),
                             icon = MarkIcon.Message,
                             trailing = {
                                 Text(
-                                    text = "共 ${notices.size} 条" +
-                                        if (pageState == PageState.Stale) "（上次的）" else "",
+                                    text = AppI18n.f(R.string.i18n_ui_0018, notices.size) +
+                                        if (pageState == PageState.Stale) AppI18n.s(R.string.i18n_cjh_0059) else "",
                                     // 会变的计数走等宽数字，数字宽度一变整行会左右跳（#41）。
                                     style = TextStyle(fontFeatureSettings = Type.tabular),
                                     fontSize = Type.caption,
@@ -130,13 +135,13 @@ fun NoticePage(
                 }
                 item(key = "notice-origin") {
                     CjhOriginSection(
-                        webLabel = "日常通知完整网页版",
+                        webLabel = AppI18n.s(R.string.i18n_cjh_0060),
                         onOpenWeb = onFallbackToWeb,
                         onRefresh = refresh,
                         onOpenDirectory = onOpenDirectory,
                     )
                 }
-                item(key = "notice-source") { CjhSourceCaption("CJH52 接口") }
+                item(key = "notice-source") { CjhSourceCaption(AppI18n.s(R.string.i18n_cjh_0015)) }
             }
         }
     }
@@ -161,11 +166,11 @@ fun NoticePage(
 private fun NoticeRow(notice: Cjh52Notice, onOpenWeb: (() -> Unit)?) {
     val meta = buildList {
         formatMillis(notice.sortKey)?.let(::add)
-        add(notice.publisher.ifBlank { "CJH52 日常通知" })
+        add(notice.publisher.ifBlank { AppI18n.s(R.string.i18n_cjh_0061) })
         notice.level?.takeIf { it.isNotBlank() && it != "普通" }?.let(::add)
     }.joinToString(" · ")
     CjhRowItem(
-        title = notice.title.ifBlank { "（无标题）" },
+        title = notice.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
         icon = MarkIcon.Message,
         meta = meta,
         body = notice.detail.takeIf { it.isNotBlank() },
@@ -182,5 +187,5 @@ private fun NoticeRow(notice: Cjh52Notice, onOpenWeb: (() -> Unit)?) {
  */
 private fun formatMillis(millis: Long?): String? {
     if (millis == null || millis <= 0L) return null
-    return SimpleDateFormat("M月dd日 HH:mm", Locale.CHINA).format(Date(millis))
+    return SimpleDateFormat(AppI18n.s(R.string.i18n_cjh_0062), Locale.CHINA).format(Date(millis))
 }

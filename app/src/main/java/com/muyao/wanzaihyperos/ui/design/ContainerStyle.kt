@@ -6,6 +6,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Brush
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 容器背景的两版风格。
@@ -39,13 +41,19 @@ import androidx.compose.ui.graphics.Brush
  *
  * 所以：**根上读一次，往下用 CompositionLocal 传**。
  */
-enum class ContainerStyle(val id: String, val label: String) {
+enum class ContainerStyle(val id: String) {
     /** 保留容器背景（稿子原样）：页内天光 + 纸张底色 + 卡面分层。 */
-    Designed("designed", "保留容器背景"),
+    Designed("designed"),
 
     /** 去掉容器背景：只留最外层那一层整页背景。 */
-    Bare("bare", "只留最外层背景"),
+    Bare("bare"),
     ;
+
+    val label: String
+        get() = when (this) {
+            Designed -> AppI18n.s(R.string.i18n_design_0032)
+            Bare -> AppI18n.s(R.string.i18n_design_0033)
+        }
 
     companion object {
         val DEFAULT = Designed

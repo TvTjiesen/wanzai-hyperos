@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import com.muyao.wanzaihyperos.data.reminder.ClassReminderPlan
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.time.LocalDate
+import java.time.DayOfWeek
 
 /**
  * 界面偏好的**唯一落盘点**（SharedPreferences，明文）。
@@ -42,6 +44,9 @@ object UiPrefs {
     private const val KEY_HIGH_CONTRAST = "high_contrast_override"
     private const val KEY_PERIOD_TIMES = "period_times"
     private const val KEY_WEEK_ANCHOR = "week_anchor"
+    private const val KEY_WEEK_ANCHOR_MANUAL = "week_anchor_manual"
+    private const val KEY_APP_LANGUAGE = "app_language"
+    private val APP_LANGUAGES = setOf("system", "zh-CN", "zh-TW", "en", "ja", "ko")
 
     // ── 上课提醒 ────────────────────────────────────────────────────
     // 三件：开关、提前几分钟、上一次真排上了几条。
@@ -60,6 +65,9 @@ object UiPrefs {
     private const val KEY_QUIET_ENABLED = "quiet_enabled"
     private const val KEY_QUIET_START = "quiet_start"
     private const val KEY_QUIET_END = "quiet_end"
+    private const val KEY_LIVE_ISLAND = "live_island_enabled"
+    private const val KEY_ONBOARDING_SEEN = "onboarding_seen"
+    private const val KEY_ZY_FIRST_SYNC_PROMPTED = "zy_first_sync_prompted"
 
     // ── 外观 / 首页（v2）─────────────────────────────────────────────
     private const val KEY_WALLPAPER_PRESET = "wallpaper_preset"
@@ -105,6 +113,9 @@ object UiPrefs {
 
     /** 主题：跟随系统 / 浅色 / 深色。存的是枚举名，**不存序号**（序号会随枚举顺序漂）。 */
     var themeModeName by mutableStateOf("System")
+        private set
+
+    var appLanguage by mutableStateOf("system")
         private set
 
     /**
@@ -190,6 +201,10 @@ object UiPrefs {
     var quietHoursEnd by mutableStateOf(7)
         private set
 
+    /** 灵动岛 / 实况通知适配开关：开启后上课提醒自动适配 HyperOS 超级岛、Android 16/17 原生实况、流体云等胶囊展示。 */
+    var liveIslandEnabled by mutableStateOf(true)
+        private set
+
     // ── 首页外观（v2「外观」子页）───────────────────────────────────
     //
     // 这几项和「主题模式」一样是**纯界面偏好**，所以都落在这一个文件里：
@@ -239,6 +254,13 @@ object UiPrefs {
     /** 容器背景风格的可接受值，与 `ui/design/ContainerStyle.entries` 的 id 一一对应。 */
     private val CONTAINER_STYLES = listOf("designed", "bare")
 
+    /**
+     * 字重层次方案的可接受值，与 `ui/design/AppFontWeightScheme.entries` 的 id 一一对应。
+     *
+     * 与 [BACKGROUND_PRESETS] 同一条纪律：**字符串白名单**，不在这里 import UI 层。
+     */
+    private val FONT_WEIGHT_SCHEMES = listOf("balanced", "weighted", "light")
+
 
     /**
      * 壁纸预设：`auto`（跟着时间走的内置天空）/ `morning` / `dusk` / `night` / `album`。
@@ -286,6 +308,10 @@ object UiPrefs {
 
     /** 壁纸变化的版本号：换图/删图后 +1，让 `remember` 过的位图与预览跟着失效。 */
     var wallpaperRev by mutableStateOf(0)
+        private set
+
+    /** 首次启动引导页是否已经看过。 */
+    var onboardingSeen by mutableStateOf(false)
         private set
 
     /**
@@ -376,6 +402,27 @@ object UiPrefs {
     var themeCustomization by mutableStateOf(ThemeCustomization())
         private set
 
+    /**
+     * 字重层次方案 id：`balanced`（标准层次）/ `weighted`（加粗易读）/ `light`（清淡排版）。
+     *
+     * ## 为什么单拎出来，明明 [themeCustomization] 里也有这一项
+     *
+     * 因为 `ui/design/DesignTokens.kt` 的 `Type.weightTitle/weightBody/weightRegular` 是
+     * **属性 getter**，读的就是这一个 `mutableStateOf` —— 页面只要引了这三个令牌，
+     * 换档位就会在同一帧自动重组，不必让每个页面各自去接一次状态（那必然会有页面漏掉，
+     * 于是"设置里选了加粗、这一页还是细的"）。
+     *
+     * 与 [themeCustomization].fontWeightScheme **同一份事实的两面**：整块外观提交走
+     * [applyAppearance]（冷启动/撤销都从 `theme_customization_v1` 读回），这里跟着同步，
+     * 两边不会各说各话。
+     */
+    var fontWeightScheme by mutableStateOf("balanced")
+        private set
+
+    /** 首次真实统一身份认证登录后，是否已提示过同步智云课堂（退出登录后重置为 false）。 */
+    var zyFirstSyncPrompted by mutableStateOf(false)
+        private set
+
     private var loaded = false
 
     /** 冷启动时调一次（幂等）。 */
@@ -388,9 +435,23 @@ object UiPrefs {
         }
         loaded = true
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        // 分级渲染（A2）：按设备能力算一次档位，只往「从没存过」的字段上填默认，绝不覆盖用户显式选过的值。
+        val tier = DeviceCapability.tier(context)
         // 旧存档里可能残留已移除的字段（如贴纸 stickers）；忽略未知键，否则整块主题设置会被丢回默认值。
-        themeCustomization = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<ThemeCustomization>(p.getString("theme_customization_v1", null) ?: "{}").validated() }.getOrDefault(ThemeCustomization())
+        // 画质（glassQuality）藏在整块 theme_customization_v1 里：仅当整块从没落过盘（首次安装）时，
+        // 才用档位推荐画质；用户只要动过任意主题设置就保留他自己那份，不偷偷改观感。
+        val rawTheme = p.getString("theme_customization_v1", null)
+        themeCustomization = if (rawTheme == null) {
+            ThemeCustomization(glassQuality = DeviceCapability.defaultGlassQuality(tier))
+        } else {
+            runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<ThemeCustomization>(rawTheme).validated() }.getOrDefault(ThemeCustomization())
+        }
+        // 字重档位跟着整块外观读回来；盘里是未知值（旧版本/手改）就退回标准层次，不把一个不生效的值显示在界面上。
+        fontWeightScheme = themeCustomization.fontWeightScheme
+            .takeIf { it in FONT_WEIGHT_SCHEMES } ?: "balanced"
         themeModeName = p.getString(KEY_THEME, "System") ?: "System"
+        appLanguage = (p.getString(KEY_APP_LANGUAGE, "system") ?: "system")
+            .takeIf { it in APP_LANGUAGES } ?: "system"
         timetableGrid = p.getBoolean(KEY_TIMETABLE_GRID, false)
         reduceTransparency = p.getBoolean(KEY_REDUCE_TRANSPARENCY, false)
         reduceMotion = p.getBoolean(KEY_REDUCE_MOTION, false)
@@ -403,20 +464,19 @@ object UiPrefs {
         quietHoursEnabled = p.getBoolean(KEY_QUIET_ENABLED, false)
         quietHoursStart = p.getInt(KEY_QUIET_START, 22).coerceIn(0, 23)
         quietHoursEnd = p.getInt(KEY_QUIET_END, 7).coerceIn(0, 23)
+        liveIslandEnabled = p.getBoolean(KEY_LIVE_ISLAND, true)
+        onboardingSeen = p.getBoolean(KEY_ONBOARDING_SEEN, false)
+        zyFirstSyncPrompted = p.getBoolean(KEY_ZY_FIRST_SYNC_PROMPTED, false)
         periodTimes = (p.getString(KEY_PERIOD_TIMES, "") ?: "")
             .split("|")
             .mapNotNull { row ->
                 val parts = row.split(",")
                 if (parts.size == 2 && parts[0].isNotBlank()) parts[0].trim() to parts[1].trim() else null
             }
-        (p.getString(KEY_WEEK_ANCHOR, "") ?: "")
-            .split(":")
-            .takeIf { it.size == 2 }
-            ?.let { (d, w) ->
-                val day = d.toLongOrNull()
-                val week = w.toIntOrNull()
-                if (day != null && week != null && week > 0) weekAnchor = day to week
-            }
+        weekAnchor = parseWeekAnchor(p.getString(KEY_WEEK_ANCHOR, "") ?: "")
+            ?.takeIf { (day, _) -> weekFrom(day, 1, LocalDate.now().toEpochDay()) != null }
+            ?.let { (day, week) -> day to week }
+        weekAnchorManual = p.getBoolean(KEY_WEEK_ANCHOR_MANUAL, false) && weekAnchor != null
 
         wallpaperPreset = (p.getString(KEY_WALLPAPER_PRESET, "auto") ?: "auto")
             .takeIf { it in WALLPAPER_PRESETS } ?: "auto"
@@ -433,8 +493,16 @@ object UiPrefs {
         homeDensity = (p.getString(KEY_HOME_DENSITY, "comfortable") ?: "comfortable")
             .takeIf { it in HOME_DENSITIES } ?: "comfortable"
         glassOpacity = p.getInt(KEY_GLASS_OPACITY, 50).coerceIn(0, 100)
-        glassMode = (p.getString(KEY_GLASS_MODE, "liquid") ?: "liquid")
-            .takeIf { it in GLASS_MODES } ?: "liquid"
+        // 玻璃档：用户没选过（键不存在）⇒ 用设备档位的首次默认；选过⇒一律尊重盘里的值（假开关红线）。
+        glassMode = if (!p.contains(KEY_GLASS_MODE)) {
+            DeviceCapability.defaultGlassMode(tier).also { mode ->
+                // 与 saveGlassMode 的耦合一致：默认落到 off 时同步 reduceTransparency，避免「显示关闭、画面磨砂」。
+                if (mode == "off") reduceTransparency = true
+            }
+        } else {
+            (p.getString(KEY_GLASS_MODE, "liquid") ?: "liquid")
+                .takeIf { it in GLASS_MODES } ?: "liquid"
+        }
         homeLayoutOrder = HomeLayoutOrder.normalize(
             (p.getString(KEY_HOME_ORDER, null) ?: "").split(",").filter(String::isNotBlank),
         )
@@ -507,6 +575,12 @@ object UiPrefs {
         prefs()?.edit()?.remove(KEY_COMMON_PINNED)?.remove(KEY_APP_OPENS)?.apply()
     }
 
+    fun saveAppLanguage(language: String) {
+        val value = language.takeIf { it in APP_LANGUAGES } ?: "system"
+        appLanguage = value
+        prefs()?.edit()?.putString(KEY_APP_LANGUAGE, value)?.apply()
+    }
+
     fun saveThemeMode(name: String) {
         themeModeName = name
         prefs()?.edit()?.putString(KEY_THEME, name)?.apply()
@@ -571,6 +645,11 @@ object UiPrefs {
     fun saveQuietHoursEnabled(on: Boolean) {
         quietHoursEnabled = on
         prefs()?.edit()?.putBoolean(KEY_QUIET_ENABLED, on)?.apply()
+    }
+
+    fun saveLiveIslandEnabled(on: Boolean) {
+        liveIslandEnabled = on
+        prefs()?.edit()?.putBoolean(KEY_LIVE_ISLAND, on)?.apply()
     }
 
     fun saveQuietHours(start: Int, end: Int) {
@@ -770,6 +849,9 @@ object UiPrefs {
         else editor?.apply()
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             themeCustomization = v.customization
+            // 与上面那行是同一个决定的两面：令牌 getter 读的是这一份，落到同一帧里换，不闪。
+            fontWeightScheme = v.customization.fontWeightScheme
+                .takeIf { it in FONT_WEIGHT_SCHEMES } ?: "balanced"
             reduceMotion = v.reduceMotion; highContrastOverride = v.highContrast
             themeModeName = v.theme
             backgroundPreset = v.background
@@ -796,6 +878,10 @@ object UiPrefs {
         wallpaperPreset = "auto"
         backgroundPreset = "porcelain"
         containerStyle = "designed"
+        // 字体族与字重层次同属「外观」：恢复默认要真的回到 MiSans + 标准层次。
+        // 只清运行期不清盘的话，「恢复默认 → 杀进程重进」还是他上次选的那一档 —— 同 KEY_GLASS_MODE 那类假开关。
+        themeCustomization = themeCustomization.copy(fontFamily = "misans", fontWeightScheme = "balanced")
+        fontWeightScheme = "balanced"
         // ★ 独立审计（v3 #10 第 1 轮④）：这颗按钮以前只清 preset/dim/soft 三条，
         //   **不清取景三元组** ⇒ 他按过「恢复默认」之后再点相册那一格，
         //   旧图带着旧裁切原地复活（名不副实）。现在一起清。
@@ -834,6 +920,12 @@ object UiPrefs {
             ?.putBoolean(KEY_REDUCE_TRANSPARENCY, false)
             ?.putString(KEY_GLASS_MODE, "liquid")
             ?.putInt(KEY_GLASS_OPACITY, 50)
+            // 上面改的是整块外观里的两个字段，落盘必须一起写回 ——
+            // 只写内存的话下一次冷启动又从 `theme_customization_v1` 读回旧档位。
+            ?.putString(
+                "theme_customization_v1",
+                kotlinx.serialization.json.Json.encodeToString(ThemeCustomization.serializer(), themeCustomization),
+            )
             ?.putBoolean(KEY_APPS_WEB_COLLAPSED, false)
             // ★ 返工总单 C2：上面清了内存里的取景三元组，但写盘链漏了这三个 key
             //   ⇒ 「恢复默认 → 杀进程 → 再点相册」旧裁切原地复活。
@@ -865,11 +957,41 @@ object UiPrefs {
      */
     var weekAnchor by mutableStateOf<Pair<Long, Int>?>(null)
         private set
+    var weekAnchorManual by mutableStateOf(false)
+        private set
 
     fun saveWeekAnchor(epochDay: Long, week: Int) {
-        if (week <= 0) return
-        weekAnchor = epochDay to week
-        prefs()?.edit()?.putString(KEY_WEEK_ANCHOR, "$epochDay:$week")?.apply()
+        if (week <= 0 || weekAnchorManual) return
+        val monday = LocalDate.ofEpochDay(epochDay).with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toEpochDay()
+        weekAnchor = monday to week
+        weekAnchorManual = false
+        prefs()?.edit()?.putString(KEY_WEEK_ANCHOR, "$monday:$week")?.putBoolean(KEY_WEEK_ANCHOR_MANUAL, false)?.apply()
+    }
+
+    fun restoreAutomaticWeek() {
+        weekAnchorManual = false
+        prefs()?.edit()?.putBoolean(KEY_WEEK_ANCHOR_MANUAL, false)?.apply()
+    }
+
+    /** 明确校准教学周；返回 false 拒绝未来日期或非法周次。 */
+    fun calibrateWeek(mondayEpochDay: Long, week: Int, todayEpochDay: Long, persist: Boolean = true): Boolean {
+        if (week !in 1..25 || mondayEpochDay > todayEpochDay) return false
+        val monday = LocalDate.ofEpochDay(mondayEpochDay)
+        if (monday.dayOfWeek != DayOfWeek.MONDAY) return false
+        weekAnchor = mondayEpochDay to week
+        weekAnchorManual = true
+        if (persist) prefs()?.edit()?.putString(KEY_WEEK_ANCHOR, "$mondayEpochDay:$week")?.putBoolean(KEY_WEEK_ANCHOR_MANUAL, true)?.apply()
+        return true
+    }
+
+    fun saveOnboardingSeen(seen: Boolean) {
+        onboardingSeen = seen
+        prefs()?.edit()?.putBoolean(KEY_ONBOARDING_SEEN, seen)?.apply()
+    }
+
+    fun saveZyFirstSyncPrompted(prompted: Boolean) {
+        zyFirstSyncPrompted = prompted
+        prefs()?.edit()?.putBoolean(KEY_ZY_FIRST_SYNC_PROMPTED, prompted)?.apply()
     }
 
     /**
@@ -887,8 +1009,9 @@ object UiPrefs {
      * 那一页就永远在等网络（业主报的"每次进来都重新加载"正是这个形状）。
      */
     fun noteWeek(known: Int?, todayEpochDay: Long, persist: Boolean = true): Int? {
-        if (persist && known != null && known > 0) saveWeekAnchor(todayEpochDay, known)
-        return if (known != null && known > 0) known else weekFromAnchor(todayEpochDay)
+        if (persist && known != null && known > 0 && !weekAnchorManual) saveWeekAnchor(todayEpochDay, known)
+        return if (weekAnchorManual) weekFromAnchor(todayEpochDay)
+        else if (known != null && known > 0) known else weekFromAnchor(todayEpochDay)
     }
 
     private fun prefs() = holder?.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -899,7 +1022,11 @@ object UiPrefs {
         if (parts.size != 2) return null
         val day = parts[0].toLongOrNull() ?: return null
         val week = parts[1].toIntOrNull() ?: return null
-        return if (week > 0) day to week else null
+        if (week <= 0) return null
+        val monday = LocalDate.ofEpochDay(day)
+            .with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .toEpochDay()
+        return monday to week
     }
 }
 

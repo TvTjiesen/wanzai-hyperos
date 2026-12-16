@@ -9,6 +9,8 @@ import com.muyao.wanzaihyperos.net.TronclassClient
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.*
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 interface TronMembersRepository {
     val state: StateFlow<ListState<TronMember>>
@@ -86,7 +88,7 @@ internal fun <T> tronReadFailure(state: ListState<T>, error: Throwable): ListSta
     val failure = when (error) {
         is HzcuException -> error
         is java.io.IOException -> HzcuException.Transport(cause = error)
-        else -> HzcuException.Parse("学在城院数据读取失败", cause = error)
+        else -> HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0054), cause = error)
     }
     fun ListMeta.failed() = copy(refreshing = false, loadingMore = false, stale = true, lastRefreshError = failure)
     return when (state) {

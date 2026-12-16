@@ -18,16 +18,24 @@ class TopVeilBackdropTest {
         assertTrue("使用统一渐变模糊", "progressiveBlurBackdrop(source, alpha" in code && "LocalThemeCustomization.current.topBlur" in code)
         val scaffold = source("ui/design/AppLayout.kt").substringAfter("fun SecondaryScaffold(")
         assertTrue("次级页记录自身内容", "val pageSource = rememberLayerBackdrop()" in scaffold && "layerBackdrop(pageSource)" in scaffold && "source = pageSource" in scaffold)
+        assertTrue("次级页内容边缘淡出并测量顶栏高度", "scrollEdgeContentFade(" in scaffold && "onSizeChanged" in scaffold)
         assertFalse("不得采下层页面", "LocalBackdropSink" in scaffold)
     }
 
     @Test fun `主顶栏只模糊真实背景而不铺主题遮罩`() {
         val code = source("ui/design/liquid/IosChrome.kt")
         val top = code.substringAfter("fun IosTopBar(").substringBefore("fun LargeTitle(")
-        assertTrue("采样真实页面并统一渐变模糊", "backdrop = liveBackdrop" in top && "progressiveBackdropBlur(" in top)
-        assertTrue("保留小范围软边", "IosBarHeight.toPx() * .50f" in top && "BlendMode.DstIn" in top)
-        assertFalse("不可叠白色涂层", "drawRect(veilBase" in top || "background(veilBase" in top)
-        assertFalse("高对比不可把普通模糊替换成实色", "solidBand" in top)
+        assertTrue("直接使用 Glasmio 原生渐变模糊和真实背景", "progressiveBlurBackdrop(" in top && "backdrop = liveBackdrop" in top)
         assertTrue("文字跟随真实采样亮度", "luminanceState = backgroundLuminance" in top && "color = titleInk" in top)
+        assertFalse("不可用主题底色覆盖顶栏", "veilBase" in top)
+        assertFalse("高对比不可把普通模糊替换成实色", "solidBand" in top)
+    }
+
+    @Test fun `Glasmio 背景活性检查走原生类型判断，不靠 R8 易混淆反射`() {
+        val code = source("ui/design/liquid/PageBackdrop.kt")
+        assertTrue("Glasmio Backdrop 必须优先走原生 isLiveBackdrop", "isLiveBackdrop" in code)
+        val combined = File("../third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/render/backdrops/CombinedBackdrop.kt")
+            .readText(Charsets.UTF_8)
+        assertTrue("CombinedBackdrop 必须直接检查 LayerBackdrop.layerCoordinates", "val Backdrop.isLiveBackdrop: Boolean" in combined && "layerCoordinates?.isAttached == true" in combined)
     }
 }

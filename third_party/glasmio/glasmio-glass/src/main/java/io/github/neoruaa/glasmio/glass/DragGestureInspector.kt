@@ -46,7 +46,7 @@ suspend fun PointerInputScope.inspectDragGestures(
         val initialDown = awaitFirstDown(false, PointerEventPass.Initial)
         val down = awaitFirstDown(false)
         val drag = initialDown
-        if (consumeGestures) down.consume()
+        if (consumeGestures && !horizontalDragOnly) down.consume()
 
         onDragStart(down)
         if (horizontalDragOnly) {

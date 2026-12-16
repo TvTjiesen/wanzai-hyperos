@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院「**課程動態**」——最近發生了什麼。
@@ -143,7 +145,7 @@ class LiveTronMeRepository(
             val previousTime = (_state.value as? ListState.Content)?.meta?.updatedAtMillis
             guard.publish(token) { _state.value = _state.value.startRefresh() }
             val result = catchingActive {
-                val profile = client.profile() ?: throw HzcuException.Parse("没有取到个人资料")
+                val profile = client.profile() ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0041))
                 val todos = catchingActive { client.todos() }
                 val courses = catchingActive { client.myCourses() }
                 val rollcalls = catchingActive { client.ongoingRollcalls(null) }

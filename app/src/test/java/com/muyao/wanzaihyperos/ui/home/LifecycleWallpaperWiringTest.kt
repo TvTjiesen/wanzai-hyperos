@@ -1,13 +1,14 @@
 package com.muyao.wanzaihyperos.ui.home
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LifecycleWallpaperWiringTest {
-    private fun source(name: String) = SourceScan.sources().first { it.first == name }.second
+    private fun source(name: String) = TestI18nSource.resolveZhCn(SourceScan.sources().first { it.first == name }.second)
     private fun page(name: String) = source("main/ui/main/pages/$name.kt")
 
     @Test fun threePagesLoadBitmapAndStatsAsOneBackgroundResultWithoutPublishingCancelledOrOldRevision() {
@@ -19,7 +20,10 @@ class LifecycleWallpaperWiringTest {
         for ((name, start, end) in loaders) {
             val text = page(name)
             assertFalse("$name still synchronously decodes", text.contains("decodeWallpaper("))
-            assertTrue(text.contains("mutableStateOf<LoadedWallpaper?>(null)"))
+            if (name == "HomeSectionPage") {
+                assertTrue(text.contains("remember(wallpaperRev, requestedPreset, wallpaperFileKey)"))
+                assertTrue(text.contains("mutableStateOf(wallpaperFileKey?.let { cachedWallpaper(it) })"))
+            } else assertTrue(text.contains("mutableStateOf<LoadedWallpaper?>(null)"))
             assertTrue("$name loader effect must exist", text.contains(start))
             val effect = text.substringAfter(start).substringBefore(end)
             val publication = if (name == "AppearancePage") "loaded = decoded" else "loadedWallpaper = loaded"
@@ -46,7 +50,7 @@ class LifecycleWallpaperWiringTest {
         val appearance = page("AppearancePage")
         assertTrue(appearance.contains("mutableStateOf(album)"))
         assertTrue("loading must disable entry into an empty image editor", appearance.contains("!busy && !imageLoading"))
-        assertTrue("loading has its own visible message", appearance.contains("if (imageLoading) Text(\"正在读取本机照片…\""))
+        assertTrue("loading has its own visible message", appearance.contains("detail = if (imageLoading) \"正在读取本机照片…\""))
         assertFalse("preview reads must never delete a photo", appearance.substringAfter("LaunchedEffect(album, selected?.id, wallpaperRevision)")
             .substringBefore("val picker =").contains("deleteWallpaper("))
         val crop = page("WallpaperCropPage")
@@ -67,7 +71,8 @@ class LifecycleWallpaperWiringTest {
         assertTrue(clock.contains("delay(10 * 60 * 1000L)"))
         assertTrue(sky.contains("Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds())"))
         val home = page("HomeSectionPage")
-        assertEquals(7, Regex("\\.collectAsVisibleStateWithLifecycle\\(\\)").findAll(home).count())
+        // 已移除 graph.schedule.state 的订阅。
+        assertEquals(6, Regex("\\.collectAsVisibleStateWithLifecycle\\(\\)").findAll(home).count())
         assertFalse(home.contains(".collectAsStateWithLifecycle()"))
         assertTrue(home.contains("repeatOnLifecycle(Lifecycle.State.STARTED)"))
     }
@@ -82,7 +87,7 @@ class LifecycleWallpaperWiringTest {
         // 数量是「每一处订阅都必须经过可见性闸门」的登记簿：新增订阅就得在这里加，
         // 逼人确认它真的走了 collectAsVisibleStateWithLifecycle 而不是裸 collectAsState。
         // 移除旧门户通知的 messages/groups/selectedGroup 三处订阅；其余 11 处仍走可见性闸门。
-        for ((name, count) in mapOf("TimetableSectionPage" to 2, "AppsSectionPage" to 5, "NotifySectionPage" to 11, "SettingsSectionPage" to 0)) {
+        for ((name, count) in mapOf("TimetableSectionPage" to 1, "AppsSectionPage" to 5, "NotifySectionPage" to 10, "SettingsSectionPage" to 0)) {
             val text = page(name)
             assertEquals(name, count, Regex("\\.collectAsVisibleStateWithLifecycle\\(\\)").findAll(text).count())
             assertFalse("$name still has unrestricted flow collection", text.contains(".collectAsState()"))

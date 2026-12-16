@@ -170,3 +170,13 @@ internal fun Backdrop.recordingSignature(consumer: LayoutCoordinates, region: Re
 }
 
 private object PositionIndependentSource
+
+/** True when this backdrop has live attached recording coordinates (R8-safe, no reflection). */
+val Backdrop.isLiveBackdrop: Boolean
+    get() = when (this) {
+        is LayerBackdrop -> layerCoordinates?.isAttached == true
+        is Combined2Backdrops -> backdrop1.isLiveBackdrop && backdrop2.isLiveBackdrop
+        is Combined3Backdrops -> backdrop1.isLiveBackdrop && backdrop2.isLiveBackdrop && backdrop3.isLiveBackdrop
+        is CombinedBackdrops -> backdrops.all { it.isLiveBackdrop }
+        else -> !isCoordinatesDependent && this !== emptyBackdrop()
+    }

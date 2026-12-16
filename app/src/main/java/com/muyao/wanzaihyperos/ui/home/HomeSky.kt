@@ -46,6 +46,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Composable
 internal fun <T> StateFlow<T>.collectAsVisibleStateWithLifecycle(): State<T> {
@@ -77,24 +79,46 @@ internal fun <T> StateFlow<T>.collectAsVisibleStateWithLifecycle(): State<T> {
  */
 enum class SkyPreset(
     val id: String,
-    val label: String,
-    val hint: String,
 ) {
-    AUTO("auto", "跟随时刻", "按现在的时间选天空"),
-    MORNING("morning", "晨雾", "清早的淡金与雾蓝"),
-    DUSK("dusk", "暮色", "傍晚的橘与靛"),
-    NIGHT("night", "夜航", "深蓝、月亮与星"),
+    AUTO("auto"),
+    MORNING("morning"),
+    DUSK("dusk"),
+    NIGHT("night"),
     // 业主 2026-11-01「夜档天空两个都留」：夜航是蓝的，青灰是另一种夜。
     // 它不能塞进 AUTO 的 23 点那一支 —— 与 20..22 那支色相差 23.8/32.1/57.0°，
     // 换的是色相不是亮度（`NightSkyHueTest` 的 MAX_HUE_GAP = 8° 正是拦这个）。
-    SLATE("slate", "青灰", "青灰的夜，也有月亮与星"),
+    SLATE("slate"),
     // 稿 `appearance` 的「另外两组颜色灵感 · 新增可选」：业主给的色值，
     // **不作为默认工作界面**，强色只在壁纸层。因此这两档不进 `BACKGROUND_PRESETS`，
     // 只进壁纸白名单；`WALLPAPER_PRESETS` 少一个 id 就会「选了落盘变 auto」（青灰那次的教训）。
-    AURORA("aurora", "黄紫流光", "金黄压紫，只在壁纸层"),
-    BLOSSOM("blossom", "粉色云雾", "粉与雾白，只在壁纸层"),
-    ALBUM("album", "相册", "你自己的那张图"),
+    AURORA("aurora"),
+    BLOSSOM("blossom"),
+    ALBUM("album"),
     ;
+
+    val label: String
+        get() = when (this) {
+            AUTO -> AppI18n.s(R.string.i18n_home_0016)
+            MORNING -> AppI18n.s(R.string.i18n_home_0017)
+            DUSK -> AppI18n.s(R.string.i18n_home_0018)
+            NIGHT -> AppI18n.s(R.string.i18n_home_0019)
+            SLATE -> AppI18n.s(R.string.i18n_home_0020)
+            AURORA -> AppI18n.s(R.string.i18n_home_0021)
+            BLOSSOM -> AppI18n.s(R.string.i18n_home_0022)
+            ALBUM -> AppI18n.s(R.string.i18n_home_0023)
+        }
+
+    val hint: String
+        get() = when (this) {
+            AUTO -> AppI18n.s(R.string.i18n_home_0024)
+            MORNING -> AppI18n.s(R.string.i18n_home_0025)
+            DUSK -> AppI18n.s(R.string.i18n_home_0026)
+            NIGHT -> AppI18n.s(R.string.i18n_home_0027)
+            SLATE -> AppI18n.s(R.string.i18n_home_0028)
+            AURORA -> AppI18n.s(R.string.i18n_home_0029)
+            BLOSSOM -> AppI18n.s(R.string.i18n_home_0030)
+            ALBUM -> AppI18n.s(R.string.i18n_home_0031)
+        }
 
     companion object {
         fun of(id: String?): SkyPreset = entries.firstOrNull { it.id == id } ?: AUTO
@@ -694,8 +718,8 @@ internal fun skyAlphaZeroRow(canvasHeightPx: Float, compact: Boolean): Int {
     val stops = featherStops(Color.White, transparent = true)
     // 渐变在相邻色标之间是**线性插值** ⇒ alpha 从第一枚 0 的色标起就是 0，且此后保持平。
     val zeroIndex = stops.indexOfFirst { it.second.alpha == 0f }
-    require(zeroIndex > 0) { "羽化带必须先有非零 alpha 再收 0（否则分界处没有斜坡）" }
-    require(stops.drop(zeroIndex).all { it.second.alpha == 0f }) { "alpha 收 0 之后必须保持平" }
+    require(zeroIndex > 0) { AppI18n.s(R.string.i18n_home_0032) }
+    require(stops.drop(zeroIndex).all { it.second.alpha == 0f }) { AppI18n.s(R.string.i18n_home_0033) }
     return (fadeStart + stops[zeroIndex].first * band).toInt()
 }
 

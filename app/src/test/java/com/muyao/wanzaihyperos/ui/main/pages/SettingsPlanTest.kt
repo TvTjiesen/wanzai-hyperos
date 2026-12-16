@@ -2,6 +2,7 @@ package com.muyao.wanzaihyperos.ui.main.pages
 
 import com.muyao.wanzaihyperos.net.CacheDomain
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsCacheClearPlan
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.settingsCacheSizeLabel
 import org.junit.Assert.assertEquals
@@ -11,7 +12,7 @@ import org.junit.Test
 
 class SettingsPlanTest {
     private val sources by lazy { SourceScan.sources().toMap() }
-    private fun source(name: String): String = sources.getValue(name)
+    private fun source(name: String): String = TestI18nSource.resolveZhCn(sources.getValue(name))
     private fun page() = source("main/ui/main/pages/SettingsSectionPage.kt")
     private fun overview() = source("main/ui/main/pages/redesign/SettingsOverview.kt")
     private fun accounts() = source("main/ui/main/pages/AccountsPage.kt")
@@ -95,8 +96,9 @@ class SettingsPlanTest {
         )) assertTrue("Missing settings action: $token", text.contains(token))
         val shell = compact(source("main/ui/main/WanzaiMainShell.kt"))
         for (token in listOf(
-            "onOpenAppearance={showAppearance=true}", "onOpenPeriods={showPeriods=true}",
-            "onOpenReminders={showReminders=true}", "onOpenAbout=onOpenAbout",
+            "onOpenAppearance={appearanceMorphOrigin=nullopenSecondary(ShellSecondaryPage.Appearance,replaceTop=true)}",
+            "onOpenPeriods={openSecondary(ShellSecondaryPage.Periods,replaceTop=true)}",
+            "onOpenReminders={openSecondary(ShellSecondaryPage.Reminders,replaceTop=true)}", "onOpenAbout=onOpenAbout",
             "onOpenPreferences=onOpenPreferences", "onOpenAccounts=onOpenAccounts",
         )) assertTrue("Missing shell wiring: $token", shell.contains(token))
         val root = compact(source("main/WanzaiRoot.kt"))
@@ -109,7 +111,7 @@ class SettingsPlanTest {
         assertTrue(compact(destination).contains("onBack={backStack.removeLastOrNull()}"))
         val display = block(appearance(), "item(key = \"section-interaction\")")
         for (token in listOf("ThemeExpandableSection(\"动画与显示\"", "AppearanceToggle(\"减少动态\"",
-            "AppearanceToggle(\"高对比显示\"", "AppearanceToggle(\"减弱透明度\"", "ACTION_ACCESSIBILITY_SETTINGS")) {
+            "AppearanceToggle(\"减弱透明度\"", "ACTION_ACCESSIBILITY_SETTINGS")) {
             assertTrue("Missing integrated accessibility action: $token", display.contains(token))
         }
         assertTrue(source("main/ui/about/AboutPage.kt").contains("Text(\"资料来源\""))
@@ -180,13 +182,11 @@ class SettingsPlanTest {
         val all = SettingsCacheClearPlan(null, 8, 8192)
         assertTrue(category.title.contains("成绩"))
         assertTrue(all.title.contains("全部"))
-        assertTrue(category.impactText().contains("不删除凭据、偏好、草稿或学校数据"))
-        assertTrue(category.impactText().contains("取消不会删除"))
-        assertTrue(category.impactText().contains("离线不可用"))
+        assertTrue(category.impactText().contains("不影响账号与设置"))
         val otherDomain = listOf(CacheDomain("课表", 3, 2048))
-        assertTrue(category.observedResult(otherDomain).contains("未发现目标缓存"))
-        assertTrue(all.observedResult(otherDomain).contains("仍有 3 条"))
-        assertTrue(category.observedResult(listOf(CacheDomain("成绩", 2, 2048))).contains("仍有 2 条"))
+        assertEquals("已清理", category.observedResult(otherDomain))
+        assertTrue(all.observedResult(otherDomain).contains("仍有 3 项"))
+        assertTrue(category.observedResult(listOf(CacheDomain("成绩", 2, 2048))).contains("仍有 2 项"))
         assertFalse(category.observedResult(emptyList()).contains("已释放"))
         assertEquals("0 KB", settingsCacheSizeLabel(0))
         assertEquals("1 KB", settingsCacheSizeLabel(1))

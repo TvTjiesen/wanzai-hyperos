@@ -2,7 +2,6 @@ package com.muyao.wanzaihyperos.ui.main.pages
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,8 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -26,8 +28,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.data.UiPrefs
 import com.muyao.wanzaihyperos.ui.common.NoticeLine
+import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton
 import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import com.muyao.wanzaihyperos.ui.design.Dims
+import com.muyao.wanzaihyperos.ui.design.GlobalPredictiveBack
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.Motion as MotionTokens
 import com.muyao.wanzaihyperos.ui.design.MotionPrefs
@@ -44,8 +48,8 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.rememberHaptics
 import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
+import com.muyao.wanzaihyperos.ui.design.predictiveBackTransform
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
@@ -80,7 +84,12 @@ fun AccessibilityPage(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onClose)
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backSwipeEdge by remember { mutableIntStateOf(0) }
+    GlobalPredictiveBack(
+        onProgress = { progress, swipeEdge -> backProgress = progress; backSwipeEdge = swipeEdge },
+        onBack = onClose,
+    )
     val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
     // 订阅 version：highContrast / animationsEnabled 是 @Volatile 普通字段，
@@ -109,7 +118,7 @@ fun AccessibilityPage(
         title = "动画与辅助显示",
         onBack = onClose,
         scrollProgress = veil,
-        modifier = modifier,
+        modifier = modifier.fillMaxSize().predictiveBackTransform(progress = { backProgress }, swipeEdge = { backSwipeEdge }),
     ) { inner ->
         LazyColumn(
             state = listState,
@@ -277,7 +286,8 @@ fun AccessibilityPage(
                 val haptics = rememberHaptics()
                 val scope = rememberCoroutineScope()
                 val press = remember { Animatable(0f) }
-                Button(
+                WanzaiTextButton(
+                    text = "轻触体验反馈", tonal = true,
                     onClick = {
                         haptics.tick()
                         scope.launch {
@@ -299,9 +309,7 @@ fun AccessibilityPage(
                             scaleX = s
                             scaleY = s
                         },
-                ) {
-                    Text("轻触体验反馈")
-                }
+                )
             }
         }
     }

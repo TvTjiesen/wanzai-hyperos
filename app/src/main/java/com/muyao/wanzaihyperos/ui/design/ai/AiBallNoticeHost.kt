@@ -7,11 +7,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import kotlinx.coroutines.delay
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
-internal enum class AiBallNoticeTone(val title: String, val face: AiBallState) {
-    Information("提示", AiBallState.Curious),
-    Success("已完成", AiBallState.Done),
-    Warning("未完成", AiBallState.Error),
+internal enum class AiBallNoticeTone(val face: AiBallState) {
+    Information(AiBallState.Curious),
+    Success(AiBallState.Done),
+    Warning(AiBallState.Error),
+    ;
+
+    val title: String
+        get() = when (this) {
+            Information -> AppI18n.s(R.string.i18n_design_0053)
+            Success -> AppI18n.s(R.string.i18n_design_0054)
+            Warning -> AppI18n.s(R.string.i18n_design_0055)
+        }
 }
 
 internal class AiBallNotice(val text: String, val tone: AiBallNoticeTone)

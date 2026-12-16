@@ -24,6 +24,7 @@ import com.muyao.wanzaihyperos.ui.design.rememberHaptics
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Composable
 fun GlasmioSearchButton(
@@ -74,7 +75,7 @@ fun GlasmioSearchButton(
                 }
                 .focusRequester(focus).focusable()
                 .alpha(if (searchMotion?.origin != null) 0f else 1f)
-                .semantics { contentDescription = "搜索课程、应用、通知" },
+                .semantics { contentDescription = AppI18n.s(R.string.i18n_design_0092) },
         ) {
             androidx.compose.material3.Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_board_search),

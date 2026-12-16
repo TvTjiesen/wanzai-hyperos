@@ -5,6 +5,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 智雲課堂（智慧雲課堂 CMC）的**資料模型**。
@@ -70,7 +72,7 @@ data class ZyScheduleItem(
     val hasReplay: Boolean get() = isLive == "1"
 
     /** 界面顯示的狀態文字：**直接用服務端給的**。 */
-    val displayStatus: String get() = statusLabel.ifBlank { if (hasReplay) "可回放" else "—" }
+    val displayStatus: String get() = statusLabel.ifBlank { if (hasReplay) AppI18n.s(R.string.i18n_data_0160) else "—" }
 }
 
 /** 一週課表（7 天，每天一組課）。 */

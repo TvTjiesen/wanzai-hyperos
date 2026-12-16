@@ -48,6 +48,21 @@ class HomeMorphStateTest {
         assertNull(state.target)
     }
 
+    @Test fun `armed press cannot be consumed by unrelated route without explicit open`() {
+        val state = HomeMorphState()
+        val origin = HomeRouteOrigin(Rect(10f, 20f, 110f, 80f), Rect(0f, 0f, 400f, 800f)) { true }
+        state.register("quick-appearance") { origin }
+
+        state.armPress("quick-appearance")
+        assertNull(state.resolveFor(Route.Szty))
+        assertNull(state.origin)
+        assertNull(state.target)
+
+        state.open("Route.Szty")
+        assertSame(origin, state.origin)
+        assertEquals("Route.Szty", state.target)
+    }
+
     @Test fun `settled releases captured source and route`() {
         val state = HomeMorphState()
         val capture: () -> HomeRouteOrigin? = {

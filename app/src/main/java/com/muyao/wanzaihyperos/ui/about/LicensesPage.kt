@@ -24,6 +24,8 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.liquid.statusBarTopPadding
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * A9：开源许可与字体（三级页，从关于页「开源许可」进来）。
@@ -53,7 +55,7 @@ fun LicensesPage(
     val veil by rememberScrollProgress(scroll)
     SecondaryScaffold(
         scrollProgress = veil,
-        title = "开源与字体",
+        title = AppI18n.s(R.string.i18n_about_0053),
         onBack = onBack,
         onSearch = onSearch,
         modifier = modifier,
@@ -61,18 +63,17 @@ fun LicensesPage(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = inner.calculateTopPadding())
                 .verticalScroll(scroll)
                 .padding(horizontal = Dims.screenH)
                 .padding(
-                    top = 6.dp,
+                    top = inner.calculateTopPadding() + 6.dp,
                     bottom = inner.calculateBottomPadding() + 24.dp,
                 ),
         ) {
             // 稿（screens/licenses.png）是一段说明 + **一张卡**，不是三张分组卡：
             // 依赖 / 改写 / 字体在同一份清单里按登记顺序往下排，中间只有分隔线。
             Text(
-                text = "沿用 App 当前登记的依赖、改编与字体信息。版本更新后仍须跟随 Gradle 核验。",
+                text = AppI18n.s(R.string.i18n_about_0054),
                 fontSize = Type.summary,
                 color = colors.onSurfaceVariantSummary,
             )

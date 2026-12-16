@@ -1,5 +1,6 @@
 package io.github.neoruaa.glasmio.glass
 
+import io.github.neoruaa.glasmio.glass.render.BackdropLuminance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
@@ -12,6 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.BackdropEffectScope
+import io.github.neoruaa.glasmio.glass.render.QualityScaledTopBlurSampling
 import io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop
 import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
 import io.github.neoruaa.glasmio.glass.render.effects.blur
@@ -180,6 +182,7 @@ fun Modifier.progressiveBlurBackdrop(
     backdrop: Backdrop,
     progress: Float,
     maxRadius: Dp = 10.dp,
+    luminanceState: BackdropLuminance? = null,
 ): Modifier {
     val clampedProgress = progress.coerceIn(0f, 1f)
     return graphicsLayer {
@@ -189,7 +192,10 @@ fun Modifier.progressiveBlurBackdrop(
         // shader cache, but detach the unused source graph at the zero endpoint.
         backdrop = if (clampedProgress == 0f) emptyBackdrop() else backdrop,
         shape = { RectangleShape },
+        // Effect density already includes the capture scale; dp radius stays optically constant.
         effects = { progressiveBackdropBlur(maxRadius.toPx()) },
+        luminanceState = luminanceState,
+        samplingScale = QualityScaledTopBlurSampling,
     )
 }
 

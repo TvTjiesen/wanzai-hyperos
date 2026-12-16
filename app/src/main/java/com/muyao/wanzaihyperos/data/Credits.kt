@@ -1,5 +1,7 @@
 package com.muyao.wanzaihyperos.data
 
+import com.muyao.wanzaihyperos.R
+
 /**
  * 「感谢」那一页的数据（v3 清单 #9）。
  *
@@ -28,7 +30,8 @@ object Credits {
     /** Apache-2.0 的简写：POM 里两种写法都有，界面上统一成一句人话。 */
     private const val APACHE = "Apache License 2.0"
 
-    val dependencies: List<Credit> = listOf(
+    val dependencies: List<Credit>
+        get() = listOf(
         Credit("Kotlin Standard Library", "org.jetbrains.kotlin:kotlin-stdlib", "2.4.20", APACHE),
         Credit("AndroidX Core KTX", "androidx.core:core-ktx", "1.18.0", APACHE),
         Credit("AndroidX Lifecycle Runtime KTX", "androidx.lifecycle:lifecycle-runtime-ktx", "2.11.0", APACHE),
@@ -39,32 +42,33 @@ object Credits {
         Credit("Miuix Icons", "top.yukonga.miuix.kmp:miuix-icons-android", "0.9.4", APACHE),
         Credit("Miuix Nav", "top.yukonga.miuix.kmp:miuix-nav-android", "0.9.4", APACHE),
         Credit("Miuix Blur", "top.yukonga.miuix.kmp:miuix-blur-android", "0.9.4", APACHE),
-        Credit("Backdrop（液态玻璃采样层）", "io.github.kyant0:backdrop", "2.0.1", APACHE),
+        Credit(AppI18n.s(R.string.i18n_data_0001), "io.github.kyant0:backdrop", "2.0.1", APACHE),
         Credit("kotlinx coroutines", "org.jetbrains.kotlinx:kotlinx-coroutines-android", "1.10.2", APACHE),
         Credit("kotlinx serialization JSON", "org.jetbrains.kotlinx:kotlinx-serialization-json", "1.11.0", APACHE),
         Credit("OkHttp", "com.squareup.okhttp3:okhttp", "5.1.0", APACHE),
-        Credit("AndroidX Camera Core", "androidx.camera:camera-core", "1.4.2", "$APACHE；POM 另列 BSD License"),
+        Credit("AndroidX Camera Core", "androidx.camera:camera-core", "1.4.2", AppI18n.f(R.string.i18n_data_0002, APACHE)),
         Credit("AndroidX Camera Camera2", "androidx.camera:camera-camera2", "1.4.2", APACHE),
         Credit("AndroidX Camera Lifecycle", "androidx.camera:camera-lifecycle", "1.4.2", APACHE),
         Credit("AndroidX Camera View", "androidx.camera:camera-view", "1.4.2", APACHE),
-        Credit("ZXing Core", "com.google.zxing:core", "3.5.3", "Apache License 2.0（POM 内出现该链接，但未单列 license 段）"),
+        Credit("ZXing Core", "com.google.zxing:core", "3.5.3", AppI18n.s(R.string.i18n_data_0003)),
     )
 
     /**
      * **改写自**别人的源码 —— 不是依赖，但必须署名。
      * 依据是这些文件自己的档头注释，不是我印象里的出处。
      */
-    val derived: List<Credit> = listOf(
+    val derived: List<Credit>
+        get() = listOf(
         Credit(
-            name = "Glasmio（主题、原生材质与公共控件）",
+            name = AppI18n.s(R.string.i18n_data_0004),
             coordinate = "github.com/NEORUAA/Glasmio",
-            version = "0.1.2 · b9502f0，本地适配",
+            version = AppI18n.s(R.string.i18n_data_0005),
             license = APACHE,
         ),
         Credit(
-            name = "AndroidLiquidGlass（折射、内阴影、阻尼拖拽、交互高光等）",
+            name = AppI18n.s(R.string.i18n_data_0006),
             coordinate = "github.com/Kyant0/AndroidLiquidGlass",
-            version = "改写，未固定上游版本",
+            version = AppI18n.s(R.string.i18n_data_0007),
             license = APACHE,
         ),
         // AI 小球的表情向量与动画参数来自这个引擎（`ui/design/ai/AiBallState.kt:6`
@@ -72,26 +76,42 @@ object Credits {
         // 2026-11-08 对稿发现：署名只躺在源码注释里 —— MIT 要求随分发保留，
         // 用户与商店审核都看不到，所以补进这一栏。
         Credit(
-            name = "grok-ball（AI 小球的表情向量与动画参数）",
+            name = AppI18n.s(R.string.i18n_data_0008),
             coordinate = "github.com/tycoding/grok-ball",
-            version = "沿用现有表情向量，未固定上游版本",
-            license = "MIT（发布前保留许可原文）",
+            version = AppI18n.s(R.string.i18n_data_0009),
+            license = AppI18n.s(R.string.i18n_data_0010),
         ),
     )
 
     /**
      * 随包字体。
      *
-     * ⚠️ 这里**只写我们确实知道的事实**：仓库里放了 4 个字重的 ttf，
-     * 而**授权文本没有随包存放** —— 所以这一行不声明任何许可证名字，
-     * 等业主把官方授权页/许可原文放进 `app/src/main/res/raw/` 之后再补。
+     * ⚠️ 这里**只写我们确实知道的事实**，两家的处境不一样，所以两条的写法也不一样：
+     *
+     * - **MiSans**：仓库里放了 4 个字重的 ttf，而**授权文本没有随包存放** ——
+     *   所以这一条不声明任何许可证名字，等业主把官方授权页/许可原文放进包内之后再补。
+     * - **HarmonyOS Sans**：官方发行版 ttf 与《HarmonyOS Sans Fonts License Agreement》
+     *   原文**都已经随包**（`assets/licenses/HarmonyOS_Sans_LICENSE.txt`），
+     *   版权与协议名照原文写死，不需要"等以后补"。
+     *
+     * 两条都进了「设置 › 关于柒合院 › 开源与字体许可」（[Credit] 由 `LicensesPage` 逐条渲染），
+     * 所以随包字体这件事在界面上是**看得见**的，不是只躺在源码注释里。
      */
-    val fonts: List<Credit> = listOf(
+    val fonts: List<Credit>
+        get() = listOf(
         Credit(
-            name = "MiSans（随包 4 个字重：regular / medium / semibold / bold）",
+            name = AppI18n.s(R.string.i18n_data_0011),
             coordinate = "app/src/main/res/font/misans_*.ttf",
-            version = "未记录版本号",
-            license = "授权文本未随包存放 —— 待补，不在此处代答",
+            version = AppI18n.s(R.string.i18n_data_0012),
+            license = AppI18n.s(R.string.i18n_data_0013),
+        ),
+        // HarmonyOS Sans 走的是华为官方发行版：**未修改**随包分发，许可原文一起进包，
+        // 所以这里能照原文写出协议名与版权行（不是猜的名字）。
+        Credit(
+            name = AppI18n.s(R.string.i18n_data_0014),
+            coordinate = "app/src/main/res/font/harmonyos_sans_sc_*.ttf",
+            version = AppI18n.s(R.string.i18n_data_0015),
+            license = AppI18n.s(R.string.i18n_data_0016),
         ),
     )
 }

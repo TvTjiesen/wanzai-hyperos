@@ -5,6 +5,8 @@ import com.muyao.wanzaihyperos.data.account.AccountSource
 import com.muyao.wanzaihyperos.data.account.AccountStatus
 import com.muyao.wanzaihyperos.data.schedule.TodayPlan
 import com.muyao.wanzaihyperos.data.todo.TodoItem
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 把每一页**已经算好的事实**翻译成小球的一张脸。
@@ -116,11 +118,11 @@ object AiBallStates {
         rollcallFacts: HomeTaskFacts,
     ): String? = when {
         state == AiBallState.Waiting || state == AiBallState.Busy -> null
-        todoFacts.status == HomeTaskFacts.Status.Failed -> "待办来源取数失败，请查看待办"
-        rollcallFacts.status == HomeTaskFacts.Status.Failed -> "签到来源取数失败，请查看签到"
-        todoFacts.status == HomeTaskFacts.Status.Unknown -> "待办还未确认，请查看待办"
-        rollcallFacts.status == HomeTaskFacts.Status.Unknown -> "签到还未确认，请查看签到"
-        todoFacts.status == HomeTaskFacts.Status.Items -> "还有待办需要查看"
+        todoFacts.status == HomeTaskFacts.Status.Failed -> AppI18n.s(R.string.i18n_design_0060)
+        rollcallFacts.status == HomeTaskFacts.Status.Failed -> AppI18n.s(R.string.i18n_design_0061)
+        todoFacts.status == HomeTaskFacts.Status.Unknown -> AppI18n.s(R.string.i18n_design_0062)
+        rollcallFacts.status == HomeTaskFacts.Status.Unknown -> AppI18n.s(R.string.i18n_design_0063)
+        todoFacts.status == HomeTaskFacts.Status.Items -> AppI18n.s(R.string.i18n_design_0064)
         else -> null
     }
 

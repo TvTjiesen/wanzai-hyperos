@@ -1,6 +1,15 @@
 package com.muyao.wanzaihyperos.data.cjh52
 
 import com.muyao.wanzaihyperos.data.ListState
+import com.muyao.wanzaihyperos.data.ListMeta
+import com.muyao.wanzaihyperos.data.jw.OwnerSnapshotStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import java.io.File
 import com.muyao.wanzaihyperos.data.failWith
 import com.muyao.wanzaihyperos.data.metaOrNull
 import com.muyao.wanzaihyperos.data.settleFirstPage
@@ -26,6 +35,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * B3 剩餘三項的倉庫：**日常通知 / 我的考試 / 我的成長**。
@@ -70,7 +81,7 @@ suspend fun Cjh52Client.currentUser(): Cjh52UserContext {
         data[key].asObjectOrNull()?.get(sub).asStringOrNull().orEmpty()
     val userSid = field("user", "sid")
     if (userSid.isEmpty()) {
-        throw com.muyao.wanzaihyperos.net.HzcuException.Parse("CJH52 没有回传 user.sid")
+        throw com.muyao.wanzaihyperos.net.HzcuException.Parse(AppI18n.s(R.string.i18n_data_0129))
     }
     return Cjh52UserContext(
         userSid = userSid,
@@ -89,26 +100,64 @@ suspend fun Cjh52Client.currentUser(): Cjh52UserContext {
 interface NoticeRepository {
     val state: StateFlow<ListState<Cjh52Notice>>
     suspend fun refresh()
+    suspend fun refresh(silent: Boolean) = refresh()
+    suspend fun restoreSnapshot() {}
 }
 
 class LiveNoticeRepository(
     private val client: Cjh52Client,
     private val clock: () -> Long = System::currentTimeMillis,
     private val epoch: AccountEpoch = AccountEpoch(),
+    private val snapshotFile: File? = null,
 ) : NoticeRepository {
 
+    @Serializable private data class NoticeDto(
+        val id: String = "", val title: String = "", val publisher: String = "", val detail: String = "",
+        val createdAt: Long? = null, val publishedAt: Long? = null, val level: String = "",
+    ) {
+        fun toNotice() = Cjh52Notice(id, title, publisher, detail, createdAt, publishedAt, level)
+        companion object { fun from(value: Cjh52Notice) = NoticeDto(value.id, value.title, value.publisher, value.detail, value.createdAt, value.publishedAt, value.level) }
+    }
+    @Serializable private data class Snapshot(val items: List<NoticeDto>, val updatedAtMillis: Long)
+    private val snapshotJson = Json { ignoreUnknownKeys = true }
+    private val disk = OwnerSnapshotStore(snapshotFile, "cjh52-notices", epoch)
     private val guard = StaleGuard(epoch)
+    @Volatile private var diskSeeded = false
     private val _state = MutableStateFlow<ListState<Cjh52Notice>>(ListState.FirstLoad)
     override val state: StateFlow<ListState<Cjh52Notice>> = _state.asStateFlow()
     private val inFlight = Mutex()
 
-    init { epoch.registerReset { guard.invalidate(); _state.value = ListState.FirstLoad } }
+    init { epoch.registerReset { guard.invalidate(); diskSeeded = false; snapshotFile?.let { catchingActive { if (it.exists()) it.delete() } }; _state.value = ListState.FirstLoad } }
 
-    override suspend fun refresh() {
+    override suspend fun restoreSnapshot() {
+        val token = epoch.token()
+        withContext(Dispatchers.IO) {
+            val raw = disk.read(token)
+            val snapshot = raw?.let { catchingActive { snapshotJson.decodeFromString<Snapshot>(it) }.getOrNull() }
+            if (snapshot == null) {
+                epoch.publishData(token) { diskSeeded = true }
+                return@withContext
+            }
+            epoch.publishData(token) {
+                if (_state.value === ListState.FirstLoad) {
+                    _state.value = if (snapshot.items.isEmpty()) ListState.Empty(ListMeta(updatedAtMillis = snapshot.updatedAtMillis, stale = true))
+                    else ListState.Content(snapshot.items.map(NoticeDto::toNotice), ListMeta(updatedAtMillis = snapshot.updatedAtMillis, stale = true))
+                }
+                diskSeeded = true
+            }
+        }
+    }
+
+    override suspend fun refresh() = refresh(silent = false)
+
+    override suspend fun refresh(silent: Boolean) {
+        if (!diskSeeded) restoreSnapshot()
         val token = guard.begin()
+        val ownerToken = epoch.token()
         try {
         inFlight.withLock {
-            if (!guard.publish(token) { _state.value = _state.value.startRefresh() }) return
+            val preserveVisibleState = silent && (_state.value is ListState.Content || _state.value is ListState.Empty)
+            if (!guard.publish(token) { if (!preserveVisibleState) _state.value = _state.value.startRefresh() }) return
             val result = catchingActive {
                 val me = client.currentUser()
                 // ★ `scope` 的四個值從用戶信息推出來（真機實測的請求形態就是這樣）。
@@ -116,9 +165,18 @@ class LiveNoticeRepository(
                 val body = buildJsonObject {
                     put("scope", buildJsonObject {
                         put("school", me.schoolSid)
-                        put("college", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(me.collegeSid)) })
-                        put("grade", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(me.gradeValue)) })
-                        put("specialty", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(me.specialtySid)) })
+                        put("college", buildJsonArray {
+                            if (me.collegeSid.isNotBlank()) add(kotlinx.serialization.json.JsonPrimitive(me.collegeSid))
+                        })
+                        put("grade", buildJsonArray {
+                            if (me.gradeValue.isNotBlank()) add(kotlinx.serialization.json.JsonPrimitive(me.gradeValue))
+                        })
+                        put("specialty", buildJsonArray {
+                            if (me.specialtySid.isNotBlank()) add(kotlinx.serialization.json.JsonPrimitive(me.specialtySid))
+                        })
+                        if (me.clazzSid.isNotBlank()) {
+                            put("clazz", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(me.clazzSid)) })
+                        }
                         put("role", "stu")
                     })
                     put("pageSize", PAGE_SIZE)
@@ -128,13 +186,24 @@ class LiveNoticeRepository(
                 val data = client.postForObject(HzcuEndpoints.CJH52_NOTICE_READER_PATH, body)
                 val rows = data["data"].asArrayOrNull().orEmpty()
                     .mapNotNull { it.asObjectOrNull() }
-                Cjh52NoticeParser.parse(rows)
+                Cjh52NoticeParser.parse(rows).sortedByDescending { it.sortKey }
             }
             guard.publish(token) {
                 _state.value = result.fold(
-                    onSuccess = { _state.value.settleFirstPage(it, clock()) { n -> n.id } },
-                    onFailure = { retainCachedOnFailure(_state.value, it.asCjh52Failure()) },
+                    onSuccess = { items ->
+                        _state.value.settleFirstPage(items, clock()) { n -> n.id }.also { diskSeeded = true }
+                    },
+                    onFailure = { error ->
+                        if (silent && error !is com.muyao.wanzaihyperos.net.HzcuException.LoginExpired &&
+                            (_state.value is ListState.Content || _state.value is ListState.Empty)) _state.value
+                        else retainCachedOnFailure(_state.value, error.asCjh52Failure())
+                    },
                 )
+            }
+            val current = _state.value
+            if (result.isSuccess && (current is ListState.Content || current is ListState.Empty) && guard.isCurrent(token)) {
+                val snapshot = Snapshot((current as? ListState.Content)?.items.orEmpty().map(NoticeDto::from), current.metaOrNull?.updatedAtMillis ?: clock())
+                withContext(Dispatchers.IO) { catchingActive { disk.write(ownerToken, snapshotJson.encodeToString(snapshot)) } }
             }
         }
         } finally {
@@ -144,8 +213,8 @@ class LiveNoticeRepository(
     }
 
     private companion object {
-        /** 門戶實測的 pageSize。 */
-        const val PAGE_SIZE = 10
+        /** 門戶實測的 pageSize（拉取 20 條，避免校級/院級/班級混合後截斷最新通知）。 */
+        const val PAGE_SIZE = 20
     }
 }
 
@@ -263,7 +332,7 @@ class LiveGrowthRepository(
                 val me = client.currentUser()
                 val userId = me.userSid.toIntOrNull()
                     ?: throw com.muyao.wanzaihyperos.net.HzcuException.Parse(
-                        "CJH52 的 user.sid 不是数字，成长页接口无法使用",
+                        AppI18n.s(R.string.i18n_data_0130),
                     )
 
                 val previous = (_state.value as? ListState.Content)?.items?.firstOrNull()
@@ -307,7 +376,7 @@ class LiveGrowthRepository(
                 // 「全掛」才算失敗：四個都拿不到東西時，回報錯誤比顯示一片空白誠實。
                 if (kqa == null && physique.isEmpty() && credits == null && months.isEmpty()) {
                     throw com.muyao.wanzaihyperos.net.HzcuException.Parse(
-                        "成长页的四个接口都没有回传资料",
+                        AppI18n.s(R.string.i18n_data_0131),
                     )
                 }
 
@@ -366,4 +435,4 @@ private suspend fun <T> growthPart(block: suspend () -> T): Result<T> =
  */
 internal fun Throwable.asCjh52Failure(): com.muyao.wanzaihyperos.net.HzcuException =
     if (this is com.muyao.wanzaihyperos.net.HzcuException) this
-    else com.muyao.wanzaihyperos.net.HzcuException.Parse("CJH52 资料解析失败", cause = this)
+    else com.muyao.wanzaihyperos.net.HzcuException.Parse(AppI18n.s(R.string.i18n_data_0132), cause = this)

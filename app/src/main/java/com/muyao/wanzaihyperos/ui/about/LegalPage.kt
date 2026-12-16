@@ -53,10 +53,12 @@ fun LegalPage(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = inner.calculateTopPadding())
                 .verticalScroll(scroll)
                 .padding(horizontal = Dims.screenH)
-                .padding(top = 6.dp, bottom = inner.calculateBottomPadding() + 24.dp),
+                .padding(
+                    top = inner.calculateTopPadding() + 6.dp,
+                    bottom = inner.calculateBottomPadding() + 24.dp,
+                ),
         ) {
             sections.forEachIndexed { index, section ->
                 if (index > 0) Spacer(Modifier.height(18.dp))

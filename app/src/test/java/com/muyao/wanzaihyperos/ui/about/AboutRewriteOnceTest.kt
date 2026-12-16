@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.about
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,7 @@ class AboutRewriteOnceTest {
     private val resRoot = "src/main/res"
 
     private fun code(path: String): String =
-        SourceScan.stripComments(File("$mainRoot/$path").readText(Charsets.UTF_8))
+        TestI18nSource.resolveZhCn(SourceScan.stripComments(File("$mainRoot/$path").readText(Charsets.UTF_8)))
 
     private fun res(path: String): String = File("$resRoot/$path").readText(Charsets.UTF_8)
 

@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Composable
 fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
@@ -32,7 +34,6 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val motion = rememberMotion()
     val list = rememberLazyListState()
-    val entrance = rememberSpringListEntrance(list)
     var preview by remember { mutableStateOf<PrefsBackup.Preview?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -40,9 +41,10 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
     var cacheExpanded by remember { mutableStateOf(false) }
     var pendingClear by remember { mutableStateOf<SettingsCacheClearPlan?>(null) }
     LaunchedEffect(graph.httpCache) {
+        kotlinx.coroutines.delay(220)
         try { domains = withContext(Dispatchers.IO) { graph.httpCache.domains() } }
         catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { result = "缓存大小暂时无法读取" }
+        catch (_: Exception) { result = AppI18n.s(R.string.i18n_main_0294) }
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null || busy) return@rememberLauncherForActivityResult
@@ -55,12 +57,12 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
                         ?: error("系统没有给出可写的数据流")
                     output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                 }
-                result = "偏好已导出"
+                result = AppI18n.s(R.string.i18n_main_0295)
             } catch (cancel: CancellationException) { throw cancel }
             catch (failure: Exception) {
                 result = if (failure is IllegalStateException && failure.message == "系统没有给出可写的数据流") {
-                    "导出未完成：系统没有给出可写的数据流，请重新选择保存位置"
-                } else "导出未完成，请重试"
+                    AppI18n.s(R.string.i18n_main_0296)
+                } else AppI18n.s(R.string.i18n_main_0297)
             }
             finally { busy = false }
         }
@@ -79,39 +81,40 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
                     }
                 }
                 preview = PrefsBackup.parse(text)
-                if (preview == null) result = PrefsBackup.lastError ?: "无法读取这份备份"
+                if (preview == null) result = PrefsBackup.lastError ?: AppI18n.s(R.string.i18n_main_0298)
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { result = "备份无法读取或超过64KB" }
+            catch (_: Exception) { result = AppI18n.s(R.string.i18n_main_0299) }
             finally { busy = false }
         }
     }
-    SecondaryScaffold(title = "偏好与备份", onBack = onBack) { padding ->
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(com.muyao.wanzaihyperos.ui.design.Dims.screenH, 12.dp, com.muyao.wanzaihyperos.ui.design.Dims.screenH, com.muyao.wanzaihyperos.ui.design.liquid.pageBottomInsetDp(com.muyao.wanzaihyperos.ui.design.liquid.LocalNavBarVisible.current)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val scrollProgress by com.muyao.wanzaihyperos.ui.design.rememberScrollProgress(list)
+    SecondaryScaffold(title = AppI18n.s(R.string.i18n_main_0300), onBack = onBack, scrollProgress = scrollProgress) { padding ->
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(com.muyao.wanzaihyperos.ui.design.Dims.screenH, padding.calculateTopPadding() + 12.dp, com.muyao.wanzaihyperos.ui.design.Dims.screenH, padding.calculateBottomPadding() + com.muyao.wanzaihyperos.ui.design.liquid.pageBottomInsetDp(com.muyao.wanzaihyperos.ui.design.liquid.LocalNavBarVisible.current)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "backup") {
-                Column(Modifier.springListEntrance(entrance, "backup"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("把熟悉的界面带回来", fontSize = Type.title, color = colors.onSurface)
-                    Text("备份外观、布局和辅助显示。不含账号、学校记录、图片或提醒计划。", fontSize = Type.summary, lineHeight = Type.summary * 1.45f, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(AppI18n.s(R.string.i18n_main_0301), fontSize = Type.title, color = colors.onSurface)
+                    Text(AppI18n.s(R.string.i18n_main_0302), fontSize = Type.summary, lineHeight = Type.summary * 1.45f, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppearanceChoice("导出偏好", false, !busy, Modifier.weight(1f)) { export.launch(PrefsBackup.suggestedFileName()) }
-                        AppearanceChoice("从备份恢复", false, !busy, Modifier.weight(1f)) { importer.launch(arrayOf("application/json", "text/plain")) }
+                        AppearanceChoice(AppI18n.s(R.string.i18n_main_0303), false, !busy, Modifier.weight(1f)) { export.launch(PrefsBackup.suggestedFileName()) }
+                        AppearanceChoice(AppI18n.s(R.string.i18n_main_0304), false, !busy, Modifier.weight(1f)) { importer.launch(arrayOf("application/json", "text/plain")) }
                     }
                 }
             }
             result?.let { message -> item(key = "result") { Text(message, fontSize = Type.summary, lineHeight = Type.summary * 1.45f, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary) } }
             item(key = "local-data") {
-                Column(Modifier.springListEntrance(entrance, "local-data"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("本机存储", fontSize = Type.title, color = colors.onSurface)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(AppI18n.s(R.string.i18n_main_0305), fontSize = Type.title, color = colors.onSurface)
                     val totalBytes = domains?.sumOf { it.bytes }
-                    AppearanceChoice("读取缓存 · ${totalBytes?.let(::settingsCacheSizeLabel) ?: "读取中"}", cacheExpanded) { cacheExpanded = !cacheExpanded }
+                    AppearanceChoice(AppI18n.f(R.string.i18n_main_0306, totalBytes?.let(::settingsCacheSizeLabel) ?: AppI18n.s(R.string.i18n_main_0307)), cacheExpanded) { cacheExpanded = !cacheExpanded }
                     if (cacheExpanded) {
-                        Text("只清理读取缓存，不退出账号、不删除壁纸。", fontSize = Type.summary, lineHeight = Type.summary * 1.45f, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary)
+                        Text(AppI18n.s(R.string.i18n_main_0308), fontSize = Type.summary, lineHeight = Type.summary * 1.45f, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary)
                         domains.orEmpty().forEach { domain ->
                             AppearanceChoice("${domain.name} · ${settingsCacheSizeLabel(domain.bytes)}", false, !busy) {
                                 pendingClear = SettingsCacheClearPlan(domain.name, domain.entries, domain.bytes)
                             }
                         }
-                        AppearanceChoice("清理全部读取缓存", false, !busy && domains != null && domains!!.isNotEmpty()) {
+                        AppearanceChoice(AppI18n.s(R.string.i18n_main_0309), false, !busy && domains != null && domains!!.isNotEmpty()) {
                             pendingClear = SettingsCacheClearPlan(null, domains!!.sumOf { it.entries }, domains!!.sumOf { it.bytes })
                         }
                     }
@@ -119,23 +122,23 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
             }
             if ((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 item(key = "developer-tools") {
-                    AppearanceChoice("小球实验室", false) {
+                    AppearanceChoice(AppI18n.s(R.string.i18n_main_0310), false) {
                         runCatching { context.startActivity(android.content.Intent().setClassName(context, "com.muyao.wanzaihyperos.dev.AiBallLabActivity")) }
-                            .onFailure { result = "实验室暂时无法打开" }
+                            .onFailure { result = AppI18n.s(R.string.i18n_main_0311) }
                     }
                 }
             }
         }
     }
     preview?.let { pending ->
-        WanzaiOverlayDialog(show = true, onDismissRequest = { preview = null }, title = "恢复这些偏好？") {
+        WanzaiOverlayDialog(show = true, onDismissRequest = { preview = null }, title = AppI18n.s(R.string.i18n_main_0312)) {
             Column(Modifier.heightIn(max = 360.dp).then(Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(pending.lines.size) { index -> val (label, value) = pending.lines[index]; Text("$label：$value", fontSize = Type.summary, lineHeight = Type.summary * 1.45f, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppearanceChoice("取消恢复", false, modifier = Modifier.weight(1f)) { preview = null }
-                    AppearanceChoice("确认恢复这份偏好备份", true, !busy, Modifier.weight(1f)) {
+                    AppearanceChoice(AppI18n.s(R.string.i18n_main_0313), false, modifier = Modifier.weight(1f)) { preview = null }
+                    AppearanceChoice(AppI18n.s(R.string.i18n_main_0314), true, !busy, Modifier.weight(1f)) {
                         if (busy || preview != pending) return@AppearanceChoice
                         preview = null
                         busy = true
@@ -149,9 +152,9 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
                                     MotionPrefs.setReduceMotion(UiPrefs.reduceMotion)
                                     MotionPrefs.setHighContrastOverride(UiPrefs.highContrastOverride)
                                 }
-                                result = if (count >= 0) "已恢复 $count 项偏好" else PrefsBackup.lastError
+                                result = if (count >= 0) AppI18n.f(R.string.i18n_main_0315, count) else PrefsBackup.lastError
                             } catch (cancel: CancellationException) { throw cancel }
-                            catch (_: Exception) { result = "恢复未完成，请重试" }
+                            catch (_: Exception) { result = AppI18n.s(R.string.i18n_main_0316) }
                             finally { busy = false }
                         }
                     }
@@ -162,8 +165,8 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
     pendingClear?.let { plan ->
         WanzaiOverlayDialog(show = true, onDismissRequest = { pendingClear = null }, title = plan.title, summary = plan.impactText()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppearanceChoice("取消，不删除缓存", false, modifier = Modifier.weight(1f)) { pendingClear = null }
-                AppearanceChoice("确认清理本地读取缓存", false, !busy, Modifier.weight(1f)) {
+                AppearanceChoice(AppI18n.s(R.string.i18n_main_0317), false, modifier = Modifier.weight(1f)) { pendingClear = null }
+                AppearanceChoice(AppI18n.s(R.string.i18n_main_0318), false, !busy, Modifier.weight(1f)) {
                     if (busy || pendingClear != plan) return@AppearanceChoice
                     pendingClear = null; busy = true
                     scope.launch {
@@ -174,7 +177,7 @@ fun PreferencesPage(graph: AppGraph, uiState: AppUiState, onBack: () -> Unit) {
                             }
                             domains = next; result = plan.observedResult(next)
                         } catch (cancel: CancellationException) { throw cancel }
-                        catch (_: Exception) { result = "清理未确认完成，请重试" }
+                        catch (_: Exception) { result = AppI18n.s(R.string.i18n_main_0319) }
                         finally { busy = false }
                     }
                 }

@@ -4,6 +4,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「我的事務」的一條記錄（待辦 / 申請 / 已辦）。
@@ -75,19 +77,26 @@ data class PortalBill(
 enum class PortalBillBucket(
     /** 門戶接口路徑。 */
     val path: String,
-    /** 界面標籤。 */
-    val label: String,
 ) {
     /** 我的待辦事項（要我處理的）。 */
-    TODO("/api/app/billlist/listmybill", "我的待办"),
+    TODO("/api/app/billlist/listmybill"),
 
     /** 我的申請（我提交的，還在流轉）。 */
     /** ⚠️ 路徑是 `listmyprebill`（pre = 待結），不是 `listmyapplybill`。 */
-    APPLIED("/api/app/billlist/listmyprebill", "我的申请"),
+    APPLIED("/api/app/billlist/listmyprebill"),
 
     /** 我的已辦（我處理過的）。 */
     /** ⚠️ 路徑是 `listmyfinishbill`。 */
-    FINISHED("/api/app/billlist/listmyfinishbill", "我的已办"),
+    FINISHED("/api/app/billlist/listmyfinishbill"),
+    ;
+
+    /** 界面標籤。 */
+    val label: String
+        get() = when (this) {
+            TODO -> AppI18n.s(R.string.i18n_data_portal_0001)
+            APPLIED -> AppI18n.s(R.string.i18n_data_portal_0002)
+            FINISHED -> AppI18n.s(R.string.i18n_data_portal_0003)
+        }
 }
 
 /**

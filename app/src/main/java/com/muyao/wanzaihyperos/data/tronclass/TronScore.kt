@@ -5,6 +5,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 我在某門課的**成績**（只讀）。
@@ -52,7 +54,7 @@ data class TronScore(
      */
     val summary: String
         get() = when {
-            !published -> "尚未公布"
+            !published -> AppI18n.s(R.string.i18n_data_tron_0093)
             totalScore.isBlank() -> "—"
             else -> totalScore
         }
@@ -63,6 +65,14 @@ data class TronScore(
             val total = percentageTotal ?: return null
             val left = percentageLeft ?: return null
             return (total - left).coerceAtLeast(0)
+        }
+
+    /** 格式化後的未發布佔比（例如 `"60"` 或 `"60%"` 統一回 `"60%"`；空白或 `0` / `0.0` 回 null）。 */
+    val formattedUnpublishedPercentage: String?
+        get() {
+            val cleaned = unpublishedPercentage.trim().removeSuffix("%").trim()
+            if (cleaned.isEmpty() || cleaned == "0" || cleaned == "0.0") return null
+            return "$cleaned%"
         }
 }
 
@@ -125,7 +135,7 @@ data class TronRollcallScore(
         get() {
             val t = times?.toString() ?: "—"
             val c = count?.toString() ?: "—"
-            return "$c / $t 次"
+            return AppI18n.f(R.string.i18n_data_tron_0094, c, t)
         }
 }
 

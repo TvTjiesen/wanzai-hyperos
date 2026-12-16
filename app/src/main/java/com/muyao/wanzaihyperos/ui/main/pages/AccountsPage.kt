@@ -40,6 +40,7 @@ import com.muyao.wanzaihyperos.ui.design.Tone
 import com.muyao.wanzaihyperos.ui.design.SecondaryScaffold
 import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.liquid.statusBarTopPadding
+import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -50,6 +51,8 @@ import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallStates
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「账号」二级页（B4-06，业主 2026-10-23：设置页把六源收进二级页）。
@@ -88,6 +91,8 @@ fun AccountsPage(
     var loggingOut by remember { androidx.compose.runtime.mutableStateOf(false) }
     var logoutFeedback by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    val veil by rememberScrollProgress(scroll)
     LaunchedEffect(refreshKey, uiState.loggedIn, uiState.displayAccount, reload) {
         sources = withContext(Dispatchers.IO) {
             snapshotAccountSources(
@@ -111,15 +116,16 @@ fun AccountsPage(
 
     SecondaryScaffold(
         // ★ 返工总单 A1：标题按稿写成「账号与连接」（原「账号」与设置页那一行不一致）。
-        title = "账号与连接",
+        title = AppI18n.s(R.string.i18n_main_0002),
         onBack = onBack,
+        scrollProgress = veil,
         modifier = modifier,
         inlineFeedbackAnchored = true,
     ) { inner ->
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = Dims.screenH)
                 .padding(
                     top = inner.calculateTopPadding(),
@@ -149,20 +155,13 @@ fun AccountsPage(
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                 Text(
-                    text = "账号连接",
-                    fontSize = Type.micro,
-                    letterSpacing = androidx.compose.ui.unit.TextUnit(0.08f, androidx.compose.ui.unit.TextUnitType.Em),
-                    fontWeight = Type.weightTitle,
-                    color = colors.primary,
-                )
-                Text(
-                    text = "校园账号",
+                    text = AppI18n.s(R.string.i18n_main_0003),
                     fontSize = Type.displayTitle,
                     fontWeight = Type.weightTitle,
                     color = colors.onBackground,
                     // 首屏大字是这一页的标题：给 heading 语义，读屏可以直接跳到这里，
                     // 而不是逐个读完七个来源才发现「这是一页账号」。
-                    modifier = Modifier.padding(top = 3.dp).semantics { heading() },
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = configuration.countText() + "\n" + configuration.boundaryText(),
@@ -180,7 +179,7 @@ fun AccountsPage(
         // 「不是服务器在线证明」），这里再写一遍就是同一句话占两行。
         if (anySignedIn && uiState.displayAccount.isNotBlank()) {
             Text(
-                text = "当前身份 " + uiState.displayAccount,
+                text = AppI18n.s(R.string.i18n_main_0004) + uiState.displayAccount,
                 fontSize = Type.caption,
                 color = colors.onSurfaceVariantSummary,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = Type.tabular),
@@ -193,8 +192,7 @@ fun AccountsPage(
                 com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsOverviewRow(
                     icon = SettingIcon.Shield,
                     tint = Tone.quiet,
-                    title = "正在读取各系统的登录状态",
-                    subtitle = "只读这台手机里的加密存储，不向学校发请求",
+                    title = AppI18n.s(R.string.i18n_main_0005),
                 )
             }
         } else {
@@ -226,8 +224,8 @@ fun AccountsPage(
                 com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsOverviewRow(
                     icon = SettingIcon.Shield,
                     tint = Tone.warn,
-                    title = if (loggingOut) "正在退出…" else "退出登录",
-                    subtitle = "清掉这台手机上保存的各系统登录态；学校网页端不受影响",
+                    title = if (loggingOut) AppI18n.s(R.string.i18n_main_0006) else AppI18n.s(R.string.action_logout),
+                    subtitle = AppI18n.s(R.string.i18n_main_0007),
                     onClick = if (loggingOut) null else {
                         {
                             loggingOut = true
@@ -235,11 +233,11 @@ fun AccountsPage(
                             scope.launch {
                                 try {
                                     graph.logout()
-                                    logoutFeedback = "本机退出操作已完成；学校网页端不受影响。"
+                                    logoutFeedback = AppI18n.s(R.string.i18n_main_0008)
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {
-                                    logoutFeedback = "未能确认退出完成：本机存储或清理失败，部分凭据可能仍在。请重试；不会报告已退出。"
+                                    logoutFeedback = AppI18n.s(R.string.i18n_main_0009)
                                 } finally {
                                     reload++
                                     loggingOut = false

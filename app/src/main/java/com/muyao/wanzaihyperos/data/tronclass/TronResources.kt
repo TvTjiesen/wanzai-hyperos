@@ -2,6 +2,8 @@ package com.muyao.wanzaihyperos.data.tronclass
 
 import com.muyao.wanzaihyperos.net.*
 import kotlinx.serialization.json.*
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /** Only the current user's uploads domain; shared resources use a different contract. */
 data class TronResource(
@@ -34,26 +36,26 @@ data class TronResourcesPageData(val uploads: List<TronResource>, val page: Int,
 
 object TronResourcesParser {
     fun parse(root: JsonObject): TronResourcesPageData {
-        val rows = root["uploads"].asArrayOrNull() ?: throw HzcuException.Parse("资源响应缺少 uploads 列表")
-        val page = root["page"].asIntOrNull()?.takeIf { it > 0 } ?: throw HzcuException.Parse("资源分页结构异常")
-        val pages = root["pages"].asIntOrNull()?.takeIf { it >= 0 } ?: throw HzcuException.Parse("资源分页结构异常")
+        val rows = root["uploads"].asArrayOrNull() ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0056))
+        val page = root["page"].asIntOrNull()?.takeIf { it > 0 } ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0057))
+        val pages = root["pages"].asIntOrNull()?.takeIf { it >= 0 } ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0057))
         // 空响应实测不带 page_size（2026-11-22 真机捕获 `{"page":1,"pages":1,"uploads":[]}`）；缺省即未知，不判结构异常。
         val pageSize = root["page_size"]?.takeIf { it !is JsonNull }?.let { raw ->
-            raw.asIntOrNull()?.takeIf { it > 0 } ?: throw HzcuException.Parse("资源分页结构异常")
+            raw.asIntOrNull()?.takeIf { it > 0 } ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0057))
         }
         val uploads = rows.map { row ->
-            val obj = row.asObjectOrNull() ?: throw HzcuException.Parse("资源条目结构异常")
-            val type = obj["type"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: throw HzcuException.Parse("资源缺少类型")
+            val obj = row.asObjectOrNull() ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0058))
+            val type = obj["type"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0059))
             val size = (obj["size"] as? JsonPrimitive)?.longOrNull
-            if (size != null && size < 0) throw HzcuException.Parse("资源大小异常")
+            if (size != null && size < 0) throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0060))
             TronResource(
-                id = obj["id"].asIntOrNull()?.takeIf { it > 0 } ?: throw HzcuException.Parse("资源缺少标识"),
-                name = obj["name"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: throw HzcuException.Parse("资源缺少名称"),
+                id = obj["id"].asIntOrNull()?.takeIf { it > 0 } ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0061)),
+                name = obj["name"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0062)),
                 type = type, folder = type == "folder" || obj["is_folder"].asBoolOrNull() == true,
                 size = size, createdAt = obj["created_at"].asStringOrNull().orEmpty(),
             )
         }
-        if (uploads.isNotEmpty() && (pages == 0 || page > pages)) throw HzcuException.Parse("资源分页与条目不一致")
+        if (uploads.isNotEmpty() && (pages == 0 || page > pages)) throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0063))
         return TronResourcesPageData(uploads, page, pages, pageSize)
     }
 

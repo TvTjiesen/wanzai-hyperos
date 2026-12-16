@@ -13,10 +13,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
-enum class CourseDetailPart(val label: String) {
-    DETAIL("课程信息"), SCORE("成绩"), ROLLCALL("出勤统计"), ATTENDANCE("出勤记录"),
-    HOMEWORK("作业"), BULLETINS("课程公告"), EXAMS("考试"), TOPICS("讨论目录"),
+enum class CourseDetailPart {
+    DETAIL, SCORE, ROLLCALL, ATTENDANCE, HOMEWORK, BULLETINS, EXAMS, TOPICS,
+    ;
+
+    val label: String
+        get() = when (this) {
+            DETAIL -> AppI18n.s(R.string.i18n_data_tron_0001)
+            SCORE -> AppI18n.s(R.string.i18n_data_tron_0002)
+            ROLLCALL -> AppI18n.s(R.string.i18n_data_tron_0003)
+            ATTENDANCE -> AppI18n.s(R.string.i18n_data_tron_0004)
+            HOMEWORK -> AppI18n.s(R.string.i18n_data_tron_0005)
+            BULLETINS -> AppI18n.s(R.string.i18n_data_tron_0006)
+            EXAMS -> AppI18n.s(R.string.i18n_data_tron_0007)
+            TOPICS -> AppI18n.s(R.string.i18n_data_tron_0008)
+        }
 }
 
 /** Independent sections retain their last result while an owner-scoped refresh progresses. */
@@ -166,7 +180,7 @@ class LiveCourseDetailRepository(
                 readPart(CourseDetailPart.ROLLCALL, { client.courseRollcallScore(id, forceRefresh) }) { b, v -> b.copy(rollcallScore = v) }
                 readPart(CourseDetailPart.ATTENDANCE, {
                     val me = myStudentId(token, forceRefresh)
-                        ?: throw HzcuException.Parse("尚未确认出勤记录所需的个人资料")
+                        ?: throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0009))
                     client.courseAttendance(id, me, forceRefresh)
                 }) { b, v -> b.copy(attendance = v) }
                 readPart(CourseDetailPart.HOMEWORK, { client.homeworks(id, forceRefresh = forceRefresh) }) { b, v -> b.copy(homeworks = v) }

@@ -70,13 +70,22 @@ fun GlasmioBackdropProvider(
 /**
  * Keeps sampled content and glass overlays in separate layers. Glass controls must never be
  * placed inside [sampledContent], otherwise the backdrop can recursively sample itself.
+ * Use the `reuseContent` overload only when sampled content draws identically on screen and in capture.
  */
 @Composable
 fun GlasmioBackdropHost(
     modifier: Modifier = Modifier,
     sampledContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
-) = BackdropHost(modifier, uniformFill = false, sampledContent, overlayContent)
+) = BackdropHost(modifier, uniformFill = false, reuseContent = false, sampledContent, overlayContent)
+
+@Composable
+fun GlasmioBackdropHost(
+    modifier: Modifier = Modifier,
+    reuseContent: Boolean,
+    sampledContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
+    overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
+) = BackdropHost(modifier, uniformFill = false, reuseContent, sampledContent, overlayContent)
 
 /**
  * A [GlasmioBackdropHost] whose sampled content is [sampledColor] filling the host.
@@ -90,12 +99,13 @@ fun GlasmioBackdropHost(
     sampledColor: Color,
     modifier: Modifier = Modifier,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
-) = BackdropHost(modifier, uniformFill = true, { Box(Modifier.fillMaxSize().background(sampledColor)) }, overlayContent)
+) = BackdropHost(modifier, uniformFill = true, reuseContent = false, { Box(Modifier.fillMaxSize().background(sampledColor)) }, overlayContent)
 
 @Composable
 private fun BackdropHost(
     modifier: Modifier,
     uniformFill: Boolean,
+    reuseContent: Boolean,
     sampledContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
 ) {
@@ -111,7 +121,7 @@ private fun BackdropHost(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop)
+                    .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop, reuseContent = reuseContent)
                         .trackBackdropPosition(backdrop) else Modifier),
             ) {
                 sampledContent(backdrop)

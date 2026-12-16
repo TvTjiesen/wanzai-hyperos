@@ -1,5 +1,6 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import com.muyao.wanzaihyperos.ui.design.Motion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,9 +31,9 @@ class ZoomMotionTest {
     }
 
     @Test
-    fun `进场首帧不是全透明`() {
+    fun `来源卡保留显示而目标在首帧不重复覆盖`() {
         assertEquals(
-            "首帧就全透明等于「闪一下」，必须留一个地板值",
+            "目标首帧透明，显示原课程格，不能双重覆盖",
             ZoomMotion.ENTER_ALPHA_FLOOR,
             ZoomMotion.alphaAt(0f, closing = false),
             0f,
@@ -54,6 +55,29 @@ class ZoomMotionTest {
             ZoomMotion.alphaAt(1f, closing = true),
             1e-6f,
         )
+    }
+
+    @Test
+    fun `任意进度反向都不改变当前不透明度`() {
+        for (step in 0..100) {
+            val p = step / 100f
+            assertEquals(ZoomMotion.alphaAt(p, false), ZoomMotion.alphaAt(p, true), 0f)
+        }
+    }
+
+    @Test
+    fun `课程详情只由局部进度处理返回`() {
+        val source = TestI18nSource.resolveZhCn(java.io.File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages/TimetableSectionPage.kt").readText())
+        val wiring = source.substringAfter("val zoomSlot = picked").substringBefore("OverlayDialog(")
+        org.junit.Assert.assertFalse(wiring.contains("predictiveBackTransform"))
+        val overlay = source.substringAfter("internal fun SlotZoomOverlay(")
+        assertTrue(overlay.contains("rememberLocalReveal("))
+        org.junit.Assert.assertFalse(overlay.contains("LaunchedEffect(closing)"))
+        assertTrue("root-space anchor must first be converted to page-local space", overlay.contains("from.translate(-pageOrigin.x, -pageOrigin.y)"))
+        assertTrue("the moving corner radius must grow from 12dp to 26dp", overlay.contains("(12f + 14f * t.coerceIn(0f, 1f)).dp"))
+        assertTrue("reduced motion must keep the continuous 26dp corner", overlay.contains("else 26.dp"))
+        assertTrue("overlay must expose a pane title", overlay.contains("paneTitle = \"课程详情\""))
+        assertTrue("mask must be removed from accessibility traversal", overlay.contains(".clearAndSetSemantics {}"))
     }
 
     @Test

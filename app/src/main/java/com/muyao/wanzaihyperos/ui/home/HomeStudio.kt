@@ -68,6 +68,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.util.Calendar
 import kotlin.math.sin
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 首页新排版用的三件套：[HomeHero]（超大日期 + 每日一句）、[HomeWindow]（可交互视窗）、
@@ -93,11 +95,11 @@ fun HomeHero(modifier: Modifier = Modifier) {
     val weekLabel = WEEKDAYS.getOrElse(cal.get(Calendar.DAY_OF_WEEK) - 1) { "" }
     val hour = cal.get(Calendar.HOUR_OF_DAY)
     val greeting = when (hour) {
-        in 5..10 -> "早上好"
-        in 11..13 -> "中午好"
-        in 14..18 -> "下午好"
-        in 19..22 -> "晚上好"
-        else -> "夜深了"
+        in 5..10 -> AppI18n.s(R.string.i18n_home_0034)
+        in 11..13 -> AppI18n.s(R.string.i18n_home_0035)
+        in 14..18 -> AppI18n.s(R.string.i18n_home_0036)
+        in 19..22 -> AppI18n.s(R.string.i18n_home_0037)
+        else -> AppI18n.s(R.string.i18n_home_0038)
     }
     val line = QUOTES[(dayOfMonth + month * 3) % QUOTES.size]
 
@@ -112,7 +114,7 @@ fun HomeHero(modifier: Modifier = Modifier) {
             )
             Column(modifier = Modifier.padding(bottom = 13.dp, start = 10.dp)) {
                 Text(
-                    text = "$month 月 · $weekLabel",
+                    text = AppI18n.f(R.string.i18n_home_0039, month, weekLabel),
                     fontSize = Type.title,
                     fontWeight = Type.weightTitle,
                     color = colors.onBackground,
@@ -196,7 +198,7 @@ fun HomeWindow(
                 }
             }
             .semantics {
-                contentDescription = if (expanded) "视窗已放大，点一下收回" else "今日视窗，可拖动、可点按放大"
+                contentDescription = if (expanded) AppI18n.s(R.string.i18n_home_0040) else AppI18n.s(R.string.i18n_home_0041)
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -205,7 +207,7 @@ fun HomeWindow(
         }
 
         Text(
-            text = if (wallpaper != null) "我的壁纸 · 拖动看视差" else "此刻的窗外 · 拖动看视差",
+            text = if (wallpaper != null) AppI18n.s(R.string.i18n_home_0042) else AppI18n.s(R.string.i18n_home_0043),
             fontSize = Type.caption,
             color = Color.White.copy(alpha = 0.88f),
             modifier = Modifier
@@ -217,11 +219,11 @@ fun HomeWindow(
         )
 
         Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-            WindowChip(label = if (wallpaper == null) "换壁纸" else "还原") {
+            WindowChip(label = if (wallpaper == null) AppI18n.s(R.string.i18n_home_0044) else AppI18n.s(R.string.i18n_home_0045)) {
                 if (wallpaper == null) onPickWallpaper() else onClearWallpaper()
             }
             Spacer(Modifier.width(6.dp))
-            WindowChip(label = if (expanded) "收起" else "放大") { expanded = !expanded }
+            WindowChip(label = if (expanded) AppI18n.s(R.string.i18n_home_0046) else AppI18n.s(R.string.i18n_home_0047)) { expanded = !expanded }
         }
     }
 }
@@ -290,9 +292,9 @@ fun HomeTile(
                 interactionSource = interaction,
                 indication = null,
                 onClickLabel = when {
-                    onClick != null -> "打开$label"
-                    expanded -> "收起$label"
-                    else -> "展开$label"
+                    onClick != null -> AppI18n.f(R.string.i18n_home_0048, label)
+                    expanded -> AppI18n.f(R.string.i18n_home_0049, label)
+                    else -> AppI18n.f(R.string.i18n_home_0050, label)
                 },
             ) { if (onClick != null) onClick() else onToggle() }
             .padding(Dims.cardPadding)
@@ -607,37 +609,37 @@ private const val WALLPAPER_FILE = "home_wallpaper.img"
 // ─────────────────────────── 素材 ───────────────────────────
 
 /** 同一天永远同一句（按日期确定性挑选，不随机）。 */
-private val QUOTES = listOf(
-    "把今天这一节课上完，就已经比昨天多了。",
-    "别急，先把眼前这件事做完。",
-    "早八很难，但你每次都到了。",
-    "状态不好就先学十分钟，剩下的交给惯性。",
-    "你不需要很厉害才开始，但需要开始才会厉害。",
-    "把计划写小一点，小到你今天就能划掉它。",
-    "今天也要好好吃饭，剩下的事明天也能做。",
-    "慢一点没关系，别停。",
-    "会考的东西，今天看一眼就是赚。",
-    "把手机放远一点，你会发现你其实做得到。",
-    "你已经走到这里了，别只盯着没走的那段。",
-    "先把书打开，动机会自己跟上来。",
-    "这一周撑过去，下周会轻一点。",
-    "认真上一节课，比焦虑一整天有用。",
-    "把不会的那道题抄下来，明天它就是你的了。",
-    "你不需要完美的一天，只需要一个开始。",
-    "先做完，再做好。",
-    "风会吹过山脊，也会把你吹到更好的位置。",
-    "今天背的单词，期末会替你说谢谢。",
-    "允许自己慢，但别允许自己不开始。",
-    "把大目标切成今天这一小块。",
-    "再坚持十分钟，通常就能坚持一小时。",
-    "把该交的东西交了，心里那块石头就落地了。",
-    "别怕起点低，怕的是站着不动。",
-    "学不完是正常的，学一点是一点。",
-    "对自己诚实一点：现在该做什么？",
-    "所有的好运气，都是练习的利息。",
-    "先出门，剩下的路上会想明白。",
-    "今天的太阳是给早起的人的。",
-    "把这周过完，你会感谢现在的自己。",
+private val QUOTES: List<String> get() = listOf(
+    AppI18n.s(R.string.i18n_home_0051),
+    AppI18n.s(R.string.i18n_home_0052),
+    AppI18n.s(R.string.i18n_home_0053),
+    AppI18n.s(R.string.i18n_home_0054),
+    AppI18n.s(R.string.i18n_home_0055),
+    AppI18n.s(R.string.i18n_home_0056),
+    AppI18n.s(R.string.i18n_home_0057),
+    AppI18n.s(R.string.i18n_home_0058),
+    AppI18n.s(R.string.i18n_home_0059),
+    AppI18n.s(R.string.i18n_home_0060),
+    AppI18n.s(R.string.i18n_home_0061),
+    AppI18n.s(R.string.i18n_home_0062),
+    AppI18n.s(R.string.i18n_home_0063),
+    AppI18n.s(R.string.i18n_home_0064),
+    AppI18n.s(R.string.i18n_home_0065),
+    AppI18n.s(R.string.i18n_home_0066),
+    AppI18n.s(R.string.i18n_home_0067),
+    AppI18n.s(R.string.i18n_home_0068),
+    AppI18n.s(R.string.i18n_home_0069),
+    AppI18n.s(R.string.i18n_home_0070),
+    AppI18n.s(R.string.i18n_home_0071),
+    AppI18n.s(R.string.i18n_home_0072),
+    AppI18n.s(R.string.i18n_home_0073),
+    AppI18n.s(R.string.i18n_home_0074),
+    AppI18n.s(R.string.i18n_home_0075),
+    AppI18n.s(R.string.i18n_home_0076),
+    AppI18n.s(R.string.i18n_home_0077),
+    AppI18n.s(R.string.i18n_home_0078),
+    AppI18n.s(R.string.i18n_home_0079),
+    AppI18n.s(R.string.i18n_home_0080),
 )
 
-private val WEEKDAYS = listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+private val WEEKDAYS: List<String> get() = listOf(AppI18n.s(R.string.i18n_data_sched_0024), AppI18n.s(R.string.i18n_data_sched_0019), AppI18n.s(R.string.i18n_data_sched_0020), AppI18n.s(R.string.i18n_data_sched_0021), AppI18n.s(R.string.i18n_demo_0272), AppI18n.s(R.string.i18n_data_sched_0022), AppI18n.s(R.string.i18n_data_sched_0023))

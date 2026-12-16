@@ -3,6 +3,8 @@ package com.muyao.wanzaihyperos.ui.design.ai
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 enum class AiBallPresentation { Home, Settings }
 enum class AiBallWorkPhase { Ready, Reading, Waiting, Unknown, Error }
@@ -75,10 +77,10 @@ internal object AiBallPresentationPolicy {
     }
 
     fun description(state: AiBallState, work: AiBallWork): String = when (work.phase) {
-        AiBallWorkPhase.Reading -> "本页正在读取"
-        AiBallWorkPhase.Unknown -> "本页信息尚未确认"
-        AiBallWorkPhase.Error -> "本次读取未成功"
-        AiBallWorkPhase.Waiting -> "等待你查看或输入"
+        AiBallWorkPhase.Reading -> AppI18n.s(R.string.i18n_design_0056)
+        AiBallWorkPhase.Unknown -> AppI18n.s(R.string.i18n_design_0057)
+        AiBallWorkPhase.Error -> AppI18n.s(R.string.i18n_design_0058)
+        AiBallWorkPhase.Waiting -> AppI18n.s(R.string.i18n_design_0059)
         AiBallWorkPhase.Ready -> AiBall.labelOf(state)
     }
 

@@ -54,22 +54,12 @@ class NotifyPillCountTest {
     }
 
     @Test
-    fun `筛选胶囊必须有独立的计数参数`() {
+    fun `筛选胶囊只显示标签无计数后缀`() {
         val body = bodyOf(source(), "private fun NotifyFilterLabel(")
         val sig = body.substringBefore("{")
-        assertTrue("NotifyFilterLabel 没有 count 形参，计数只能拼进标签 ⇒ 无法单独弱化：" + sig,
-            Regex("count\\s*:\\s*String").containsMatchIn(sig))
-    }
-
-    @Test
-    fun `计数必须比标签淡一档`() {
-        val body = bodyOf(source(), "private fun NotifyFilterLabel(")
-        assertTrue("NotifyFilterLabel 里找不到 0.62f 的弱化（板上 .chip .n{opacity:.62}）：" + body,
-            body.contains("0.62f"))
-        val countText = body.indexOf("text = count")
-        assertTrue("NotifyFilterLabel 里没有 text = count 这个独立的 Text", countText >= 0)
-        val tail = body.substring(countText)
-        assertTrue("计数那个 Text 没挂 0.62f 的 alpha：" + tail.take(300), tail.contains("0.62f"))
+        assertTrue("过滤标签不应再接收计数参数：" + sig, "count" !in sig)
+        assertTrue("过滤标签只渲染 label", "Text(text = label" in body)
+        assertTrue("不应再画破折号计数", "—" !in body)
     }
 
     @Test
@@ -80,14 +70,8 @@ class NotifyPillCountTest {
         val body = bodyOf(src, "private fun NotifyFilters(")
         assertTrue(body.contains("ScheduleNoticeSelector("))
         assertTrue(body.contains("itemContent ="))
-        assertTrue(body.contains("NotifyFilterLabel(label = items.first { it.first == id }.second, count ="))
+        assertTrue(body.contains("NotifyFilterLabel(label = items.first { it.first == id }.second)"))
         assertEquals(4, Regex("[1-4] to ").findAll(body).count())
     }
 
-    @Test
-    fun `计数取不到时仍然写破折号而不是 0`() {
-        val body = bodyOf(source(), "private fun NotifyFilters(")
-        assertTrue("计数为 null 时必须写「—」而不是 0（data/ListState.kt 红线）：" + body,
-            body.contains("\"—\""))
-    }
 }

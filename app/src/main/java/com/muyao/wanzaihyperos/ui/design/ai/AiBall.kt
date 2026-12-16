@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.VectorConverter
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.spring
@@ -35,9 +36,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import com.muyao.wanzaihyperos.ui.design.Tone
+import com.muyao.wanzaihyperos.ui.design.motion.MotionSceneController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.cos
@@ -70,10 +75,12 @@ import kotlin.math.sin
 import kotlin.random.Random
 import io.github.neoruaa.glasmio.glass.applyGlassDragScale
 import io.github.neoruaa.glasmio.glass.pressHighlightSpring
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 内容层的真实状态球：固定球径，安全平行眼形，不采样 backdrop。
- * 单击看你、双击一圈，静止长按后可临时拖拽并看真实说明；离页/后台立即归中。
+ * 单击看你、双击一圈，越过系统 touchSlop 即可直接拖拽；静止长按看真实说明，离页/后台立即归中。
  * 自旋弹簧和球面 yaw 改编自 grok-ball（MIT），眼形由本地安全 policy 提供，非旧 DOM。
  */
 @Composable
@@ -103,10 +110,22 @@ fun AiBall(
     presentation: AiBallPresentation? = AiBallPresentation.Home,
     work: AiBallWork = AiBallWork(),
     onStatusRequested: (() -> Unit)? = null,
+    /** Optional page-owned scene for this ball's status tip; null preserves legacy timing. */
+    statusTipScene: MotionSceneController? = null,
+    /**
+     * Optional page-owned liquid panel for the long press. When set, the ball hands over its real
+     * screen bounds and hold state instead of opening the local `Popup`; null keeps the old path.
+     */
+    statusTipHost: AiBallStatusTipHost? = null,
+    /** Only the actual Home hero opts into buoyancy and shares its pixel offset/contact with its header. */
+    onMotion: ((Offset, Float) -> Unit)? = null,
 ) {
     val motion = rememberMotion()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pageActive = LocalPageActive.current
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val latestMotionReporter = rememberUpdatedState(onMotion)
 
     val arrival = rememberArrivalState(state)
     val shown = if (announceArrival) arrival else state
@@ -119,6 +138,7 @@ fun AiBall(
     var tipVisible by remember { mutableStateOf(false) }
     var autoDismissStatus by remember { mutableStateOf(false) }
     val tipAlpha = remember { Animatable(0f) }
+    var sceneTipVisible by remember(statusTipScene) { mutableStateOf(false) }
     var ballCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     var lifecycleStarted by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -128,12 +148,14 @@ fun AiBall(
             lifecycleStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             if (!lifecycleStarted) {
                 interaction = interaction.cancel(); heldOffset = Offset.Zero; tipVisible = false
+                latestMotionReporter.value?.invoke(Offset.Zero, 0f)
                 HorizontalDragZones.releasePointers(captureOwner)
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            latestMotionReporter.value?.invoke(Offset.Zero, 0f)
             HorizontalDragZones.releasePointers(captureOwner)
         }
     }
@@ -153,31 +175,96 @@ fun AiBall(
         interaction = interaction.cancel(); heldOffset = Offset.Zero; tipVisible = false
         HorizontalDragZones.releasePointers(captureOwner)
     }
-
-    // One coroutine owns every animated channel; a new user ticket cancels autonomous work.
+    fun currentVisualOffset(): Offset = if (!enabled || (onMotion != null && !moving)) Offset.Zero else when (interaction.action) {
+        AiBallAction.TRACK, AiBallAction.HOLD -> heldOffset
+        AiBallAction.RETURN -> if (moving) returnOffset.value else Offset.Zero
+        else -> Offset.Zero
+    }
+    fun currentHeroMotion(): HomeHeroMotion {
+        val offset = currentVisualOffset()
+        val contact = when (interaction.action) {
+            AiBallAction.TRACK, AiBallAction.HOLD, AiBallAction.RETURN -> dragPress.value
+            else -> 0f
+        }
+        return HomeHeroMotion.fromPx(offset.x, offset.y, contact, density.density, enabled, moving)
+    }
+    LaunchedEffect(onMotion != null, enabled, moving, interaction.action, interaction.ticket, density.density) {
+        val reporter = latestMotionReporter.value ?: return@LaunchedEffect
+        if (!enabled || !moving || interaction.action !in setOf(AiBallAction.TRACK, AiBallAction.HOLD, AiBallAction.RETURN)) {
+            reporter(Offset.Zero, 0f)
+            return@LaunchedEffect
+        }
+        try {
+            snapshotFlow { currentHeroMotion() }.collect { response ->
+                reporter(Offset(response.xPx, response.yPx), response.contact)
+            }
+        } finally {
+            reporter(Offset.Zero, 0f)
+        }
+    }
+    if (statusTipScene != null) {
+        LaunchedEffect(statusTipScene, enabled, moving) {
+            sceneTipVisible = false
+            statusTipScene.settleTo(0f, motionEnabled = false)
+            if (!enabled) return@LaunchedEffect
+            snapshotFlow { interaction.action == AiBallAction.HOLD }.collect { open ->
+                if (open) sceneTipVisible = true
+                // Retarget before cancelling the old spring so Animatable can inherit its velocity.
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    statusTipScene.settleTo(if (open) 1f else 0f, motionEnabled = moving)
+                    if (!open) sceneTipVisible = false
+                }
+            }
+        }
+    }
+    // The page-owned host is the only extra writer. It must see the release on the same frame as
+    // the scene so the native morph can reverse mid-flight instead of waiting for the spring tail.
+    LaunchedEffect(statusTipHost, enabled) {
+        val host = statusTipHost ?: return@LaunchedEffect
+        host.isHeld = false
+        if (!enabled) return@LaunchedEffect
+        snapshotFlow { interaction.action == AiBallAction.HOLD }.collect { held -> host.isHeld = held }
+    }
+    LaunchedEffect(statusTipHost, description) {
+        statusTipHost?.description = description
+    }
+    // A disposed hero must not leave the page-owned panel alive with a stale hold.
+    DisposableEffect(statusTipHost) {
+        onDispose { statusTipHost?.isHeld = false }
+    }
+    // The page-owned panel replaces the local Popup only once it has a real source rect. Reading
+    // the bounds here (only while a tip is eligible) keeps scrolling from recomposing the ball.
+    // A new ball interaction cancels autonomous work; the home tip owns its own transition.
     LaunchedEffect(
         if (interaction.action == AiBallAction.REST) shown else null,
         if (presentation != null && interaction.action == AiBallAction.REST) work else null,
-        presentation, enabled, moving, interaction.action, interaction.ticket,
+        presentation, enabled, moving, interaction.action, interaction.ticket, statusTipScene,
     ) {
         if (presentation != null) {
             feedback = feedback.observe(work, moving && interaction.action == AiBallAction.REST)
         }
         blink.snapTo(0f); gazeX.snapTo(0f); gazeY.snapTo(0f)
         yaw = 0f; ribbonAlpha = 0f
-        if (!enabled) { dragPress.snapTo(0f); returnOffset.snapTo(Offset.Zero); tipAlpha.snapTo(0f); tipVisible = false; return@LaunchedEffect }
+        suspend fun animateTipTo(target: Float, durationMs: Int) {
+            if (statusTipScene == null) tipAlpha.animateTo(target, tween(if (moving) durationMs else 120))
+        }
+        if (!enabled) {
+            dragPress.snapTo(0f); returnOffset.snapTo(Offset.Zero); tipAlpha.snapTo(0f)
+            tipVisible = false
+            return@LaunchedEffect
+        }
         if (interaction.action == AiBallAction.RETURN) {
             try {
                 returnOffset.snapTo(heldOffset)
                 if (moving) {
                     coroutineScope {
                         launch { dragPress.animateTo(0f, pressHighlightSpring()) }
-                        launch { returnOffset.animateTo(Offset.Zero, spring(0.5f, 300f)) }
-                        launch { tipAlpha.animateTo(0f, tween(240)) }
+                    launch { returnOffset.animateTo(Offset.Zero, spring(0.5f, 300f)) }
+                        launch { animateTipTo(0f, 240) }
                     }
                 } else {
                     dragPress.snapTo(0f); returnOffset.snapTo(Offset.Zero)
-                    tipAlpha.animateTo(0f, tween(120))
+                    animateTipTo(0f, 120)
                 }
                 heldOffset = Offset.Zero; tipVisible = false
                 interaction = interaction.cancel()
@@ -187,13 +274,14 @@ fun AiBall(
         if (interaction.action == AiBallAction.TRACK || interaction.action == AiBallAction.HOLD) {
             coroutineScope {
                 if (interaction.action == AiBallAction.HOLD) launch {
-                    tipAlpha.animateTo(1f, tween(if (moving) 260 else 120))
+                    animateTipTo(1f, 260)
                 }
                 if (moving) launch { dragPress.animateTo(1f, pressHighlightSpring()) }
             }
         } else {
-            dragPress.snapTo(0f); heldOffset = Offset.Zero
-            returnOffset.snapTo(Offset.Zero); tipAlpha.snapTo(0f); tipVisible = false
+            returnOffset.snapTo(Offset.Zero)
+            tipAlpha.snapTo(0f)
+            tipVisible = false
         }
         if (interaction.action == AiBallAction.HOLD && autoDismissStatus) {
             delay(AiBallDrag.TIP_MS)
@@ -264,8 +352,8 @@ fun AiBall(
         if (moving) interaction = interaction.cancel().observe(0.5f, 0f).copy(action = AiBallAction.LOOK)
     }
 
-    val describeTap = "让小球看一眼"
-    val describeLong = "查看当前状态"
+    val describeTap = AppI18n.s(R.string.i18n_design_0037)
+    val describeLong = AppI18n.s(R.string.i18n_design_0038)
 
     Box(
         modifier = modifier
@@ -359,7 +447,7 @@ fun AiBall(
                 }
             }
             .semantics {
-                contentDescription = "状态球"
+                contentDescription = AppI18n.s(R.string.i18n_design_0039)
                 this.stateDescription = description
                 role = Role.Button
                 onClick(label = describeTap) {
@@ -367,7 +455,7 @@ fun AiBall(
                     true
                 }
                 customActions = listOf(
-                    CustomAccessibilityAction("让小球转一圈") {
+                    CustomAccessibilityAction(AppI18n.s(R.string.i18n_design_0040)) {
                         if (moving) interaction = interaction.spin()
                         true
                     },
@@ -376,28 +464,42 @@ fun AiBall(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val visualOffset = if (!enabled) Offset.Zero else when (interaction.action) {
-            AiBallAction.TRACK, AiBallAction.HOLD -> heldOffset
-            AiBallAction.RETURN -> if (moving) returnOffset.value else Offset.Zero
-            else -> Offset.Zero
-        }
         val tipBounds = ballCoordinates?.takeIf { it.isAttached }?.boundsInWindow()
         CompositionLocalProvider(LocalAiBallTipBounds provides tipBounds) {
-            if (enabled && tipVisible) AiBallStatusTooltip(description, tipAlpha.value)
+            if (enabled) {
+                if (statusTipScene == null) {
+                    if (tipVisible && statusTipHost?.screenBounds == null) AiBallStatusTooltip(description) { tipAlpha.value }
+                } else if (sceneTipVisible) {
+                    // The page-owned liquid panel replaces this lightweight Popup when it is ready;
+                    // bounds unavailable mid-layout still fall back to the proven solid tooltip.
+                    if (statusTipHost?.screenBounds == null) AiBallStatusTooltip(description) { statusTipScene.progress }
+                }
+            }
         }
         Canvas(
             modifier = Modifier
                 .size(diameter)
-                // 长按之后才有的那一小段跟手位移：vendor 的 tanh 只做形变，这里承担真实位移。
-                .offset { IntOffset(visualOffset.x.roundToInt(), visualOffset.y.roundToInt()) }
+                // 直接拖动和回弹共用同一份 px 位移，布局阶段读取，不推动整页重组。
+                .offset {
+                    val offset = currentVisualOffset()
+                    IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                }
                 .graphicsLayer {
+                    val visualOffset = currentVisualOffset()
                     applyGlassDragScale(
                         pressProgress = if (moving) dragPress.value else 0f,
                         offset = visualOffset,
                         nativeButtonLift = true,
                     )
+                    if (onMotion != null) {
+                        translationX = 0f
+                        translationY = currentHeroMotion().liftPx
+                    }
                 }
-                .onGloballyPositioned { ballCoordinates = it }
+                .onGloballyPositioned { ballCoordinates = it
+                    val coordinates = it
+                    statusTipHost?.let { host -> host.screenBounds = aiBallSourceScreenBounds(view, coordinates) }
+                }
                 .then(
                     if (castShadow) {
                         Modifier.shadow(
@@ -720,18 +822,18 @@ object AiBall {
      * 否则「看得见的人和看不见的人听到两个版本」。
      */
     fun lineOf(state: AiBallState): String = when (state) {
-        AiBallState.Sleep -> "现在是休息时段"
-        AiBallState.WakeUp -> "早上好，今天的课在后面"
-        AiBallState.Idle -> "当前页面已就绪"
-        AiBallState.Curious -> "刚拿到新的内容"
-        AiBallState.Focus -> "有件事马上要你去办"
-        AiBallState.Thinking -> "正在处理，稍等一下"
-        AiBallState.Busy -> "正在上课"
-        AiBallState.Done -> "今天的课都上完了"
-        AiBallState.Error -> "这一页没能取到数据"
-        AiBallState.Waiting -> "有一张签到在等你"
-        AiBallState.Loading -> "正在读取"
-        AiBallState.Searching -> "正在翻找资料"
+        AiBallState.Sleep -> AppI18n.s(R.string.i18n_design_0041)
+        AiBallState.WakeUp -> AppI18n.s(R.string.i18n_design_0042)
+        AiBallState.Idle -> AppI18n.s(R.string.i18n_design_0043)
+        AiBallState.Curious -> AppI18n.s(R.string.i18n_design_0044)
+        AiBallState.Focus -> AppI18n.s(R.string.i18n_design_0045)
+        AiBallState.Thinking -> AppI18n.s(R.string.i18n_design_0046)
+        AiBallState.Busy -> AppI18n.s(R.string.i18n_design_0047)
+        AiBallState.Done -> AppI18n.s(R.string.i18n_design_0048)
+        AiBallState.Error -> AppI18n.s(R.string.i18n_design_0049)
+        AiBallState.Waiting -> AppI18n.s(R.string.i18n_design_0050)
+        AiBallState.Loading -> AppI18n.s(R.string.i18n_design_0051)
+        AiBallState.Searching -> AppI18n.s(R.string.i18n_design_0052)
     }
 
     /** Without source facts, announce only the state represented by this face. */

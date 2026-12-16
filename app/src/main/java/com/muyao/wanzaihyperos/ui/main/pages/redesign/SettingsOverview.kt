@@ -39,6 +39,8 @@ import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.glasmioGroupedListSeparator
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 fun LazyListScope.settingsTitleItem(pilot: PageChromePilot) {
     item(key = "large_title") {
@@ -50,17 +52,12 @@ fun LazyListScope.settingsTitleItem(pilot: PageChromePilot) {
         ) {
             Row(Modifier.fillMaxWidth().padding(end = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "设置",
+                    AppI18n.s(R.string.i18n_main_0001),
                     modifier = Modifier.weight(1f).semantics { heading() },
                     style = IosTypography.largeTitle.copy(fontWeight = FontWeight.Bold),
                     color = GlasmioTheme.colors.content,
                 )
             }
-            Text(
-                "让界面顺手，也让连接有据可查。",
-                style = IosTypography.subheadline,
-                color = GlasmioTheme.colors.secondaryContent,
-            )
         }
     }
 }
@@ -84,13 +81,13 @@ fun SettingsConnectionCard(
             GlasmioGroupedList {
                 Column(
                     Modifier.fillMaxWidth()
-                        .clickable(role = Role.Button, onClickLabel = "查看账号与连接", onClick = onClick)
+                        .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0025), onClick = onClick)
                         .heightIn(min = 116.dp).padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(start = 76.dp), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("账号与连接", style = IosTypography.title2, color = colors.content)
+                            Text(AppI18n.s(R.string.i18n_main_0002), style = IosTypography.title2, color = colors.content)
                             Text(configuration.countText(), style = IosTypography.subheadline.merge(TextStyle(fontFeatureSettings = Type.tabular)), color = colors.accent)
                         }
                         SfIcon("chevron.forward", null, size = 18.dp, tint = colors.accent)
@@ -109,16 +106,16 @@ fun SettingsConnectionCard(
 }
 
 internal data class SettingsCacheClearPlan(val domain: String?, val entries: Int, val bytes: Long) {
-    val title: String get() = if (domain == null) "清理全部本地缓存？" else "清理「$domain」缓存？"
+    val title: String get() = if (domain == null) AppI18n.s(R.string.i18n_redesign_0026) else AppI18n.f(R.string.i18n_redesign_0027, domain)
 
-    fun impactText(): String = "$entries 条 · ${settingsCacheSizeLabel(bytes)}。只删除本机读取缓存，不删除凭据、偏好、草稿或学校数据。下次读取可能重新取数，也可能离线不可用；取消不会删除。"
+    fun impactText(): String = AppI18n.f(R.string.i18n_redesign_0028, entries, settingsCacheSizeLabel(bytes))
 
     fun observedResult(domains: List<com.muyao.wanzaihyperos.net.CacheDomain>): String {
         val remaining = domains.filter { domain == null || it.name == domain }.sumOf { it.entries }
         return if (remaining == 0) {
-            "清理已执行，重新扫描未发现目标缓存；不将操作前大小当成实际释放量。"
+            AppI18n.s(R.string.i18n_redesign_0029)
         } else {
-            "清理已执行，重新扫描仍有 $remaining 条目标缓存，可能未删净或有新读取；未报告全部清除。"
+            AppI18n.f(R.string.i18n_redesign_0030, remaining)
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.design.ai
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -26,7 +27,7 @@ class AiBallWiringTest {
         val f = File("$base/$rel")
         assertTrue("找不到源文件：$f", f.isFile)
         // 先去注释再判：KDoc 里写着「球放在这里」不算接上了。
-        return SourceScan.stripComments(f.readText(Charsets.UTF_8))
+        return TestI18nSource.resolveZhCn(SourceScan.stripComments(f.readText(Charsets.UTF_8)))
     }
 
     @Test
@@ -138,7 +139,7 @@ class AiBallWiringTest {
             header.indexOf("val ball:") > header.indexOf("if (courseEnabled)") &&
             header.indexOf("AiBall(") > header.indexOf("val ball:"))
         assertTrue("球须绘制在两种内容分支之后", header.indexOf("AiBall(") > header.indexOf("courseContent(subline)"))
-        assertTrue("卡上沿必须保留半球基线并为真实反馈留位", header.contains("val cardTopTarget = if (feedbackHeight > ballBox) feedbackHeight + 8.dp else ballBox / 2") && header.contains("padding(top = cardTop)"))
+        assertTrue("卡上沿固定保留半球基线；刷新反馈不能再把卡片向下挤", header.contains("val cardTopTarget = ballBox / 2") && header.contains("padding(top = cardTop)"))
         // 方案三：默认布局不动，长按确认后才临时拖动；普通划动仍交父页面。
         assertTrue("首页不能额外指定不同拖动范围", !header.contains("dragRange"))
         val ball = code("design/ai/AiBall.kt")

@@ -1,6 +1,8 @@
 package com.muyao.wanzaihyperos.data.apps
 
 import com.muyao.wanzaihyperos.data.PortalApp
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 应用页那一排「常用」到底放哪几格。
@@ -45,12 +47,22 @@ import com.muyao.wanzaihyperos.data.PortalApp
 const val COMMON_LIMIT = 4
 
 /** 这一格为什么在常用里 —— 界面上要能把它讲清楚。 */
-enum class CommonReason(val label: String) {
-    PINNED("你钉住的"),
-    LIVE("现在有事"),
-    SCHOOL("学校常用名单"),
-    RECENT("在本应用打开得多"),
-    FALLBACK("目录顺序"),
+enum class CommonReason {
+    PINNED,
+    LIVE,
+    SCHOOL,
+    RECENT,
+    FALLBACK,
+    ;
+
+    val label: String
+        get() = when (this) {
+            PINNED -> AppI18n.s(R.string.i18n_data_0124)
+            LIVE -> AppI18n.s(R.string.i18n_data_0125)
+            SCHOOL -> AppI18n.s(R.string.i18n_data_0126)
+            RECENT -> AppI18n.s(R.string.i18n_data_0127)
+            FALLBACK -> AppI18n.s(R.string.i18n_data_0128)
+        }
 }
 
 data class CommonPick(val app: PortalApp, val reason: CommonReason)

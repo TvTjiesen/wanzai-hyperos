@@ -1,6 +1,8 @@
 package com.muyao.wanzaihyperos.data.schedule
 
 import com.muyao.wanzaihyperos.data.tronclass.TronScheduleSlot
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 課表版面算的**純邏輯**（不碰 Compose，所以可單測）。
@@ -98,7 +100,16 @@ data class DayColumn(
     /** 這一天的課，按起始節次排序（**單層**：不再切成多道）。 */
     val slots: List<TronScheduleSlot>,
 ) {
-    val dayLabel: String get() = "周" + DAY_LABELS.getOrElse(dayOfWeek - 1) { dayOfWeek.toString() }
+    val dayLabel: String get() = when (dayOfWeek) {
+        1 -> AppI18n.s(R.string.i18n_data_sched_0019)
+        2 -> AppI18n.s(R.string.i18n_data_sched_0020)
+        3 -> AppI18n.s(R.string.i18n_data_sched_0021)
+        4 -> AppI18n.s(R.string.i18n_demo_0272)
+        5 -> AppI18n.s(R.string.i18n_data_sched_0022)
+        6 -> AppI18n.s(R.string.i18n_data_sched_0023)
+        7 -> AppI18n.s(R.string.i18n_data_sched_0024)
+        else -> "$dayOfWeek"
+    }
     val isEmpty: Boolean get() = slots.isEmpty()
 
     /** 這一天的第一节课（欄頭顯示「第1节起」用；空欄為 null）。 */
@@ -114,10 +125,6 @@ data class DayColumn(
      */
     fun conflictsOf(slot: TronScheduleSlot): List<TronScheduleSlot> =
         slots.filter { it !== slot && WeekLayout.overlaps(it, slot) }
-
-    private companion object {
-        val DAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
-    }
 }
 
 object WeekLayout {
@@ -259,14 +266,14 @@ object WeekLayout {
     fun switchLabel(baseWeek: Int?, offset: Int, term: String): String {
         // 不知道第几周就**不写「本周」**：那一行是他判断"这屏是不是现在这周"的唯一依据，
         // 「第 ? 周 · 本周」看着像坏了，而且"本周"在这种状态下根本没有意义（业主 2026-10-20）。
-        val head = if (baseWeek == null) "还没取到教学周" else "第 ${baseWeek + offset} 周"
+        val head = if (baseWeek == null) AppI18n.s(R.string.i18n_data_sched_0030) else AppI18n.f(R.string.i18n_data_sched_0018, baseWeek + offset)
         val hint = when {
             baseWeek == null -> ""
-            offset == 0 -> "· 本周"
-            offset == 1 -> "· 本周后 1 周"
-            offset == -1 -> "· 本周前 1 周"
-            offset > 0 -> "· 本周后 $offset 周"
-            else -> "· 本周前 ${-offset} 周"
+            offset == 0 -> AppI18n.s(R.string.i18n_data_sched_0031)
+            offset == 1 -> AppI18n.s(R.string.i18n_data_sched_0032)
+            offset == -1 -> AppI18n.s(R.string.i18n_data_sched_0033)
+            offset > 0 -> AppI18n.f(R.string.i18n_data_sched_0034, offset)
+            else -> AppI18n.f(R.string.i18n_data_sched_0035, -offset)
         }
         val t = term.trim()
         val body = if (hint.isEmpty()) head else "$head $hint"

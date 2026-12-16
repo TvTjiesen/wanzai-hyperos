@@ -7,6 +7,8 @@ import com.muyao.wanzaihyperos.net.asLongOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 愛講座的一場講座。
@@ -99,9 +101,9 @@ data class Lecture(
             return when {
                 cap == null || cap <= 0 -> {
                     // 名額未知／不限：只講已報名人數（取不到就說不知道）。
-                    reg?.let { "已报名 $it" } ?: "名额未知"
+                    reg?.let { AppI18n.f(R.string.i18n_data_0137, it) } ?: AppI18n.s(R.string.i18n_data_0138)
                 }
-                reg == null -> "$cap 个名额"
+                reg == null -> AppI18n.f(R.string.i18n_data_0139, cap)
                 else -> "$reg / $cap"
             }
         }
@@ -122,9 +124,9 @@ data class Lecture(
     /** 狀態講法。 */
     val statusLabel: String
         get() = when {
-            canRegister -> "报名中"
-            registering -> "已满"
-            else -> "已结束报名"
+            canRegister -> AppI18n.s(R.string.i18n_data_0140)
+            registering -> AppI18n.s(R.string.i18n_data_0141)
+            else -> AppI18n.s(R.string.i18n_data_0142)
         }
 }
 

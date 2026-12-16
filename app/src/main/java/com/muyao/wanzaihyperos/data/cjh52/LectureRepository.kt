@@ -1,6 +1,15 @@
 package com.muyao.wanzaihyperos.data.cjh52
 
 import com.muyao.wanzaihyperos.data.ListMeta
+import com.muyao.wanzaihyperos.data.metaOrNull
+import com.muyao.wanzaihyperos.data.jw.OwnerSnapshotStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import java.io.File
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.appendPage
 import com.muyao.wanzaihyperos.data.repo.AccountEpoch
@@ -20,6 +29,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **愛講座**（CJH52）的倉庫。**只讀**。
@@ -44,15 +55,25 @@ interface LectureRepository {
     /** 目前是第幾頁（供「載入更多」判斷）。 */
     val hasMore: StateFlow<Boolean>
     suspend fun refresh()
+    suspend fun refresh(silent: Boolean) = refresh()
     suspend fun loadMore()
+    suspend fun restoreSnapshot() {}
 }
 
 class LiveLectureRepository(
     private val cjh52: Cjh52Client,
     private val clock: () -> Long = System::currentTimeMillis,
     private val epoch: AccountEpoch = AccountEpoch(),
+    private val snapshotFile: File? = null,
 ) : LectureRepository {
 
+    @Serializable private data class SavedLecture(val id: String, val title: String, val speaker: String, val speakerJob: String, val unit: String, val category: String, val address: String, val startMillis: Long?, val endMillis: Long?, val deadlineMillis: Long?, val capacity: Int?, val registered: Int?, val standby: Int?, val registering: Boolean, val signed: Boolean?) {
+        fun toLecture() = Lecture(id, title, speaker, speakerJob, unit, category, address, startMillis, endMillis, deadlineMillis, capacity, registered, standby, registering, signed)
+        companion object { fun from(value: Lecture) = SavedLecture(value.id, value.title, value.speaker, value.speakerJob, value.unit, value.category, value.address, value.startMillis, value.endMillis, value.deadlineMillis, value.capacity, value.registered, value.standby, value.registering, value.signed) }
+    }
+    @Serializable private data class Snapshot(val items: List<SavedLecture>, val updatedAtMillis: Long, val hasMore: Boolean, val pages: Int)
+    private val disk = OwnerSnapshotStore(snapshotFile, "cjh52-lectures", epoch)
+    @Volatile private var diskSeeded = false
     private val guard = StaleGuard(epoch)
     private val _state = MutableStateFlow<ListState<Lecture>>(ListState.FirstLoad)
     override val state: StateFlow<ListState<Lecture>> = _state.asStateFlow()
@@ -71,28 +92,52 @@ class LiveLectureRepository(
             _state.value = ListState.FirstLoad
             _hasMore.value = true
             page = 1
+            diskSeeded = false
         }
     }
 
-    override suspend fun refresh() {
+    override suspend fun restoreSnapshot() {
+        val token = epoch.token()
+        withContext(Dispatchers.IO) {
+            val raw = disk.read(token) ?: return@withContext
+            val snapshot = catchingActive { Json.decodeFromString<Snapshot>(raw) }.getOrNull() ?: return@withContext
+            epoch.publishData(token) {
+                if (_state.value === ListState.FirstLoad) {
+                    page = snapshot.pages.coerceAtLeast(1)
+                    _hasMore.value = snapshot.hasMore
+                    _state.value = if (snapshot.items.isEmpty()) ListState.Empty(ListMeta(page = page, hasMore = snapshot.hasMore, updatedAtMillis = snapshot.updatedAtMillis, stale = true))
+                    else ListState.Content(snapshot.items.map(SavedLecture::toLecture), ListMeta(page = page, hasMore = snapshot.hasMore, updatedAtMillis = snapshot.updatedAtMillis, stale = true))
+                }
+                diskSeeded = true
+            }
+        }
+    }
+
+    override suspend fun refresh() = refresh(silent = false)
+
+    override suspend fun refresh(silent: Boolean) {
+        if (!diskSeeded) restoreSnapshot()
         val token = guard.begin()
+        val ownerToken = epoch.token()
         try {
         inFlight.withLock {
             if (!guard.isCurrent(token)) return
-            if (!guard.publish(token) { _state.value = _state.value.startRefresh() }) return
+            if (!guard.publish(token) { if (!silent) _state.value = _state.value.startRefresh() }) return
             // ★ 刷新的是**已经加载出来的整段窗口**，不是只重取第 1 页。
             //   以前这里固定 fetch(1)，然后把状态换成第一页：用户翻到第 3 页再下拉，
             //   屏幕上会突然只剩 20 条（已加载的两页凭空消失），而 page 还被重置成 1。
             //   窗口要整体换、整体提交；中途失败就保持旧窗口，不提交半份。
+            val preserveVisibleState = silent && (_state.value is ListState.Content || _state.value is ListState.Empty)
             val loadedPages = if (_state.value is ListState.Content) page.coerceAtLeast(1) else 1
             val result = catchingActive { fetchWindow(loadedPages) }
             guard.publish(token) {
                 _state.value = result.fold(
                     onSuccess = { window ->
+                        diskSeeded = true
                         page = window.pages
                         _hasMore.value = window.hasMore
                         if (window.items.isEmpty()) {
-                            _state.value.settleFirstPage(emptyList(), clock()) { it.id }
+                            if (preserveVisibleState) _state.value else _state.value.settleFirstPage(emptyList(), clock()) { it.id }
                         } else {
                             ListState.Content(
                                 items = window.items,
@@ -104,9 +149,10 @@ class LiveLectureRepository(
                             )
                         }
                     },
-                    onFailure = { retainCachedOnFailure(_state.value, it.asCjh52Exception()) },
+                    onFailure = { if (silent && (_state.value is ListState.Content || _state.value is ListState.Empty)) _state.value else retainCachedOnFailure(_state.value, it.asCjh52Exception()) },
                 )
             }
+            if (result.isSuccess) persistSnapshot(token, ownerToken)
         }
         } finally {
             guard.publish(token) { _state.value = _state.value.finishRefresh() }
@@ -115,6 +161,7 @@ class LiveLectureRepository(
 
     override suspend fun loadMore() {
         val token = guard.begin()
+        val ownerToken = epoch.token()
         try {
         inFlight.withLock {
             if (!guard.isCurrent(token)) return
@@ -139,10 +186,18 @@ class LiveLectureRepository(
                     onFailure = { _state.value = retainCachedOnFailure(_state.value, it.asCjh52Exception()) },
                 )
             }
+            if (result.isSuccess) persistSnapshot(token, ownerToken)
         }
         } finally {
             guard.publish(token) { _state.value = _state.value.finishRefresh() }
         }
+    }
+
+    private suspend fun persistSnapshot(requestToken: Long, ownerToken: Long) {
+        val current = _state.value
+        if (!guard.isCurrent(requestToken) || (current !is ListState.Content && current !is ListState.Empty)) return
+        val snapshot = Snapshot((current as? ListState.Content)?.items.orEmpty().map(SavedLecture::from), current.metaOrNull?.updatedAtMillis ?: clock(), current.metaOrNull?.hasMore ?: false, page.coerceAtLeast(1))
+        withContext(Dispatchers.IO) { catchingActive { disk.write(ownerToken, Json.encodeToString(snapshot)) } }
     }
 
     private suspend fun fetch(pageNum: Int): Pair<List<Lecture>, Boolean> {
@@ -172,14 +227,14 @@ class LiveLectureRepository(
             if (!pageMore) break
         }
         return Window(
-            items = items.distinctBy { it.id },
+            items = items.distinctBy { it.id }.sortedByDescending { it.startMillis ?: Long.MIN_VALUE },
             hasMore = hasMore,
             pages = lastPage.coerceAtLeast(1),
         )
     }
 
     private fun Throwable.asCjh52Exception(): HzcuException =
-        this as? HzcuException ?: HzcuException.Parse("讲座数据解析失败", cause = this)
+        this as? HzcuException ?: HzcuException.Parse(AppI18n.s(R.string.i18n_data_0143), cause = this)
 
     private companion object {
         const val LECTURE_PATH = "/dapi/v2/activity/lecture_service/find_lectures"

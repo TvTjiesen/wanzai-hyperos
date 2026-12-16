@@ -31,7 +31,11 @@ android {
         versionName = "0.2.0"
         // 加密存储（Android Keystore）无法在 JVM 单测里跑，只能在真机上验，
         // 所以有一条仪器化测试专门盯它。见 src/androidTest。
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val uiRepairTests = providers.gradleProperty("uiRepairTests").orNull == "true"
+        testInstrumentationRunner = if (uiRepairTests) "com.muyao.wanzaihyperos.ui.home.UiRepairAndroidJUnitRunner"
+            else "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["testTargetProcesses"] = if (uiRepairTests) "$applicationId:ui_repair_lab" else applicationId!!
+        buildConfigField("boolean", "DEMO_STANDALONE", "false")
     }
 
     buildTypes {
@@ -42,6 +46,26 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        create("demo") {
+            initWith(getByName("optimized"))
+            matchingFallbacks += listOf("optimized", "debug")
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            buildConfigField("boolean", "DEMO_STANDALONE", "true")
+            val demoPropsPath = System.getenv("WZ_DEMO_KEYSTORE_PROPS")?.takeIf { it.isNotBlank() }
+                ?: File(System.getProperty("user.home"), ".wz-secret/demo-keystore.properties").absolutePath
+            val demoPropsFile = File(demoPropsPath)
+            if (demoPropsFile.isFile) {
+                val demoProps = Properties()
+                demoPropsFile.reader(Charsets.UTF_8).use { demoProps.load(it) }
+                signingConfig = signingConfigs.create("demo") {
+                    storeFile = demoProps.getProperty("storeFile")?.let { File(it) }
+                    storePassword = demoProps.getProperty("storePassword")
+                    keyAlias = demoProps.getProperty("keyAlias")
+                    keyPassword = demoProps.getProperty("keyPassword")
+                }
+            }
         }
         release {
             isMinifyEnabled = true
@@ -64,7 +88,7 @@ android {
                 val props = Properties()
                 // ⚠️ 必须用 Reader + UTF-8：Properties.load(InputStream) 按 ISO-8859-1 解，
                 //    路径里的中文用户名（C:/Users/owner/…）会被解成乱码，报
-                //    「Keystore file 'C:\Users\owner\.wz-secret\…' not found」（2026-10-30 现场踩到）。
+                //    「Keystore file '<USER_HOME>\.wz-secret\…' not found」（2026-10-30 现场踩到）。
                 propsFile.reader(Charsets.UTF_8).use { props.load(it) }
                 signingConfig = signingConfigs.create("release") {
                     storeFile = props.getProperty("storeFile")?.let { File(it) }

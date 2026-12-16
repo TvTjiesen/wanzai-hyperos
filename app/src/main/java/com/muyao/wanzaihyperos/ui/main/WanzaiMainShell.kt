@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
@@ -23,16 +24,29 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Rect
+
 import com.muyao.wanzaihyperos.app.AppGraph
 import com.muyao.wanzaihyperos.ui.AppUiState
 import com.muyao.wanzaihyperos.ui.design.AppColors
 import com.muyao.wanzaihyperos.ui.design.containerBackground
+import com.muyao.wanzaihyperos.ui.home.HomePreviewSnapshotKey
+import com.muyao.wanzaihyperos.ui.home.HomePreviewSnapshotStore
 import com.muyao.wanzaihyperos.ui.home.colorAt
 import com.muyao.wanzaihyperos.ui.design.Motion
 import com.muyao.wanzaihyperos.ui.design.glass.GlassTheme
@@ -62,8 +76,28 @@ import io.github.neoruaa.glasmio.glass.trackBackdropPosition
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import com.muyao.wanzaihyperos.ui.design.liquid.GlasmioSearchButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
+import com.muyao.wanzaihyperos.ui.main.pages.homeFreezeWhile
+
+// Only the moving seam is softened. Pixels outside the edge band are unchanged.
+private const val PAGE_EDGE_SHADER = """
+uniform shader page;
+uniform float edge;
+uniform float radius;
+half4 main(float2 pos) {
+    float distanceToEdge = abs(pos.x - edge);
+    half4 pixel = page.eval(pos);
+    if (distanceToEdge >= 3.0 * radius) return pixel;
+    float strength = 1.0 - smoothstep(0.0, 3.0 * radius, distanceToEdge);
+    float2 dx = float2(strength * radius * (edge > 0.0 ? -1.0 : 1.0), 0.0);
+    float2 dy = float2(0.0, strength * radius * 0.5);
+    half4 blur = (pixel * 2.0 + page.eval(pos + dx) + page.eval(pos + dx * 0.5 + dy) + page.eval(pos + dx * 0.5 - dy)) * 0.2;
+    return blur * (1.0 - 0.16 * strength);
+}
+"""
 
 /**
  * 标准 HorizontalPager 统一拖动、底栏与外部选页，顶栏/底栏是固定的单实例兄弟节点。
@@ -115,11 +149,7 @@ fun WanzaiMainShell(
      * 首页卡片原位展开到详情路由的运动状态；根导航与首页共用。
      */
     onHomeMorphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
-    /** 「消息」那颗 tab 上的未读数。0 = 不画角标。
-     *
-     * 只收一个 Int 而不是 CountValue：底栏的职责就是画一个数，
-     * 「未知」在根导航那一层已经折成 0 了（不画 0 也不画问号）。
-     */
+    /** 兼容宿主参数；底栏 badge 固定为 0。 */
     unreadCount: Int = 0,
     /** 返回栈深度：设置页的账号聚合行要按它重算（见 `SettingsSectionPage.refreshKey`）。 */
     navDepth: Int = 0,
@@ -145,11 +175,50 @@ fun WanzaiMainShell(
      * 它只改這台手機怎麼顯示，不屬於任何板塊；蓋住底欄是刻意的
      * （否則他會以為還在板塊裡、卻點不動）。
      */
-    var showAppearance by remember { mutableStateOf(false) }
-    // 返工总单 A4：节次时间表从设置项内联展开改成独立页（与外观/辅助显示同一套覆盖层）。
-    var showPeriods by remember { mutableStateOf(false) }
-    // 返工总单 A5：上课提醒独立页。
-    var showReminders by remember { mutableStateOf(false) }
+    var secondaryStack by rememberSaveable(
+        stateSaver = listSaver<List<ShellSecondaryPage>, String>(
+            save = { stack -> stack.map { it.name } },
+            restore = { names ->
+                names.mapNotNull { name -> ShellSecondaryPage.entries.firstOrNull { it.name == name } }
+            },
+        ),
+    ) { mutableStateOf<List<ShellSecondaryPage>>(emptyList()) }
+    fun openSecondary(page: ShellSecondaryPage, replaceTop: Boolean = false) {
+        secondaryStack = (if (replaceTop) secondaryStack.dropLast(1) else secondaryStack) + page
+    }
+    fun closeSecondary(page: ShellSecondaryPage) {
+        val index = secondaryStack.lastIndexOf(page)
+        if (index >= 0) secondaryStack = secondaryStack.take(index)
+    }
+    var appearanceBackBlocked by remember { mutableStateOf(false) }
+    var appearanceMorphOrigin by remember { mutableStateOf<Rect?>(null) }
+    val searchActive = com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.origin != null
+    LaunchedEffect(uiState.requestedShellOverlay) {
+        when (uiState.requestedShellOverlay) {
+            "appearance" -> {
+                appearanceMorphOrigin = null
+                openSecondary(ShellSecondaryPage.Appearance, replaceTop = true)
+                uiState.requestedShellOverlay = null
+            }
+            "font" -> {
+                openSecondary(ShellSecondaryPage.Font, replaceTop = true)
+                uiState.requestedShellOverlay = null
+            }
+            "language" -> {
+                openSecondary(ShellSecondaryPage.Language, replaceTop = true)
+                uiState.requestedShellOverlay = null
+            }
+            "periods" -> {
+                openSecondary(ShellSecondaryPage.Periods, replaceTop = true)
+                uiState.requestedShellOverlay = null
+            }
+            "reminders" -> {
+                openSecondary(ShellSecondaryPage.Reminders, replaceTop = true)
+                uiState.requestedShellOverlay = null
+            }
+            else -> Unit
+        }
+    }
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -165,10 +234,19 @@ fun WanzaiMainShell(
         selectionJob?.cancel()
         selectionJob = selectionScope.launch {
             try {
-                if (motion.canMove) pagerState.animateScrollToPage(page)
-                else pagerState.scrollToPage(page)
+                if (motion.canMove) {
+                    // Keep every tab change on one cancellable motion path. A fast tap from a
+                    // non-adjacent tab must not fall through to an instant jump/flash.
+                    pagerState.animateScrollToPage(page, animationSpec = spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 420f))
+                } else {
+                    pagerState.scrollToPage(page)
+                }
             } finally {
-                if (generation == selectionGeneration) requestedPage = null
+                withContext(NonCancellable) {
+                    if (generation == selectionGeneration) {
+                        requestedPage = null
+                    }
+                }
             }
         }
     }
@@ -215,15 +293,20 @@ fun WanzaiMainShell(
 
     val pageChromes = remember { MainSection.entries.map { PageChrome() } }
     val chrome = pageChromes[section]
-    val overlaysVisible = showAppearance || showPeriods || showReminders
+    val baseOverlaysVisible = secondaryStack.isNotEmpty() || navDepth > 1
+    val overlaysVisible = baseOverlaysVisible || searchActive
+    BackHandler(enabled = navDepth == 1 && !overlaysVisible && section != 0) {
+        uiState.selectedTab = 0
+        selectPage(0)
+    }
 
     // 未读角标只挂在「消息」那颗上（MainSection.Notify），其余恒 0。
-    val barItems = remember(unreadCount, UiPrefs.themeCustomization.showNavigationBadges) {
+    val barItems = remember(UiPrefs.themeCustomization.showNavigationBadges) {
         MainSection.entries.map {
             GlassNavItem(
                 label = it.label,
                 iconRes = it.iconRes,
-                badge = if (it == MainSection.Notify && UiPrefs.themeCustomization.showNavigationBadges) unreadCount else 0,
+                badge = 0,
             )
         }
     }
@@ -238,8 +321,76 @@ fun WanzaiMainShell(
     GlassTheme(material = LocalBarMaterial.current) {
         // 在场页面的采样层；底栏读它的 value（不是直接持有，避免两页抢一份）。
         val activeBackdrop = remember { mutableStateOf<LayerBackdrop?>(null) }
+        val freezeShellUnderOverlay = baseOverlaysVisible ||
+            (searchActive && com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == true)
+        var luminanceSamplingEnabled by remember { mutableStateOf(!freezeShellUnderOverlay) }
+        LaunchedEffect(freezeShellUnderOverlay) {
+            if (freezeShellUnderOverlay) {
+                luminanceSamplingEnabled = false
+            } else {
+                kotlinx.coroutines.delay(140L)
+                luminanceSamplingEnabled = true
+            }
+        }
+        val shellFreezeKey = Triple(section, UiPrefs.wallpaperRev, Triple(UiPrefs.glassMode, isDark, UiPrefs.containerStyle))
+        val homeSnapshotLayer = rememberGraphicsLayer()
+        val snapshotKey = HomePreviewSnapshotKey(
+            appearance = UiPrefs.appearanceSnapshot(),
+            wallpaperRevision = UiPrefs.wallpaperRev,
+        )
+        val canCaptureHomeSnapshot = section == MainSection.Home.ordinal &&
+            pagerState.settledPage == MainSection.Home.ordinal &&
+            !pagerState.isScrollInProgress &&
+            requestedPage == null &&
+            !overlaysVisible &&
+            !freezeShellUnderOverlay
+        LaunchedEffect(snapshotKey, canCaptureHomeSnapshot) {
+            if (!canCaptureHomeSnapshot) return@LaunchedEffect
+            kotlinx.coroutines.delay(350L)
+            val captured = runCatching {
+                if (homeSnapshotLayer.size.width > 0 && homeSnapshotLayer.size.height > 0) {
+                    homeSnapshotLayer.toImageBitmap()
+                } else null
+            }.getOrNull()
+            if (captured != null && captured.width > 0 && captured.height > 0) {
+                HomePreviewSnapshotStore.update(captured, snapshotKey)
+            }
+        }
+        fun captureHomeSnapshotIfNeeded() {
+            if (!canCaptureHomeSnapshot) return
+            if (HomePreviewSnapshotStore.bitmap.value != null && HomePreviewSnapshotStore.key.value == snapshotKey) return
+            val keyAtTap = snapshotKey
+            selectionScope.launch {
+                val captured = runCatching {
+                    if (homeSnapshotLayer.size.width > 0 && homeSnapshotLayer.size.height > 0) {
+                        homeSnapshotLayer.toImageBitmap()
+                    } else null
+                }.getOrNull()
+                if (captured != null && captured.width > 0 && captured.height > 0) {
+                    HomePreviewSnapshotStore.update(captured, keyAtTap)
+                }
+            }
+        }
 
         Box(modifier = modifier.fillMaxSize()) {
+            CompositionLocalProvider(
+                io.github.neoruaa.glasmio.glass.render.LocalBackdropLuminanceSamplingEnabled provides luminanceSamplingEnabled,
+            ) {
+            Box(Modifier.fillMaxSize().homeFreezeWhile(freezeShellUnderOverlay, shellFreezeKey)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (canCaptureHomeSnapshot && size.width >= 1f && size.height >= 1f) {
+                            homeSnapshotLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(homeSnapshotLayer)
+                        } else {
+                            drawContent()
+                        }
+                    },
+            ) {
             // ── 顶栏：参考那份 IosTopBar（大标题 + 渐变纱 + 存活判定）──
             //
             // 折叠进度由页面写进 `chrome.progress`。本工程的页面目前还没接
@@ -271,7 +422,7 @@ fun WanzaiMainShell(
                         state = pagerState,
                         snapPositionalThreshold = if (iosLike) .35f else .5f,
                         snapAnimationSpec = if (iosLike) androidx.compose.animation.core.spring(
-                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 550f,
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = Motion.OVERLAY_IN_STIFFNESS,
                         ) else androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
                     ),
                     overscrollEffect = null,
@@ -280,7 +431,9 @@ fun WanzaiMainShell(
                 // 层与 page key 同寿命，不能让邻页共用录制对象。
                 val pageBackdrop = rememberLayerBackdrop()
                 val isCurrent = s == pagerState.currentPage
-                val recordEnabled = !recorderOff && isCurrent && !overlaysVisible
+                val returnFrameReady = searchActive &&
+                    com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == false
+                val recordEnabled = !recorderOff && isCurrent && (!overlaysVisible || returnFrameReady)
                 val sampleReady = remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }
                 LaunchedEffect(pageBackdrop, recordEnabled) {
                     if (recordEnabled) {
@@ -302,14 +455,29 @@ fun WanzaiMainShell(
                 // 「在场」按**这一份内容自己的板块**判：切换过渡期间，离场页的
                 // pilot 必须停写 chrome.progress，否则两页会抢同一根顶栏。
                 CompositionLocalProvider(
-                    LocalPageActive provides (s == pagerState.settledPage && !pagerState.isScrollInProgress && !overlaysVisible),
-                    LocalPageVisible provides (s == pagerState.settledPage && !overlaysVisible),
+                    LocalPageActive provides (s == pagerState.settledPage && !pagerState.isScrollInProgress &&
+                        (!overlaysVisible || returnFrameReady)),
+                    LocalPageVisible provides (s == pagerState.settledPage && (!overlaysVisible || returnFrameReady)),
                     LocalPageChrome provides pageChromes[s],
                     LocalLargeTitle provides MainSection.entries[s].label,
                 ) {
+                val softEdges = motion.canMove && !motion.highContrast && motion.glassIsTranslucent &&
+                    UiPrefs.glassMode != "off" && customization.glassQuality != "off"
+                val edgeShader = remember(softEdges) { if (softEdges) android.graphics.RuntimeShader(PAGE_EDGE_SHADER) else null }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val pageOffset = ((pagerState.currentPage - s) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                            val edgeFraction = (2f * kotlin.math.abs(pageOffset)).coerceAtMost(1f)
+                            clip = softEdges && pagerState.isScrollInProgress && edgeFraction > 0.002f
+                            shape = if (clip) androidx.compose.foundation.shape.RoundedCornerShape((18f * edgeFraction).dp) else RectangleShape
+                            renderEffect = if (clip && edgeShader != null) {
+                                edgeShader.setFloatUniform("edge", if (pageOffset > 0f) size.width else 0f)
+                                edgeShader.setFloatUniform("radius", edgeFraction * 8f * density)
+                                android.graphics.RenderEffect.createRuntimeShaderEffect(edgeShader, "page").asComposeRenderEffect()
+                            } else null
+                        }
                         .then(if (recordEnabled)
                             Modifier.layerBackdrop(pageBackdrop).trackBackdropPosition(pageBackdrop)
                         else Modifier)
@@ -321,14 +489,25 @@ fun WanzaiMainShell(
                         when (MainSection.entries[s]) {
                             MainSection.Home -> HomeSectionPage(
                                 graph = graph,
-                                onOpenJw = onOpenJw,
+                                onOpenJw = { onHomeMorphState?.open("Route.Jw"); onOpenJw() },
                                 onOpenTimetable = onOpenTimetable,
-                                onOpenTodos = onOpenTodos,
+                                onOpenTodos = { onHomeMorphState?.open("Route.TodoBoard"); onOpenTodos() },
                                 onOpenMessages = onOpenMessages,
-                                onOpenRollcall = onOpenRollcall,
-                                onOpenAppearance = { showAppearance = true },
-                                onOpenSzty = onOpenSzty,
+                                onOpenRollcall = { onHomeMorphState?.open("Route.Rollcall"); onOpenRollcall() },
+                                onOpenAppearance = {
+                                    captureHomeSnapshotIfNeeded()
+                                    appearanceMorphOrigin = onHomeMorphState?.originBounds("quick-appearance")
+                                    onHomeMorphState?.settled()
+                                    openSecondary(ShellSecondaryPage.Appearance, replaceTop = true)
+                                },
+                                onOpenSzty = { onHomeMorphState?.open("Route.Szty"); onOpenSzty() },
+                                onOpenScan = { onHomeMorphState?.open("Route.Scanner"); onOpenScan() },
+                                onOpenSearch = { onHomeMorphState?.clearPending(); onOpenSearch() },
+                                onOpenTron = { onHomeMorphState?.open("Route.TronHome"); onOpenTron() },
+                                onOpenZhgy = { onHomeMorphState?.open("Route.Zhgy"); onOpenZhgy() },
+                                onOpenApps = { uiState.selectedTab = MainSection.Apps.ordinal },
                                 morphState = onHomeMorphState,
+                                allowStatusBarIcons = navDepth <= 1,
                             )
 
                             MainSection.Timetable -> TimetableSectionPage(
@@ -336,6 +515,7 @@ fun WanzaiMainShell(
                                 uiState = uiState,
                                 onOpenJw = onOpenJw,
                                 onOpenTron = onOpenTron,
+                                morphState = onHomeMorphState,
                             )
 
                             MainSection.Notify -> NotifySectionPage(
@@ -350,6 +530,7 @@ fun WanzaiMainShell(
                                 onRead = onReadMessage,
                                 onReadAll = onReadAllMessage,
                                 onOpenAccounts = onOpenAccounts,
+                                morphState = onHomeMorphState,
                             )
 
                             MainSection.Apps -> AppsSectionPage(
@@ -357,6 +538,7 @@ fun WanzaiMainShell(
                                 onOpenApp = onOpenApp,
                                 onOpenSearch = onOpenSearch,
                                 onOpenScan = onOpenScan,
+                                morphState = onHomeMorphState,
                             )
 
                             MainSection.Settings -> SettingsSectionPage(
@@ -364,10 +546,19 @@ fun WanzaiMainShell(
                                 uiState = uiState,
                                 onOpenSettings = onOpenSettings,
                                 onOpenLogin = onOpenLogin,
-                                onOpenAppearance = { showAppearance = true },
+                                onOpenAppearance = {
+                                    appearanceMorphOrigin = null
+                                    openSecondary(ShellSecondaryPage.Appearance, replaceTop = true)
+                                },
+                                onOpenFont = {
+                                     openSecondary(ShellSecondaryPage.Font, replaceTop = true)
+                                 },
+                                onOpenLanguage = {
+                                     openSecondary(ShellSecondaryPage.Language, replaceTop = true)
+                                 },
 
-                                onOpenPeriods = { showPeriods = true },
-                                onOpenReminders = { showReminders = true },
+                                onOpenPeriods = { openSecondary(ShellSecondaryPage.Periods, replaceTop = true) },
+                                onOpenReminders = { openSecondary(ShellSecondaryPage.Reminders, replaceTop = true) },
                                 onOpenJw = onOpenJw,
                                 onOpenZhgy = onOpenZhgy,
                                 onOpenSzty = onOpenSzty,
@@ -378,6 +569,7 @@ fun WanzaiMainShell(
                                 onOpenPreferences = onOpenPreferences,
                                 onOpenAccounts = onOpenAccounts,
                                 refreshKey = navDepth,
+                                morphState = onHomeMorphState,
                             )
                         }
                     }
@@ -441,7 +633,7 @@ fun WanzaiMainShell(
                 visible = true,
                 enter = (if (com.muyao.wanzaihyperos.ui.design.rememberMotion().canMove)
                         slideInVertically(
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+                            animationSpec = spring(dampingRatio = Motion.OVERLAY_IN_DAMPING, stiffness = Motion.OVERLAY_IN_STIFFNESS),
                             initialOffsetY = { it },
                         ) else fadeIn()) + fadeIn(tween(160)),
                 exit = slideOutVertically(
@@ -466,144 +658,79 @@ fun WanzaiMainShell(
                         ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) },
                 )
             }
+            }
+            }
+            }
 
-            // ── 外觀子頁：全屏覆蓋，**蓋住底欄與頂欄** ──────────────
-            //
-            // 它只改這台手機怎麼顯示，不屬於任何板塊。做成殼內覆蓋層而不是新路由：
-            // 關掉就回到原來那一頁，不新增 Route、不動根導航。
-            // 進場 240ms / 出場 140ms（出場必須比進場快）；減弱動效時只留淡入。
-            AnimatedVisibility(
-                visible = showAppearance,
-                enter = (if (motion.canMove) {
-                    slideInVertically(
-                        animationSpec = spring(
-                            dampingRatio = Motion.OVERLAY_IN_DAMPING,
-                            stiffness = Motion.OVERLAY_IN_STIFFNESS,
-                        ),
-                        initialOffsetY = { it / 14 },
-                    )
-                } else {
-                    fadeIn(tween(120))
-                }) + fadeIn(tween(200)),
-                exit = (if (motion.canMove) {
-                    slideOutVertically(
-                        animationSpec = spring(
-                            dampingRatio = Motion.OVERLAY_OUT_DAMPING,
-                            stiffness = Motion.OVERLAY_OUT_STIFFNESS,
-                        ),
-                        targetOffsetY = { it / 20 },
-                    )
-                } else {
-                    fadeOut(tween(120))
-                }) + fadeOut(tween(140)),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .align(Alignment.TopStart),
-            ) {
-                CompositionLocalProvider(LocalPageActive provides (showAppearance && !showPeriods && !showReminders)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .containerBackground(isDark),
-                ) {
-                    AppearancePage(
-                        onClose = { showAppearance = false },
-                        graph = graph,
-                        themeMode = uiState.themeMode,
-                        // ★ B4-14（2026-10-23 工单第 13 轮）：这里**只改了运行期状态、没落盘** ⇒
-                        //   杀进程重进就回退（设置页那一份是写盘的，两处行为不一致）。
-                        //   现在与 `SettingsSectionPage` 对齐：改状态 + 写 `UiPrefs`。
-                        onThemeMode = {
-                            uiState.themeMode = it
+            // ── 外观 / 节次 / 提醒子页：外观从首页快捷卡走 Card Morph，从设置页及其余子页走右进左出横滑 ──
+            if (ShellSecondaryPage.Appearance in secondaryStack) {
+                CompositionLocalProvider(LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Appearance)) {
+                    SettingsMotionPage(
+                        enabled = secondaryStack.lastOrNull() == ShellSecondaryPage.Appearance && !appearanceBackBlocked,
+                        useHeroContainer = appearanceMorphOrigin != null,
+                        onClosed = {
+                            appearanceMorphOrigin = null
+                            closeSecondary(ShellSecondaryPage.Appearance)
                         },
-                        onOpenCrop = onOpenCrop,
-                    )
-                }
-                }
-            }
-            // 返工总单 A4：节次时间表独立页。进出场与外观/辅助显示完全一致 ——
-            // 它们是同一族「设置里的二级页」，切过去不该像换了个应用。
-            AnimatedVisibility(
-                visible = showPeriods,
-                enter = (if (motion.canMove) {
-                    slideInVertically(
-                        animationSpec = spring(
-                            dampingRatio = Motion.OVERLAY_IN_DAMPING,
-                            stiffness = Motion.OVERLAY_IN_STIFFNESS,
-                        ),
-                        initialOffsetY = { it / 14 },
-                    )
-                } else {
-                    fadeIn(tween(120))
-                }) + fadeIn(tween(200)),
-                exit = (if (motion.canMove) {
-                    slideOutVertically(
-                        animationSpec = spring(
-                            dampingRatio = Motion.OVERLAY_OUT_DAMPING,
-                            stiffness = Motion.OVERLAY_OUT_STIFFNESS,
-                        ),
-                        targetOffsetY = { it / 20 },
-                    )
-                } else {
-                    fadeOut(tween(120))
-                }) + fadeOut(tween(140)),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .align(Alignment.TopStart),
-            ) {
-                CompositionLocalProvider(LocalPageActive provides (showPeriods && !showReminders)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .containerBackground(isDark),
-                ) {
-                    com.muyao.wanzaihyperos.ui.main.pages.PeriodsPage(
-                        onClose = { showPeriods = false },
-                        onSearch = onOpenSearch,
-                    )
-                }
+                    ) { close, settled ->
+                        AppearancePage(
+                            onClose = close,
+                            graph = graph,
+                            themeMode = uiState.themeMode,
+                            // ★ B4-14（2026-10-23 工单第 13 轮）：改状态 + 写 UiPrefs。
+                            onThemeMode = {
+                                uiState.themeMode = it
+                            },
+                            onOpenCrop = onOpenCrop,
+                            enterSettled = settled,
+                            onBackBlockedChange = { appearanceBackBlocked = it },
+                            heroOriginBounds = appearanceMorphOrigin,
+                        )
+                    }
                 }
             }
-            // 返工总单 A5：上课提醒独立页（三级：首屏一行 → 本页 → 折叠诊断）。
-            AnimatedVisibility(
-                visible = showReminders,
-                enter = (if (motion.canMove) {
-                    slideInVertically(
-                        animationSpec = spring(
-                            dampingRatio = Motion.OVERLAY_IN_DAMPING,
-                            stiffness = Motion.OVERLAY_IN_STIFFNESS,
-                        ),
-                        initialOffsetY = { it / 14 },
-                    )
-                } else {
-                    fadeIn(tween(120))
-                }) + fadeIn(tween(200)),
-                exit = (if (motion.canMove) {
-                    slideOutVertically(
-                        animationSpec = spring(
-                            dampingRatio = Motion.OVERLAY_OUT_DAMPING,
-                            stiffness = Motion.OVERLAY_OUT_STIFFNESS,
-                        ),
-                        targetOffsetY = { it / 20 },
-                    )
-                } else {
-                    fadeOut(tween(120))
-                }) + fadeOut(tween(140)),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .align(Alignment.TopStart),
-            ) {
-                CompositionLocalProvider(LocalPageActive provides showReminders) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .containerBackground(isDark),
-                ) {
-                    com.muyao.wanzaihyperos.ui.main.pages.RemindersPage(
-                        onClose = { showReminders = false },
-                        onSearch = onOpenSearch,
-                    )
+            if (ShellSecondaryPage.Font in secondaryStack) {
+                CompositionLocalProvider(LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Font)) {
+                    SettingsMotionPage(
+                        enabled = secondaryStack.lastOrNull() == ShellSecondaryPage.Font,
+                        onClosed = { closeSecondary(ShellSecondaryPage.Font) },
+                    ) { close, _ ->
+                        com.muyao.wanzaihyperos.ui.main.pages.FontSettingsPage(onClose = close)
+                    }
                 }
+            }
+            if (ShellSecondaryPage.Language in secondaryStack) {
+                CompositionLocalProvider(LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Language)) {
+                    SettingsMotionPage(
+                        enabled = secondaryStack.lastOrNull() == ShellSecondaryPage.Language,
+                        onClosed = { closeSecondary(ShellSecondaryPage.Language) },
+                    ) { close, _ ->
+                        com.muyao.wanzaihyperos.ui.main.pages.LanguageSettingsPage(onClose = close)
+                    }
+                }
+            }
+            if (ShellSecondaryPage.Periods in secondaryStack) {
+                CompositionLocalProvider(LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Periods)) {
+                    SettingsMotionPage(
+                        enabled = secondaryStack.lastOrNull() == ShellSecondaryPage.Periods,
+                        onClosed = { closeSecondary(ShellSecondaryPage.Periods) },
+                    ) { close, _ ->
+                        com.muyao.wanzaihyperos.ui.main.pages.PeriodsPage(
+                            onClose = close, onSearch = onOpenSearch,
+                        )
+                    }
+                }
+            }
+            if (ShellSecondaryPage.Reminders in secondaryStack) {
+                CompositionLocalProvider(LocalPageActive provides (secondaryStack.lastOrNull() == ShellSecondaryPage.Reminders)) {
+                    SettingsMotionPage(
+                        enabled = secondaryStack.lastOrNull() == ShellSecondaryPage.Reminders,
+                        onClosed = { closeSecondary(ShellSecondaryPage.Reminders) },
+                    ) { close, _ ->
+                        com.muyao.wanzaihyperos.ui.main.pages.RemindersPage(
+                            onClose = close, onSearch = onOpenSearch,
+                        )
+                    }
                 }
             }
         }

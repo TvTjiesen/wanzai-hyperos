@@ -68,7 +68,7 @@ class ThemeEntryGuardTest {
     fun `外观页那一个入口还接得死`() {
         val page = File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt")
         assertTrue("找不到外观页", page.isFile)
-        val code = SourceScan.stripComments(page.readText(Charsets.UTF_8))
+        val code = TestI18nSource.resolveZhCn(SourceScan.stripComments(page.readText(Charsets.UTF_8)))
         assertTrue("外观页没有明暗三档", "跟随系统" in code && "浅色" in code && "深色" in code)
         assertTrue("外观页的明暗档没落到 theme 上", "current.copy(theme = id)" in code)
         assertTrue("外观页的 theme 变更必须继续走 onThemeMode", "onThemeMode(appearanceTheme(next.theme))" in code)

@@ -10,6 +10,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.muyao.wanzaihyperos.MainActivity
 import com.muyao.wanzaihyperos.data.UiPrefs
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 闹钟响了 → 弹一条通知。
@@ -54,6 +56,7 @@ internal object ClassReminderNotifier {
     private const val CHANNEL_ID = "class_reminder"
 
     fun show(context: Context, name: String, start: String, period: String, room: String) {
+        com.muyao.wanzaihyperos.data.AppI18n.bind(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         ensureChannel(manager)
 
@@ -70,15 +73,28 @@ internal object ClassReminderNotifier {
         val private = UiPrefs.reminderPrivate
         val quiet = UiPrefs.inQuietHours(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
 
-        val title = if (private) "即将上课" else name
+        if (UiPrefs.liveIslandEnabled) {
+            val posted = LiveIslandNotifier.showClassCountdown(
+                context = context,
+                name = name,
+                start = start,
+                period = period,
+                room = room,
+                privateMode = private,
+                quiet = quiet,
+            )
+            if (posted) return
+        }
+
+        val title = if (private) AppI18n.s(R.string.i18n_data_rem_0001) else name
         val body = if (private) {
             buildString {
-                append(if (start.isNotBlank()) "$start 有一节课" else "有一节课")
-                append(" · 打开「柒合院」看是哪一门")
+                append(if (start.isNotBlank()) AppI18n.f(R.string.i18n_data_rem_0002, start) else AppI18n.s(R.string.i18n_data_rem_0003))
+                append(AppI18n.s(R.string.i18n_data_rem_0004))
             }
         } else {
             buildString {
-                if (start.isNotBlank()) append(start).append(" 上课")
+                if (start.isNotBlank()) append(start).append(AppI18n.s(R.string.i18n_data_rem_0005))
                 if (period.isNotBlank()) {
                     if (isNotEmpty()) append(" · ")
                     append(period)
@@ -119,8 +135,8 @@ internal object ClassReminderNotifier {
     private fun ensureChannel(manager: NotificationManager) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(CHANNEL_ID, "上课提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "上课前提醒你哪门课、几点、哪间教室"
+        val channel = NotificationChannel(CHANNEL_ID, AppI18n.s(R.string.i18n_data_rem_0006), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = AppI18n.s(R.string.i18n_data_rem_0007)
         }
         manager.createNotificationChannel(channel)
     }

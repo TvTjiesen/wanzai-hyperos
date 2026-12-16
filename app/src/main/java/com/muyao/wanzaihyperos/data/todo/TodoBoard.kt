@@ -3,6 +3,8 @@ package com.muyao.wanzaihyperos.data.todo
 import com.muyao.wanzaihyperos.data.cjh52.Cjh52Notice
 import com.muyao.wanzaihyperos.data.portal.PortalBill
 import com.muyao.wanzaihyperos.data.tronclass.TronTodo
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 多來源待辦（B6）。
@@ -34,12 +36,19 @@ import com.muyao.wanzaihyperos.data.tronclass.TronTodo
  */
 
 /** 待辦的來源。 */
-enum class TodoSource(val label: String) {
+enum class TodoSource {
     /** 學在城院的作業（TronClass）。 */
-    TRONCLASS("学在城院 · 作业"),
+    TRONCLASS,
 
     /** 門戶的流程審批。 */
-    PORTAL("门户 · 审批"),
+    PORTAL,
+    ;
+
+    val label: String
+        get() = when (this) {
+            TRONCLASS -> AppI18n.s(R.string.i18n_data_todo_0001)
+            PORTAL -> AppI18n.s(R.string.i18n_data_todo_0002)
+        }
 }
 
 /**
@@ -213,7 +222,7 @@ object TodoBoardBuilder {
                     source = r.source,
                     items = emptyList(),
                     total = null,
-                    error = r.error ?: "取数失败",
+                    error = r.error ?: AppI18n.s(R.string.i18n_data_jw_0015),
                 )
             } else {
                 TodoGroup(

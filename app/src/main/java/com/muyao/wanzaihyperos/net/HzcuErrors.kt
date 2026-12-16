@@ -1,5 +1,8 @@
 package com.muyao.wanzaihyperos.net
 
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
+
 /**
  * 城院网络层的错误模型。**唯一一份** —— 别处不许各写一套 try/catch 文案。
  *
@@ -44,7 +47,7 @@ sealed class HzcuException(
                 guard++
             }
             val inner = deepest.message?.let { safeRequestText(it, 160) }
-            val head = safeRequestText(message?.takeIf { it.isNotBlank() } ?: "请求失败", 160)
+            val head = safeRequestText(message?.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.i18n_net_0012), 160)
             val tail = if (deepest === this) ""
             else " · ${deepest.javaClass.simpleName}${inner?.let { ": $it" } ?: ""}"
             val safeDetails = details?.let { safeRequestText(it, 120) }
@@ -83,19 +86,19 @@ sealed class HzcuException(
         requestUri: String,
         val summary: String,
     ) : HzcuException(
-        "HTTP $statusCode ${Redaction.sanitizedRequestUri(requestUri)}；响应摘要 ${safeRequestText(summary, 120)}",
+        AppI18n.f(R.string.i18n_net_0013, statusCode, Redaction.sanitizedRequestUri(requestUri), safeRequestText(summary, 120)),
     )
 
     /** 连不上 / DNS 失败 / TLS 失败 / 连接被重置。**不是**登录失效。 */
     class Transport(
-        message: String = "网络连接失败",
+        message: String = AppI18n.s(R.string.i18n_net_0014),
         details: String? = null,
         cause: Throwable? = null,
     ) : HzcuException(message, details, cause)
 
     /** 超时。与 [Transport] 分开，因为「重试」对超时的收益更高。 */
     class RequestTimeout(
-        message: String = "请求超时",
+        message: String = AppI18n.s(R.string.i18n_net_0015),
         details: String? = null,
         cause: Throwable? = null,
     ) : HzcuException(message, details, cause)
@@ -134,9 +137,9 @@ sealed class HzcuException(
         val chain: List<String>,
         cause: Throwable? = null,
     ) : HzcuException(
-        message = "统一身份认证已通过，但没能取到门户令牌",
+        message = AppI18n.s(R.string.i18n_net_0016),
         details = buildString {
-            append("这不是密码错误，是“token 从哪取”这一环尚未证实。\n跳转链（已脱敏，无凭据）：")
+            append(AppI18n.s(R.string.i18n_net_0017))
             chain.forEach { append('\n').append(it) }
         },
         cause = cause,
@@ -147,7 +150,7 @@ sealed class HzcuException(
      * **只带 op 与错误码**：`KeyStoreException.message` 这类文本可能回显存储值。
      */
     class Storage(val op: String, val code: String) :
-        HzcuException("secure storage $op 失败：$code")
+        HzcuException(AppI18n.f(R.string.i18n_net_0018, op, code))
 }
 
 /** 是不是「要重新登录」这一类。 */
@@ -197,12 +200,12 @@ val HzcuException?.isCredentialRejected: Boolean
  * `details` 只进诊断日志（且同样已脱敏）。
  */
 fun Throwable?.shortErrorText(): String = when (this) {
-    null -> "未知错误"
-    is HzcuException -> safeRequestText(message?.takeIf { it.isNotBlank() } ?: "请求失败", 160)
-    is java.net.SocketTimeoutException -> "请求超时"
-    is java.net.UnknownHostException -> "网络连接失败"
-    is java.io.IOException -> "网络连接失败"
-    is kotlinx.serialization.SerializationException -> "返回数据格式异常"
-    is IllegalStateException -> "请求状态异常"
-    else -> "请求失败"
+    null -> AppI18n.s(R.string.i18n_net_0019)
+    is HzcuException -> safeRequestText(message?.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.i18n_net_0012), 160)
+    is java.net.SocketTimeoutException -> AppI18n.s(R.string.i18n_net_0015)
+    is java.net.UnknownHostException -> AppI18n.s(R.string.i18n_net_0014)
+    is java.io.IOException -> AppI18n.s(R.string.i18n_net_0014)
+    is kotlinx.serialization.SerializationException -> AppI18n.s(R.string.i18n_net_0020)
+    is IllegalStateException -> AppI18n.s(R.string.i18n_net_0021)
+    else -> AppI18n.s(R.string.i18n_net_0012)
 }

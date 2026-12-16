@@ -3,6 +3,8 @@ package com.muyao.wanzaihyperos.net
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 门户业务接口。**所有门户调用的唯一入口**（除 CAS 登录外）。
@@ -41,14 +43,14 @@ class PortalApi(private val client: HzcuClient) {
     suspend fun fetchCatalog(): HzcuResponse = client.portalPost(
         path = HzcuEndpoints.PORTAL_APP_GROUP_PATH,
         fields = emptyMap(),
-        context = "应用目录",
+        context = AppI18n.s(R.string.i18n_net_0022),
     )
 
     /** 我的常用应用（首页宫格）。**form**。 */
     suspend fun fetchFrequentApps(): HzcuResponse = client.portalPost(
         path = HzcuEndpoints.PORTAL_FREQUENT_APPS_PATH,
         fields = emptyMap(),
-        context = "常用应用",
+        context = AppI18n.s(R.string.i18n_net_0023),
     )
 
     /**
@@ -72,7 +74,7 @@ class PortalApi(private val client: HzcuClient) {
             put("pageindex", pageIndex)
             put("pagesize", pageSize)
         },
-        context = "应用搜索",
+        context = AppI18n.s(R.string.i18n_net_0024),
     )
 
     // ---------------------------------------------------------------------------
@@ -83,7 +85,7 @@ class PortalApi(private val client: HzcuClient) {
     suspend fun fetchUnreadCount(): HzcuResponse = client.portalPost(
         path = HzcuEndpoints.PORTAL_UNREAD_COUNT_PATH,
         fields = emptyMap(),
-        context = "未读数",
+        context = AppI18n.s(R.string.i18n_net_0025),
     )
 
     /**
@@ -94,7 +96,7 @@ class PortalApi(private val client: HzcuClient) {
     suspend fun fetchTodoCounts(): HzcuResponse = client.portalPost(
         path = HzcuEndpoints.PORTAL_TODO_COUNT_PATH,
         fields = emptyMap(),
-        context = "待办计数",
+        context = AppI18n.s(R.string.i18n_net_0026),
     )
 
     // ---------------------------------------------------------------------------
@@ -105,7 +107,7 @@ class PortalApi(private val client: HzcuClient) {
     suspend fun fetchNewsGroups(): HzcuResponse = client.portalPost(
         path = HzcuEndpoints.PORTAL_NEWS_GROUP_PATH,
         fields = emptyMap(),
-        context = "新闻分组",
+        context = AppI18n.s(R.string.i18n_net_0027),
     )
 
     /**
@@ -129,7 +131,7 @@ class PortalApi(private val client: HzcuClient) {
                 put("end", range.last)
                 put("cataid", cataId)
             },
-            context = "新闻列表",
+            context = AppI18n.s(R.string.i18n_net_0028),
         )
     }
 
@@ -144,13 +146,13 @@ class PortalApi(private val client: HzcuClient) {
             put("pageindex", 1)
             put("pagesize", 1000)
         },
-        context = "系统公告",
+        context = AppI18n.s(R.string.i18n_net_0029),
     )
 
     suspend fun fetchBroadcastDetail(id: String): HzcuResponse = client.portalPost(
         path = requireNotNull(HzcuEndpoints.portalBroadcastDetailPath(id)) { "Invalid announcement ID" },
         jsonBody = buildJsonObject {},
-        context = "公告正文",
+        context = AppI18n.s(R.string.i18n_net_0030),
     )
 
     /** 消息分组。**form**，可带 `pageindex` / `pagesize`。 */
@@ -163,7 +165,7 @@ class PortalApi(private val client: HzcuClient) {
             "pageindex" to pageIndex.toString(),
             "pagesize" to pageSize.toString(),
         ),
-        context = "消息分组",
+        context = AppI18n.s(R.string.i18n_net_0031),
     )
 
     /**
@@ -188,7 +190,7 @@ class PortalApi(private val client: HzcuClient) {
             put("page", page)
             put("rows", pageSize)
         },
-        context = "消息列表",
+        context = AppI18n.s(R.string.i18n_net_0032),
     )
 
     /**
@@ -202,7 +204,7 @@ class PortalApi(private val client: HzcuClient) {
      */
     suspend fun markMessageRead(id: String): Boolean {
         val path = HzcuEndpoints.portalMessageReadPath(id) ?: return false
-        client.portalPost(path = path, fields = emptyMap(), context = "消息已读")
+        client.portalPost(path = path, fields = emptyMap(), context = AppI18n.s(R.string.i18n_net_0033))
         return true
     }
 
@@ -219,7 +221,7 @@ class PortalApi(private val client: HzcuClient) {
      */
     suspend fun markAllMessagesRead(group: String): Boolean {
         val path = HzcuEndpoints.portalMessageReadAllPath(group) ?: return false
-        client.portalPost(path = path, fields = emptyMap(), context = "分组全部已读")
+        client.portalPost(path = path, fields = emptyMap(), context = AppI18n.s(R.string.i18n_net_0034))
         return true
     }
 
@@ -278,7 +280,7 @@ class PortalApi(private val client: HzcuClient) {
             put("page", page)
             put("rows", BILL_PAGE_SIZE)
         },
-        context = "我的事务-${bucket.label}",
+        context = AppI18n.f(R.string.i18n_net_0035, bucket.label),
     )
 
     // ---------------------------------------------------------------------------
@@ -298,7 +300,7 @@ class PortalApi(private val client: HzcuClient) {
         val response = client.portalPost(
             path = HzcuEndpoints.PORTAL_TEMPORARY_CODE_PATH,
             fields = emptyMap(),
-            context = "临时码",
+            context = AppI18n.s(R.string.i18n_net_0036),
         )
         return com.muyao.wanzaihyperos.data.portal.PortalParsers.parseTempCode(response.raw)
     }

@@ -12,6 +12,8 @@ import com.muyao.wanzaihyperos.ui.design.HintText
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.SecondaryScaffold
 import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **CJH52 學生服務**（服务目录页）。
@@ -59,81 +61,82 @@ fun CjhHomePage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "CJH52 学生服务",
+        title = AppI18n.s(R.string.i18n_cjh_0006),
         onBack = onBack,
         modifier = modifier,
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "cjh-home-hero") {
                     CjhHero(
                         eyebrow = "CJH52 / SERVICES",
-                        title = "学生服务",
-                        sub = "六个原生阅读页，完整操作保留原站出口。",
+                        title = AppI18n.s(R.string.i18n_cjh_0007),
+                        sub = AppI18n.s(R.string.i18n_cjh_0008),
                     )
                 }
                 item(key = "cjh-home-courses") {
                     CjhRowItem(
-                        title = "我的课程",
+                        title = AppI18n.s(R.string.i18n_app_0017),
                         icon = MarkIcon.App,
-                        meta = "原生摘要 + 完整 Web",
+                        meta = AppI18n.s(R.string.i18n_cjh_0009),
                         arrow = true,
                         onClick = onOpenCourses,
                     )
                 }
                 item(key = "cjh-home-clazz") {
                     CjhRowItem(
-                        title = "我的班级",
+                        title = AppI18n.s(R.string.i18n_demo_0011),
                         icon = MarkIcon.App,
-                        meta = "原生摘要 + 完整 Web",
+                        meta = AppI18n.s(R.string.i18n_cjh_0009),
                         arrow = true,
                         onClick = onOpenClazz,
                     )
                 }
                 item(key = "cjh-home-notices") {
                     CjhRowItem(
-                        title = "日常通知",
+                        title = AppI18n.s(R.string.i18n_demo_0040),
                         icon = MarkIcon.App,
-                        meta = "原生摘要 + 完整 Web",
+                        meta = AppI18n.s(R.string.i18n_cjh_0009),
                         arrow = true,
                         onClick = onOpenNotices,
                     )
                 }
                 item(key = "cjh-home-exams") {
                     CjhRowItem(
-                        title = "我的考试",
+                        title = AppI18n.s(R.string.i18n_demo_0009),
                         icon = MarkIcon.App,
-                        meta = "原生摘要 + 完整 Web",
+                        meta = AppI18n.s(R.string.i18n_cjh_0009),
                         arrow = true,
                         onClick = onOpenExams,
                     )
                 }
                 item(key = "cjh-home-growth") {
                     CjhRowItem(
-                        title = "我的成长",
+                        title = AppI18n.s(R.string.i18n_demo_0012),
                         icon = MarkIcon.App,
-                        meta = "原生摘要 + 完整 Web",
+                        meta = AppI18n.s(R.string.i18n_cjh_0009),
                         arrow = true,
                         onClick = onOpenGrowth,
                     )
                 }
                 item(key = "cjh-home-lectures") {
                     CjhRowItem(
-                        title = "爱讲座",
+                        title = AppI18n.s(R.string.i18n_app_0019),
                         icon = MarkIcon.App,
-                        meta = "原生摘要 + 完整 Web",
+                        meta = AppI18n.s(R.string.i18n_cjh_0009),
                         arrow = true,
                         onClick = onOpenLectures,
                     )
                 }
                 item(key = "cjh-home-hint") {
                     HintText(
-                        "说明：六页都只做「读」；报名、提交、修改这类写操作留在原站，" +
-                            "各页底部的「完整网页版」可直接过去。",
+                        AppI18n.s(R.string.i18n_cjh_0010),
                     )
                 }
             }

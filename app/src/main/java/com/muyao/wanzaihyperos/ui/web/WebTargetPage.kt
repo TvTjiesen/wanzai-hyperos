@@ -32,6 +32,8 @@ import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Composable
 fun WebTargetPage(app: AppGraph, route: Route.Web, onExit: () -> Unit) {
@@ -89,7 +91,7 @@ fun WebTargetPage(app: AppGraph, route: Route.Web, onExit: () -> Unit) {
                     title = route.title,
                     color = Color.Transparent,
                     navigationIcon = {
-                        WanzaiIconButton(label = "返回", onClick = onExit) {
+                        WanzaiIconButton(label = AppI18n.s(R.string.action_back), onClick = onExit) {
                             Icon(MiuixIcons.ChevronBackward, null, tint = MiuixTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
                         }
                     },
@@ -102,15 +104,15 @@ fun WebTargetPage(app: AppGraph, route: Route.Web, onExit: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(when {
-                    route.target.kind == WebTarget.Kind.BLOCKED -> "旧网页或带凭据的链接无法安全恢复，请返回后从应用入口重新打开"
-                    !current -> "账号已退出或切换，请返回后在当前账号重新打开"
-                    loading -> "正在为当前账号准备网页…"
-                    else -> "没能准备网页，请重试（不会使用保存的旧凭据）"
+                    route.target.kind == WebTarget.Kind.BLOCKED -> AppI18n.s(R.string.i18n_ui_0081)
+                    !current -> AppI18n.s(R.string.i18n_ui_0082)
+                    loading -> AppI18n.s(R.string.i18n_ui_0083)
+                    else -> AppI18n.s(R.string.i18n_ui_0084)
                 })
                 if (!loading && current && route.target.kind != WebTarget.Kind.BLOCKED) {
-                    TextButton(onClick = { retry++ }, text = "重试")
+                    TextButton(onClick = { retry++ }, text = AppI18n.s(R.string.action_retry))
                 }
-                TextButton(onClick = onExit, text = "返回")
+                TextButton(onClick = onExit, text = AppI18n.s(R.string.action_back))
             }
         }
     }

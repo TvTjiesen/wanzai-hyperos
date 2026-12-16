@@ -31,28 +31,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-internal fun notifyGroupCountLabel(loaded: Int?, groupUnread: Int?, hasMore: Boolean): String =
-    "已加载 ${loaded?.toString() ?: "—"} 条" +
-        (if (hasMore) " · 还有更多" else "") +
-        " · 当前组未读 ${groupUnread?.toString() ?: "—"}（服务端）"
-
-internal fun notifyHeroLabel(totalUnread: Int?, stale: Boolean, clock: String): String = buildString {
-    if (totalUnread != null) {
-        append("总未读 $totalUnread（服务端）")
-        if (stale) append(" · 上次结果")
-    }
-    if (clock.isNotEmpty()) {
-        if (isNotEmpty()) append(" · ")
-        append(clock)
-    }
-}
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 internal fun notifySearchRangeLabel(source: String, loaded: Int, matches: Int, hasMore: Boolean): String =
-    "在已加载 $loaded 条${source}中" + (if (matches == 0) "无匹配" else "匹配 $matches 条") +
-        (if (hasMore) "；还有后页，可继续加载后查找。" else "；已加载到末页。")
+    if (matches == 0) AppI18n.f(R.string.i18n_redesign_0012, source) else AppI18n.f(R.string.i18n_redesign_0013, matches)
 
 internal fun notifyMatchingMessages(items: List<PortalMessageItem>, query: String): List<PortalMessageItem> =
     items.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) ||
@@ -68,8 +53,8 @@ internal fun notifyMessageDateLabel(items: List<PortalMessageItem>, hasMore: Boo
     val latest = items.mapNotNull { item ->
         runCatching { LocalDate.parse(item.createdDate.trim().take(10)) }.getOrNull()
     }.maxOrNull()
-    val date = latest?.toString() ?: "未知"
-    return (if (hasMore) "已加载通知最新日期：" else "通知最新日期：") + date + " · 检查时间不是通知日期"
+    val date = latest?.toString() ?: AppI18n.s(R.string.i18n_data_tron_0074)
+    return AppI18n.f(R.string.i18n_redesign_0014, date)
 }
 
 /** Only the already-loaded payload is shown. This component has no repository or read callback. */
@@ -91,29 +76,28 @@ fun NotifyLocalFullTextSheet(
                     .background(colors.surface).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("本地全文 · 只读", fontSize = Type.body, fontWeight = Type.weightTitle, color = colors.onSurface)
                 SelectionContainer(Modifier.weight(1f, fill = false)) {
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (onOpenDetail == null) {
-                            Text("没有可打开的学校详情链接。", fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
+                            Text(AppI18n.s(R.string.i18n_redesign_0015), fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
                         }
-                        Text(message.title.ifBlank { "（原标题为空）" }, fontSize = Type.title, fontWeight = Type.weightTitle,
+                        Text(message.title.ifBlank { AppI18n.s(R.string.i18n_redesign_0016) }, fontSize = Type.title, fontWeight = Type.weightTitle,
                             color = colors.onSurface, modifier = Modifier.semantics { heading() })
-                        Text("来源：门户 · ${message.group.ifBlank { "分组未提供" }}", fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
-                        Text("原始日期：${message.createdDate.ifBlank { "未提供" }}", fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
+                        Text(AppI18n.f(R.string.i18n_redesign_0017, message.group.ifBlank { AppI18n.s(R.string.i18n_redesign_0018) }), fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
+                        Text(AppI18n.f(R.string.i18n_redesign_0019, message.createdDate.ifBlank { AppI18n.s(R.string.i18n_redesign_0020) }), fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
                         if (message.lastUpdateDate.isNotBlank()) {
-                            Text("原始更新日期：${message.lastUpdateDate}", fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
+                            Text(AppI18n.f(R.string.i18n_redesign_0021, message.lastUpdateDate), fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
                         }
-                        Text(message.message.ifBlank { "（门户未提供正文）" }, fontSize = Type.body, color = colors.onSurface)
+                        Text(message.message.ifBlank { AppI18n.s(R.string.i18n_redesign_0022) }, fontSize = Type.body, color = colors.onSurface)
                     }
                 }
                 if (onOpenDetail != null) {
-                    TextButton("打开学校详情", onClick = onOpenDetail, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                    TextButton(AppI18n.s(R.string.i18n_redesign_0023), onClick = onOpenDetail, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
                 }
-                TextButton("关闭全文", onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                TextButton(AppI18n.s(R.string.i18n_redesign_0024), onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
             }
         }
     }

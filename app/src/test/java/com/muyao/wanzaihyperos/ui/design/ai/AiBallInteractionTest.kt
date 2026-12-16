@@ -1,5 +1,6 @@
 package com.muyao.wanzaihyperos.ui.design.ai
 
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -109,7 +110,7 @@ class AiBallInteractionTest {
     }
 
     @Test fun productionWiringClaimsOnlyConfirmedHoldAndKeepsSingleAnimationOwner() {
-        val source = File("src/main/java/com/muyao/wanzaihyperos/ui/design/ai/AiBall.kt").readText()
+        val source = TestI18nSource.resolveZhCn(File("src/main/java/com/muyao/wanzaihyperos/ui/design/ai/AiBall.kt").readText())
         assertTrue(source.contains("PointerEventPass.Initial"))
         assertTrue(source.contains("PointerEventPass.Final"))
         assertTrue(source.contains("requireUnconsumed = true"))
@@ -134,7 +135,7 @@ class AiBallInteractionTest {
         assertTrue(source.contains("val moving = enabled && motion.canMove"))
         assertTrue(source.contains("if (moving) gazeX.value"))
         assertTrue(source.contains("CustomAccessibilityAction(\"让小球转一圈\")"))
-        assertTrue(source.contains("AiBallStatusTooltip(description, tipAlpha.value)"))
+        assertTrue(source.contains("AiBallStatusTooltip(description) { tipAlpha.value }"))
         assertTrue(source.contains("AiBall.actOnce(shown, gazeX, gazeY, blink)"))
         val parent = File("src/main/java/com/muyao/wanzaihyperos/ui/main/SwipeToSwitchSection.kt").readText()
         assertTrue(parent.indexOf("isPointerCaptured(change.id.value)") < parent.indexOf("dx += change.position.x"))

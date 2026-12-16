@@ -10,6 +10,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
+            android:name=".dev.UiRepairLabActivity"
+            android:exported="true"
+            android:process=":ui_repair_lab"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.muyao.wanzaihyperos.ui_repair_lab"
+            android:label="离线界面验收"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name=".dev.HomeMotionLabActivity"
             android:exported="true"
             android:label="真实首页动效验收(仅模拟器)"

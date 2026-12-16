@@ -12,6 +12,7 @@ import com.muyao.wanzaihyperos.ui.design.glass.glassMechanismFiles
 import com.muyao.wanzaihyperos.ui.design.glass.unglassedSites
 import com.muyao.wanzaihyperos.ui.design.glass.legacyGlassSites
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -42,7 +43,7 @@ class GlassModeWiringTest {
 
     private fun source(name: String): String =
         File(repoRoot, "app/src/main/java/com/muyao/wanzaihyperos/$name")
-            .readText(Charsets.UTF_8).let(SourceScan::stripComments)
+            .readText(Charsets.UTF_8).let(SourceScan::stripComments).let(TestI18nSource::resolveZhCn)
 
     private fun vendor(module: String, name: String): String =
         File(repoRoot, "third_party/glasmio/glasmio-$module/src/main/java/io/github/neoruaa/glasmio/$module/$name")
@@ -71,7 +72,7 @@ class GlassModeWiringTest {
         error("Unclosed function body $name")
     }
 
-    private val drawSite = Regex("""(?<![.\w])(?:GlassSurface|GlasmioSegmentedControl|GlasmioNavigationBar|GlasmioSwitch|GlasmioButton|GlasmioAlertDialog)\s*\(|\.(?:drawBackdrop|drawPlainBackdrop)\s*\(""")
+    private val drawSite = Regex("""(?<![.\w])(?:GlassSurface|GlasmioSegmentedControl|GlasmioNavigationBar|GlasmioSwitch|GlasmioButton|GlasmioSlider|GlasmioIconButton|GlasmioAlertDialog)\s*\(|\.(?:drawBackdrop|drawPlainBackdrop|progressiveBlurBackdrop)\s*\(""")
 
     @Test
     fun `三档映射：减弱透明度永远优先退实底`() {
@@ -299,7 +300,7 @@ class GlassModeWiringTest {
         val appTheme = source("ui/AppTheme.kt")
         val host = source("ui/design/glasmio/WanzaiGlasmioTheme.kt")
         assertTrue("主题根必须包住实际页面", "WanzaiGlasmioHost(themeMode = themeMode, appearanceSettings = appearance)" in appTheme)
-        assertTrue("液态必须同时服从盘中档位和运行时折射偏好", "val glassMode = appearanceSettings?.glass ?: UiPrefs.glassMode" in host && "liquidGlassEnabled = glassMode == \"liquid\" && motion.refractsGlass" in host)
+        assertTrue("液态必须同时服从盘中档位、玻璃质量开关和运行时折射偏好", "val quality = GlassQuality.fromKey(appearanceSettings?.customization?.glassQuality ?: UiPrefs.themeCustomization.glassQuality)" in host && "val glassMode = if (!quality.isLiquidEnabled) \"off\" else (appearanceSettings?.glass ?: UiPrefs.glassMode)" in host && "liquidGlassEnabled = glassMode == \"liquid\" && motion.refractsGlass" in host)
         assertTrue("关闭或减透明必须退实底", "reduceTransparency = glassMode == \"off\" || !motion.glassIsTranslucent" in host)
         assertTrue("计算结果必须传给真正 GlasmioTheme", "appearance = appearance" in host)
         assertTrue("vendor 必须继续提供宿主传入的 appearance", "LocalGlassAppearance provides appearance" in vendor("core", "GlasmioTheme.kt"))
@@ -314,12 +315,14 @@ class GlassModeWiringTest {
             GlassSurfaceId.SearchButton, GlassSurfaceId.SearchReturnCapsule, GlassSurfaceId.HomeFocusCard, GlassSurfaceId.HomeQuickTray, GlassSurfaceId.AppearanceChoice, GlassSurfaceId.WallpaperThumbnail -> "GlassSurface("
             GlassSurfaceId.CommonSwitch -> "GlasmioSwitch("
             GlassSurfaceId.CommonButton -> "GlasmioButton("
+            GlassSurfaceId.CommonSegmentedControl -> "GlasmioSegmentedControl("
             GlassSurfaceId.ScheduleNoticeSelector -> "GlasmioSegmentedControl("
             GlassSurfaceId.ScheduleNoticeActionCue -> "GlassSurface("
             GlassSurfaceId.CommonSlider -> "GlasmioSlider("
             GlassSurfaceId.CommonIconButton -> "GlasmioIconButton("
+            GlassSurfaceId.NavBarDetachedAction -> "GlasmioIconButton("
             GlassSurfaceId.OverlayDialog -> "GlasmioAlertDialog("
-            GlassSurfaceId.TopBarBlur -> "drawPlainBackdrop("
+            GlassSurfaceId.TopBarBlur -> "progressiveBlurBackdrop("
             GlassSurfaceId.SecondaryTopBarBlur -> "progressiveBlurBackdrop("
             else -> error("Unmapped native glass adapter: $face")
         }
@@ -350,7 +353,8 @@ class GlassModeWiringTest {
                 if (face == GlassSurfaceId.SecondaryTopBarBlur) {
                     assertTrue("次级顶栏须使用统一强度且不铺深色渐变", "progressiveBlurBackdrop(source, alpha, radius.coerceIn(0f, 32f).dp)" in code && "if (source == null || !backdropIsLive(source)) return" in code)
                 } else {
-                    assertTrue("顶栏须普通无染色模糊而非深色渐变", "progressiveBackdropBlur((veilBlurDp.coerceIn(0f, 32f) * .55f).dp.toPx())" in code && "backdrop = liveBackdrop" in code && "else Modifier.background(veilBase" !in code)
+                    assertTrue("主顶栏须使用 Glasmio 原生渐变模糊和真实亮度", "progressiveBlurBackdrop(" in code && "backdrop = liveBackdrop" in code && "maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp" in code && "luminanceState = backgroundLuminance" in code)
+                    assertTrue("主顶栏不得用背景色染色", "else Modifier.background(veilBase" !in code)
                     assertFalse("普通顶栏模糊不能替换成实色", "if (solidBand)" in code)
                 }
             }
@@ -369,6 +373,26 @@ class GlassModeWiringTest {
                 val native = functionCode(vendor("ui", "GlassButtons.kt"), "GlasmioButton")
                 assertTrue("button 必须把采样选择交给已审计 renderer", "GlassSurface(" in native && "sampleBackdrop = sampleBackdrop" in native)
                 assertTrue("减动效按钮保持材质与静态点击，不建立弹簧手势", "rememberMotion().canMove" in code && "GlassSurface(" in code && ".clickable(enabled = enabled, role = Role.Button, onClick = onClick)" in code && "ButtonDefaults" !in code)
+            }
+            GlassSurfaceId.CommonSegmentedControl -> {
+                val native = functionCode(vendor("ui", "GlassControls.kt"), "GlasmioSegmentedControl")
+                assertTrue("分段控件按统一材质关闭采样与折射", "LocalGlassAppearance.current" in native &&
+                    "if (!appearance.usesBackdrop) Modifier" in native && "if (appearance.usesRefraction)" in native)
+                assertTrue("原生拖动须提供跨档预览与触觉刻度", "rememberUpdatedState(onPreviewSelected)" in native &&
+                    "lastDetent = currentSelectedIndex" in native && "if (detent != lastDetent)" in native &&
+                    "HapticFeedbackType.TextHandleMove" in native && "currentOnPreviewSelected?.invoke(currentItems[detent].first)" in native)
+                val moving = code.substringAfter("if (rememberMotion().canMove) {").substringBefore("} else {")
+                val resting = code.substringAfter("} else {")
+                assertTrue("动态路径须完整转发选择、预览和内容", "GlasmioSegmentedControl(" in moving &&
+                    "onSelected = onSelected" in moving && "onPreviewSelected = onPreviewSelected" in moving &&
+                    "itemContent = itemContent" in moving && "hapticDetents = true" in moving)
+                assertTrue("静止路径保留真实玻璃材质、选中胶囊与无障碍分组", "GlassSurface(" in resting &&
+                    "shape = CircleShape" in resting && "colors.elevatedBackground" in resting && "selectableGroup()" in resting &&
+                    "selected = isSelected" in resting && "enabled = enabled" in resting && "role = Role.Tab" in resting)
+                assertTrue("静止路径须转发选择、预览与自定义内容", "onSelected(key); onPreviewSelected?.invoke(key)" in resting &&
+                    "itemContent(key, isSelected)" in resting && "contentDescription = label" in resting)
+                assertFalse("静止路径不得建立弹簧手势", "GlasmioSegmentedControl(" in resting || "DampedDragAnimation(" in resting)
+                assertEquals("公共分段绘制配额必须精确相等", face.drawSites, drawSite.findAll(code).count())
             }
             GlassSurfaceId.ScheduleNoticeSelector -> {
                 val native = functionCode(vendor("ui", "GlassControls.kt"), "GlasmioSegmentedControl")
@@ -392,6 +416,11 @@ class GlassModeWiringTest {
                 val native = functionCode(vendor("ui", "GlassButtons.kt"), "GlasmioIconButton")
                 assertTrue("icon button 必须走已审计的 GlassSurface", "GlassSurface(" in native && "sampleBackdrop = sampleBackdrop" in native)
                 assertTrue("图标按钮必须有无文字可读的语义描述", "contentDescription = label" in code)
+            }
+            GlassSurfaceId.NavBarDetachedAction -> {
+                val native = functionCode(vendor("ui", "GlassButtons.kt"), "GlasmioIconButton")
+                assertTrue("分体导航按钮必须走已审计的 GlassSurface", "GlassSurface(" in native && "sampleBackdrop = sampleBackdrop" in native)
+                assertTrue("分体导航按钮必须有无文字可读的语义描述", "contentDescription = detachedItem.label" in code)
             }
             GlassSurfaceId.OverlayDialog -> {
                 val native = vendor("ui", "IosAlerts.kt")
@@ -423,7 +452,7 @@ class GlassModeWiringTest {
         val secondaryBar = source("ui/design/TopVeil.kt")
         assertTrue("主次级顶栏必须共享普通模糊强度", "LocalThemeCustomization.current.topBlur" in secondaryBar && "TopVeil(" in source("ui/design/AppLayout.kt"))
         assertTrue("次级顶栏在样本就绪后使用普通模糊", "progressiveBlurBackdrop(" in secondaryBar && "radius.coerceIn(0f, 32f).dp" in secondaryBar)
-        assertTrue("普通模糊下沿必须渐隐，蒙版不能染黑页面", "BlendMode.DstIn" in topBar && "CompositingStrategy.Offscreen" in topBar && "1f to Color.Transparent" in topBar)
+        assertTrue("主顶栏直接使用 Glasmio 原生渐变模糊并透传背景亮度", "progressiveBlurBackdrop(" in topBar && "backdrop = liveBackdrop" in topBar && "luminanceState = backgroundLuminance" in topBar && "maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp" in topBar)
         assertTrue("背景未就绪不能另铺压暗色带", "else Modifier.background(veilBase" !in topBar)
         assertFalse("顶栏不铺实色遮罩", "if (solidBand)" in topBar)
     }
@@ -477,7 +506,9 @@ class GlassModeWiringTest {
         assertEquals(GlassSurfaceKind.NOT_GLASS, GlassSurfaceId.WallpaperThumbnail.kind)
         assertFalse(drawSite.containsMatchIn(functionCode(page, "AppearanceChoice")))
         assertFalse(drawSite.containsMatchIn(functionCode(page, "WallpaperThumbnail")))
-        assertTrue("当前外观继续驱动真实预览", "WanzaiTheme(AppThemeMode.Light, appearance = current.copy(theme = \"Light\"))" in page)
+        val editor = source("ui/main/pages/WallpaperEditor.kt")
+        assertTrue("静态预览使用真实首页位图快照", "ThemeOverviewPreview(current" in page && "HomePreviewSnapshotStore" in editor)
+        assertFalse("预览不重复挂载首页或假线框", "LiveHomePreview(" in editor || "\"12:30\"" in editor || "GlasmioBackdropHost" in editor)
     }
 
     @Test
@@ -503,7 +534,7 @@ class GlassModeWiringTest {
         assertTrue("公共控件只采真实页面背景", "sampledContent =" in host && "ThemePageBackground(Modifier.fillMaxSize(), isDark, background)" in host && "overlayContent = { content() }" in host)
         assertTrue("采样源不得包含主页面内容或自录制", "sampledColor =" !in host && "layerBackdrop(" !in host && "sampledContent = {\n                com.muyao.wanzaihyperos.ui.home.ThemePageBackground(" in host)
         val nativeHost = functionCode(vendor("glass", "GlassBackdrop.kt"), "BackdropHost")
-        assertTrue("vendor 实底必须停止 recording", "val recordBackdrop = LocalGlassAppearance.current.usesBackdrop" in nativeHost && ".then(if (recordBackdrop) Modifier.layerBackdrop(backdrop)" in nativeHost && "else Modifier)" in nativeHost)
+        assertTrue("vendor 实底必须停止 recording", "val recordBackdrop = LocalGlassAppearance.current.usesBackdrop" in nativeHost && ".then(if (recordBackdrop) Modifier.layerBackdrop(backdrop, reuseContent = reuseContent)" in nativeHost && "else Modifier)" in nativeHost)
         assertTrue("实际 source 和 overlay 必须仍是兄弟层", "sampledContent(backdrop)" in nativeHost && "overlayContent(backdrop)" in nativeHost)
         val shell = source("ui/main/WanzaiMainShell.kt")
         assertTrue("主壳为普通模糊录制当前页，不依赖液态玻璃开关", "val recordEnabled = !recorderOff && isCurrent" in shell)
@@ -536,22 +567,15 @@ class GlassModeWiringTest {
     }
 
     @Test
-    fun `未读未知零不画角标且显示完整真实数量`() {
+    fun `底栏 badge 固定为 0 且 native 仍支持角标绘制`() {
         val root = source("WanzaiRoot.kt")
-        assertTrue("未知数不得伪造为已知统计", "(unreadState.value as? CountValue.Known)?.value" in root && "unreadCount = unreadCount ?: 0" in root)
+        assertTrue("Root 必须向主壳传 0", "unreadCount = 0" in root)
+        assertFalse("Root 不得刷新 unread", "app.unread.refresh" in root)
         val shell = source("ui/main/WanzaiMainShell.kt")
-        assertTrue("仅消息tab拿真实未读", "badge = if (it == MainSection.Notify && UiPrefs.themeCustomization.showNavigationBadges) unreadCount else 0" in shell)
-        assertTrue("native adapter 不得丢弃或伪造 badge", "badge = item.badge.coerceAtLeast(0)" in source("ui/design/liquid/GlassBar.kt"))
+        assertTrue("主壳 badge 必须恒 0", "badge = 0" in shell)
+        assertTrue("native adapter 不得丢弃 badge", "badge = item.badge.coerceAtLeast(0)" in source("ui/design/liquid/GlassBar.kt"))
         val native = vendor("ui", "GlassBottomBar.kt")
-        assertTrue("零/未知必须不画角标", "if (showBadge && item.badge > 0)" in native && "hasSelection && selectedItem.badge > 0" in native)
-        assertTrue("大数必须显示完整未读而非99加", "text = item.badge.toString()," in native && "\"99+\"" !in native)
-        assertTrue("读屏必须仍承载真实未读数", "contentDescription = item.contentDescription +" in native && " 条未读" in native)
-        val tabContent = native.substringAfter("private fun <T> NavigationTabContent(")
-        val glyph = tabContent.substringAfter("val glyphModifier =").substringBefore("if (showBadge && item.badge > 0)")
-        assertTrue("选中滤色只作用于glyph，不能把红底白字角标染成蓝色", "colorFilter = selectedColorFilter?.value" in glyph && "Box(glyphModifier" in glyph)
-        val badge = tabContent.substringAfter("if (showBadge && item.badge > 0)").substringBefore("text = item.label")
-        assertTrue("角标必须独立于滤色glyph层且保持红底白字", "colorFilter" !in badge && "Color.White" in badge && "Color(0xFFD83B47)" in badge)
-        assertTrue("选中角标必须在native lens后单独叠加，不能参与滤色源", native.indexOf("badgeOnly = true") > native.indexOf(".then(indicatorBackdropModifier)") && "showBadge = badgeOnly" in native && "if (badgeOnly) Modifier.alpha(0f)" in tabContent)
+        assertTrue("零 badge 不绘制", "if (showBadge && item.badge > 0)" in native)
     }
 
     /** G-3（第 2 轮 P1#5 的新假开关）：两条键必须一起写，恢复默认不许漏一档。 */

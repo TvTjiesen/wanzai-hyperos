@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院「我的」要展示的個人信息。
@@ -55,9 +57,9 @@ data class TronProfile(
      */
     val roleLabel: String
         get() = when (role.lowercase()) {
-            "student" -> "学生"
-            "teacher" -> "教师"
-            "assistant" -> "助教"
+            "student" -> AppI18n.s(R.string.i18n_demo_0320)
+            "teacher" -> AppI18n.s(R.string.i18n_demo_0319)
+            "assistant" -> AppI18n.s(R.string.i18n_data_tron_0055)
             else -> role.ifBlank { "—" }
         }
 

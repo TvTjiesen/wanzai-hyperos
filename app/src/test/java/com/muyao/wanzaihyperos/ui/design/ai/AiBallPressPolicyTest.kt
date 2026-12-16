@@ -44,8 +44,20 @@ class AiBallPressPolicyTest {
         assertTrue(accessible.contains("autoDismissStatus = true"))
         assertTrue(accessible.contains("aiBallStatusInteraction(interaction)"))
         assertFalse(accessible.contains("interaction.release()"))
-        assertTrue(source.contains("tipAlpha.animateTo(1f"))
+        assertTrue(source.contains("statusTipScene.settleTo(if (open) 1f else 0f"))
+        assertTrue(source.contains("if (statusTipScene == null) tipAlpha.animateTo(target"))
         assertTrue(source.contains("delay(AiBallDrag.TIP_MS)"))
+    }
+
+    @Test fun homepageStatusTooltipUsesPageOwnedSceneProgress() {
+        val ball = File("src/main/java/com/muyao/wanzaihyperos/ui/design/ai/AiBall.kt").readText()
+        val home = File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt").readText()
+        assertTrue(home.contains("val statusTipScene = remember(previewOnly)"))
+        assertTrue(home.contains("statusTipScene = statusTipScene"))
+        assertTrue(ball.contains("snapshotFlow { interaction.action == AiBallAction.HOLD }"))
+        assertTrue(ball.contains("statusTipScene.settleTo(if (open) 1f else 0f"))
+        assertTrue(ball.contains("else if (sceneTipVisible)"))
+        assertTrue(ball.contains("AiBallStatusTooltip(description) { statusTipScene.progress }"))
     }
 
     @Test fun tooltipKeepsPointerAndFocusOnOriginAndNeverScalesText() {

@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院的**簽到**。
@@ -72,17 +74,17 @@ data class TronRollcall(
     /** 使用者看得懂的方式名。認不出來的**原樣顯示**（不編）。 */
     val sourceLabel: String
         get() = when (source) {
-            "manual" -> "老师点名"
-            "number" -> "数字签到"
-            "radar" -> "雷达签到"
-            "roomis" -> "扫码签到"
-            "qr" -> "扫码签到"
-            "qr_rollcall" -> "扫码签到"
-            "self_registration" -> "自助签到"
-            "auto_attendance" -> "自动签到"
-            "merged_rollcall" -> "合并签到"
-            "middle_db" -> "签到"
-            else -> source.ifBlank { "签到" }
+            "manual" -> AppI18n.s(R.string.i18n_data_tron_0027)
+            "number" -> AppI18n.s(R.string.i18n_data_tron_0066)
+            "radar" -> AppI18n.s(R.string.i18n_data_tron_0067)
+            "roomis" -> AppI18n.s(R.string.i18n_data_tron_0068)
+            "qr" -> AppI18n.s(R.string.i18n_data_tron_0068)
+            "qr_rollcall" -> AppI18n.s(R.string.i18n_data_tron_0068)
+            "self_registration" -> AppI18n.s(R.string.i18n_data_tron_0069)
+            "auto_attendance" -> AppI18n.s(R.string.i18n_data_tron_0070)
+            "merged_rollcall" -> AppI18n.s(R.string.i18n_data_tron_0071)
+            "middle_db" -> AppI18n.s(R.string.i18n_data_0059)
+            else -> source.ifBlank { AppI18n.s(R.string.i18n_data_0059) }
         }
 
     /** 我的狀態翻成人話；認不出來原樣顯示。 */
@@ -132,14 +134,14 @@ data class TronRollcall(
      */
     val actionBlockReason: String?
         get() = when {
-            !isOpen && expired -> "这次签到已经截止"
-            !isOpen -> "这次签到没有在进行中，服务端说现在是“${status.ifBlank { "未知" }}”"
-            TronAttendanceStates.isSigned(myStatus) -> "你已经签过了"
+            !isOpen && expired -> AppI18n.s(R.string.i18n_data_tron_0072)
+            !isOpen -> AppI18n.f(R.string.i18n_data_tron_0073, status.ifBlank { AppI18n.s(R.string.i18n_data_tron_0074) })
+            TronAttendanceStates.isSigned(myStatus) -> AppI18n.s(R.string.i18n_data_tron_0075)
             answerKind == null -> when {
-                source.contains("radar", true) -> "雷达签到靠定位/信号自动判定，没有可以点的按钮"
-                source.contains("manual", true) -> "老师手动点名，不需要你这边操作"
-                source.contains("auto", true) -> "系统自动签到，不需要你这边操作"
-                else -> "这种签到类型（${source.ifBlank { "未标明" }}）不支持在 App 里点"
+                source.contains("radar", true) -> AppI18n.s(R.string.i18n_data_tron_0076)
+                source.contains("manual", true) -> AppI18n.s(R.string.i18n_data_tron_0077)
+                source.contains("auto", true) -> AppI18n.s(R.string.i18n_data_tron_0078)
+                else -> AppI18n.f(R.string.i18n_data_tron_0079, source.ifBlank { AppI18n.s(R.string.i18n_data_tron_0080) })
             }
             else -> null
         }
@@ -223,19 +225,19 @@ object TronAttendanceStates {
 
     /** 考勤狀態翻成人話；認不出來回 null（**不編**）。 */
     fun label(value: String): String? = when (value) {
-        "on_call", "on_call_fine" -> "已签到"
-        "on_call_arrive_late" -> "迟到"
-        "on_call_leave_early" -> "早退"
-        "on_call_arrive_late_leave_early" -> "迟到且早退"
-        "on_leave" -> "请假"
-        "on_personal_leave" -> "事假"
-        "on_sick_leave" -> "病假"
-        "on_public_leave" -> "公假"
-        "on_physiological_leave" -> "生理假"
-        "on_funeral_leave" -> "丧假"
-        "on_mental_health_leave" -> "心理健康假"
-        "absent" -> "缺勤"
-        "other" -> "其他"
+        "on_call", "on_call_fine" -> AppI18n.s(R.string.i18n_demo_0275)
+        "on_call_arrive_late" -> AppI18n.s(R.string.i18n_data_tron_0034)
+        "on_call_leave_early" -> AppI18n.s(R.string.i18n_data_tron_0081)
+        "on_call_arrive_late_leave_early" -> AppI18n.s(R.string.i18n_data_tron_0082)
+        "on_leave" -> AppI18n.s(R.string.i18n_data_tron_0032)
+        "on_personal_leave" -> AppI18n.s(R.string.i18n_data_tron_0083)
+        "on_sick_leave" -> AppI18n.s(R.string.i18n_data_tron_0084)
+        "on_public_leave" -> AppI18n.s(R.string.i18n_data_tron_0085)
+        "on_physiological_leave" -> AppI18n.s(R.string.i18n_data_tron_0086)
+        "on_funeral_leave" -> AppI18n.s(R.string.i18n_data_tron_0087)
+        "on_mental_health_leave" -> AppI18n.s(R.string.i18n_data_tron_0088)
+        "absent" -> AppI18n.s(R.string.i18n_data_tron_0033)
+        "other" -> AppI18n.s(R.string.i18n_demo_0121)
         else -> null
     }
 }

@@ -8,6 +8,8 @@ import com.muyao.wanzaihyperos.net.asStringOrNull
 import com.muyao.wanzaihyperos.net.jsonQuote
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院的**一份作业提交**（我自己交上去的那一份）。
@@ -63,7 +65,7 @@ data class TronSubmission(
         get() = formatTronLocalTime(TronTodoParser.parseIsoMillis(createdAt)) ?: createdAt
 
     /** 評分文字；沒評分時說「未评分」而不是空白（空白會被讀成壞了）。 */
-    val scoreLabel: String get() = instructorScore?.takeIf { it.isNotBlank() } ?: "未评分"
+    val scoreLabel: String get() = instructorScore?.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.i18n_data_tron_0095)
 }
 
 object TronSubmissionParser {

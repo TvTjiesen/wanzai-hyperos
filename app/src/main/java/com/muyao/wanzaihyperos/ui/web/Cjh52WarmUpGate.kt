@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /** Keep mounted content while the shared coordinator restores the official session. */
 @Composable
@@ -35,16 +37,16 @@ internal fun Cjh52WarmUpGate(
     }
     Column(Modifier.fillMaxSize()) {
         if (status == Cjh52Recovery.Status.Failed) {
-            Text("柒合院连接未完成。可重试连接，或打开本页官网入口完成登录后再重试。")
+            Text(AppI18n.s(R.string.i18n_ui_0058))
             WanzaiButton(onClick = {
                 val owner = lease.generation
                 if (owner != null && lease.isCurrent()) scope.launch {
                     ready = false
                     ready = recovery.ensure(owner, manual = true) != null
                 }
-            }) { Text("重新连接柒合院") }
+            }) { Text(AppI18n.s(R.string.i18n_ui_0059)) }
         } else if (status == Cjh52Recovery.Status.Connecting) {
-            Text("正在连接柒合院…")
+            Text(AppI18n.s(R.string.i18n_ui_0060))
         }
         Box(Modifier.weight(1f)) { content(ready && lease.isCurrent()) }
     }

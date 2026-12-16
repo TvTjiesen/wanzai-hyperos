@@ -8,12 +8,10 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -25,7 +23,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Layout
@@ -34,6 +32,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.muyao.wanzaihyperos.app.RefreshToastController
 import com.muyao.wanzaihyperos.data.ListMeta
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallNoticeState
@@ -42,6 +41,8 @@ import com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive
 import kotlinx.coroutines.flow.StateFlow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Composable
 fun RefreshStatusCapsule(meta: ListMeta, settledLabel: String, modifier: Modifier = Modifier) {
@@ -57,7 +58,7 @@ fun RefreshStatusCapsule(meta: ListMeta, settledLabel: String, modifier: Modifie
         .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(if (meta.refreshing) 8.dp else 5.dp).background(tint, RoundedCornerShape(50)))
-        Text(if (meta.refreshing) "正在更新 · 保留已有内容" else settledLabel,
+        Text(if (meta.refreshing) AppI18n.s(R.string.i18n_app_0025) else settledLabel,
             color = tint, fontSize = Type.caption, modifier = Modifier.weight(1f, fill = false))
     }
 }
@@ -96,12 +97,11 @@ fun AiBallFeedbackRow(
     )
     val fontScale = LocalDensity.current.fontScale
     Layout(
-        modifier = modifier.onSizeChanged { onRowSizeChanged?.invoke(it) }.drawBehind {
-            drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
-        },
+        modifier = modifier.onSizeChanged { onRowSizeChanged?.invoke(it) }
+            .background(fill, RoundedCornerShape(24.dp)),
         content = {
-            Box { ball() }
-            Box {
+            Box(Modifier.zIndex(2f)) { ball() }
+            Box(Modifier.clip(RoundedCornerShape(24.dp))) {
                 CompositionLocalProvider(LocalFeedbackInBall provides true) {
                     InlineRefreshToast(vertical = stackToast)
                 }
@@ -138,9 +138,9 @@ fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false)
         visible = feedback != null,
         modifier = modifier,
         enter = if (!motion.canMove) EnterTransition.None else fadeIn() +
-            if (vertical) expandVertically(spec, expandFrom = Alignment.Top) else expandHorizontally(spec, expandFrom = Alignment.Start),
+            expandIn(spec, expandFrom = if (vertical) Alignment.TopCenter else Alignment.TopStart),
         exit = if (!motion.canMove) ExitTransition.None else fadeOut() +
-            if (vertical) shrinkVertically(spec, shrinkTowards = Alignment.Top) else shrinkHorizontally(spec, shrinkTowards = Alignment.Start),
+            shrinkOut(spec, shrinkTowards = if (vertical) Alignment.TopCenter else Alignment.TopStart),
     ) {
         val shown = feedback ?: retained
         Text(
@@ -150,6 +150,7 @@ fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false)
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 148.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .then(if (inBall) Modifier else Modifier.background(colors.surface, RoundedCornerShape(20.dp))
                     .border(1.dp, colors.dividerLine, RoundedCornerShape(20.dp)))
                 .padding(start = if (inBall) 2.dp else 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp)

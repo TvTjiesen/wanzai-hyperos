@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 課程的**上課時間**（課表的一格）。
@@ -76,12 +78,19 @@ import java.time.LocalDate
  * 所以界面上**必須寫清楚這一屏是哪一份**，不能讓他在兩個來源之間
  * 看到不一樣的課而以為其中一個壞了。
  */
-enum class ScheduleSource(val label: String) {
+enum class ScheduleSource {
     /** 學在城院（TronClass）—— 解析 `teaching_class_name` 字串得來。 */
-    TRONCLASS("学在城院"),
+    TRONCLASS,
 
     /** 教務系統（正方 ZFSoft）—— 排課系統那一份，**學校的权威来源**。 */
-    JIAOWU("教务系统"),
+    JIAOWU,
+    ;
+
+    val label: String
+        get() = when (this) {
+            TRONCLASS -> AppI18n.s(R.string.i18n_app_0003)
+            JIAOWU -> AppI18n.s(R.string.i18n_data_0106)
+        }
 }
 
 @kotlinx.serialization.Serializable
@@ -126,22 +135,27 @@ data class TronScheduleSlot(
 ) {
     /** 「週二」這種顯示名。 */
     val dayLabel: String
-        get() = "周" + DAY_LABELS.getOrElse(dayOfWeek - 1) { dayOfWeek.toString() }
+        get() = when (dayOfWeek) {
+            1 -> AppI18n.s(R.string.i18n_data_sched_0019)
+            2 -> AppI18n.s(R.string.i18n_data_sched_0020)
+            3 -> AppI18n.s(R.string.i18n_data_sched_0021)
+            4 -> AppI18n.s(R.string.i18n_demo_0272)
+            5 -> AppI18n.s(R.string.i18n_data_sched_0022)
+            6 -> AppI18n.s(R.string.i18n_data_sched_0023)
+            7 -> AppI18n.s(R.string.i18n_data_sched_0024)
+            else -> "$dayOfWeek"
+        }
 
     /** 「第 3-4 節」。 */
     val periodLabel: String
-        get() = if (periodStart == periodEnd) "第${periodStart}节" else "第${periodStart}-${periodEnd}节"
+        get() = if (periodStart == periodEnd) AppI18n.f(R.string.i18n_data_tron_0089, periodStart) else AppI18n.f(R.string.i18n_data_tron_0090, periodStart, periodEnd)
 
     /** 「第 5-17 週」。 */
     val weekLabel: String
-        get() = if (weekStart == weekEnd) "第${weekStart}周" else "第${weekStart}-${weekEnd}周"
+        get() = if (weekStart == weekEnd) AppI18n.f(R.string.i18n_data_tron_0091, weekStart) else AppI18n.f(R.string.i18n_data_tron_0092, weekStart, weekEnd)
 
     /** 這一格在第 [week] 週有沒有課（閉區間）。 */
     fun activeIn(week: Int): Boolean = week in weekStart..weekEnd
-
-    private companion object {
-        val DAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
-    }
 }
 
 /** 解析結果：[slots] 是認出來的、[unparsed] 是**認不出但保留**的原文段落。 */

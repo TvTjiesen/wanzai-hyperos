@@ -3,6 +3,8 @@ package com.muyao.wanzaihyperos.ui.tronclass
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
+import com.muyao.wanzaihyperos.ui.design.predictiveBackTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.SideEffect
@@ -11,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.muyao.wanzaihyperos.ui.main.pages.motionSourceVisible
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,10 +63,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.Alignment
+import com.muyao.wanzaihyperos.ui.design.ai.AiBall
+import com.muyao.wanzaihyperos.ui.design.ai.AiBallState
+import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.tronclass.RollcallAnswerKind
 import com.muyao.wanzaihyperos.data.tronclass.RollcallAnswerResult
@@ -77,12 +84,12 @@ import com.muyao.wanzaihyperos.ui.design.AppCard
 import com.muyao.wanzaihyperos.ui.design.AppList
 import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.HintText
-import com.muyao.wanzaihyperos.ui.design.InfoItem
 import com.muyao.wanzaihyperos.ui.design.KeyValueRow
+import com.muyao.wanzaihyperos.ui.design.InfoItem
+import com.muyao.wanzaihyperos.ui.design.infoItems
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.ResultBanner
 import com.muyao.wanzaihyperos.ui.design.Type
-import com.muyao.wanzaihyperos.ui.design.infoItems
 import kotlinx.coroutines.launch
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -91,6 +98,8 @@ import top.yukonga.miuix.kmp.basic.TextField
 import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院的**簽到**（业主 2026-10-19：「簽點功能給我重做，做成一個簽到的磁貼，
@@ -119,20 +128,23 @@ fun RollcallStationPage(
     onExit: () -> Unit,
     onOpenWeb: () -> Unit,
     modifier: Modifier = Modifier,
+    ballOriginBounds: Rect? = null,
+    morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state by repository.state.collectAsState()
     var localBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var pageCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // 清單滾動狀態提到這裡：頂欄漸變紗靠它算進度。
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val veilProgress by com.muyao.wanzaihyperos.ui.design.rememberScrollProgress(listState)
 
     // 頂欄走共享殼（[SecondaryScaffold]）：漸變、安全區、返回鍵、欄高只由設計層決定一次。
     com.muyao.wanzaihyperos.ui.design.SecondaryScaffold(
-        title = "签到",
+        title = AppI18n.s(R.string.i18n_data_0059),
         subtitle = rollcallSubtitle(state),
         onBack = { if (localBack?.invoke() != true) onExit() },
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned { pageCoords = it },
         scrollProgress = veilProgress,
         onRefresh = { scope.launch { runCatching { repository.refresh() } } },
     ) { innerPadding ->
@@ -141,10 +153,11 @@ fun RollcallStationPage(
             onOpenWeb = onOpenWeb,
             onLocalBackChanged = { localBack = it },
             listState = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                // 安全區只讓一次：頂欄高度（含狀態列）由殼給。
-                .padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
+            topInset = innerPadding.calculateTopPadding(),
+            ballOriginBounds = ballOriginBounds,
+            morphState = morphState,
+            pageCoordinates = { pageCoords },
         )
     }
 }
@@ -155,12 +168,12 @@ private fun rollcallSubtitle(state: ListState<TronRollcall>): String {
     val open = items.filter { it.isOpen }
     val mine = open.count { TronAttendanceStates.isSigned(it.myStatus) }
     return when {
-        items.isEmpty() && state is ListState.FirstLoad -> "正在取进行中的签到…"
+        items.isEmpty() && state is ListState.FirstLoad -> AppI18n.s(R.string.i18n_tron_0142)
         // 「没有进行中的签到」这句以前是整页的头条，配上一颗禁用的扫码按钮 ——
         // 他照字面理解就是「App 坏了/没签到功能」。現在清單只是旁證，
         // 扫码永远可点，所以这句话要说的是「清单空」，不是「没得签」。
-        open.isEmpty() -> "清单里暂时没有进行中的签到 · 扫码仍然可用"
-        else -> "进行中 ${open.size} 项 · 已签 $mine"
+        open.isEmpty() -> AppI18n.s(R.string.i18n_tron_0143)
+        else -> AppI18n.f(R.string.i18n_tron_0144, open.size, mine)
     }
 }
 
@@ -183,6 +196,10 @@ fun RollcallBody(
         androidx.compose.foundation.lazy.rememberLazyListState(),
     header: LazyListScope.() -> Unit = {},
     onLocalBackChanged: (((() -> Boolean)?) -> Unit)? = null,
+    topInset: Dp = 0.dp,
+    ballOriginBounds: Rect? = null,
+    morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
+    pageCoordinates: () -> LayoutCoordinates? = { null },
 ) {
     val scope = rememberCoroutineScope()
     val colors = MiuixTheme.colorScheme
@@ -202,7 +219,8 @@ fun RollcallBody(
      *   切到「相機」也不会开相机。要开相机得按面板里那颗按钮 ——
      *   chip 是"选择"，按钮才是"做"。
      */
-    var inputMode by remember { mutableStateOf(ScanMode.CAMERA) }
+    var pasteExpanded by remember { mutableStateOf(false) }
+    var selectedScanMode by remember { mutableStateOf(ScanMode.CAMERA) }
     /**
      * 扫到了、但**还没提交**：挂在这里，由选择卡让他自己按那一键。
      *
@@ -267,7 +285,12 @@ fun RollcallBody(
         pending != null -> { closePending(); true }
         else -> false
     }
-    BackHandler(enabled = scanTarget != null || pending != null) { handleLocalBack() }
+    val predictiveBack = com.muyao.wanzaihyperos.data.UiPrefs.themeCustomization.predictiveBack
+    var backProgress by remember { mutableStateOf(0f) }
+    var backEdge by remember { mutableStateOf(0) }
+    if (!predictiveBack) {
+        BackHandler(enabled = scanTarget != null || pending != null) { handleLocalBack() }
+    }
     val latestLocalBack by rememberUpdatedState(::handleLocalBack)
     val latestBackSink by rememberUpdatedState(onLocalBackChanged)
     DisposableEffect(Unit) {
@@ -325,7 +348,7 @@ fun RollcallBody(
         when {
             payload == null -> notice = Notice(
                 false,
-                "这不是签到二维码（内容里没有签到信息）",
+                AppI18n.s(R.string.i18n_tron_0145),
             )
 
             target is ScanTarget.Row -> {
@@ -387,7 +410,7 @@ fun RollcallBody(
                     handleScanned(text, null, albumOrigin)
                     albumOrigin = null
                 } else {
-                    notice = Notice(false, "这张照片里没找到二维码。换一张把码拍正、拍清楚的。")
+                    notice = Notice(false, AppI18n.s(R.string.i18n_tron_0134))
                 }
             }
         }
@@ -422,9 +445,10 @@ fun RollcallBody(
         },
         pullToRefreshState = pullState,
         modifier = Modifier.fillMaxSize().then(coveredModifier),
+        contentPadding = PaddingValues(top = topInset),
         // 默认四句气泡是英文（Pull down to refresh / …），中文界面里会冒出英文。
         // 顺序是 下拉 / 松开 / 正在刷 / 刷完了。
-        refreshTexts = listOf("下拉刷新", "松开手就刷", "正在刷新…", "刷完了"),
+        refreshTexts = listOf(AppI18n.s(R.string.i18n_main_0161), AppI18n.s(R.string.i18n_main_0162), AppI18n.s(R.string.i18n_main_0163), AppI18n.s(R.string.i18n_main_0164)),
     ) {
         val qrOpen = items.count { it.needsCamera && it.unanswered }
         val digitOpen = items.count {
@@ -440,174 +464,106 @@ fun RollcallBody(
         // 而原本這些字散在每一張卡裡，得自己拼出來。
         val current = items.firstOrNull { it.isOpen }
 
-        AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+        AppList(modifier = Modifier.fillMaxSize(),
+            state = listState,
+            topInset = topInset,
+        ) {
             header()
 
             // ── 頁面級三行（稿 rollcall.png 上的 eyebrow / hero / 副句）────
             // 「永遠不自動提交」是這一頁的核心承諾 —— 掃到就提交會出事，
             // 而原本這句話在介面上一個字都沒有。
             item(key = "rollcall-hero") {
-                TronHero(
-                    eyebrow = "CHECK-IN / 签到站",
-                    title = "每一次，先确认",
-                    sub = "识别只找候选，永远不自动提交。",
-                    icon = MarkIcon.Scan,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dims.sectionGap),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        TronHero(
+                            eyebrow = AppI18n.s(R.string.i18n_tron_0146),
+                            title = AppI18n.s(R.string.i18n_tron_0147),
+                            sub = AppI18n.s(R.string.i18n_tron_0148),
+                            icon = MarkIcon.Scan,
+                        )
+                    }
+                    RollcallHeroBall(
+                        origin = ballOriginBounds,
+                        morphState = morphState,
+                        pageCoordinates = pageCoordinates,
+                        state = when {
+                            busyId != null || refreshing || (state as? ListState.Content)?.meta?.refreshing == true -> AiBallState.Busy
+                            state is ListState.FirstLoad -> AiBallState.Loading
+                            state is ListState.Failed || state is ListState.SessionExpired -> AiBallState.Error
+                            notice.text != null && !notice.ok -> AiBallState.Error
+                            notice.ok -> AiBallState.Done
+                            else -> AiBallState.Idle
+                        },
+                    )
+                }
             }
 
             item {
                 NoticeBanner(notice)
             }
 
-            // ── 當前簽到匯總（稿上那張三條 kv 的卡）──────────────────
-            // 沒有進行中的就整卡不顯示：一條「沒有進行中」的空卡只是噪音。
-            current?.let { r ->
-                item(key = "rollcall-summary") {
-                    AppCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(Dims.cardPadding)) {
+            // 单一中枢：保留摘要与行动，但把扫码/相册/粘贴入口集中到一张紧凑卡内。
+            item(key = "rollcall-summary") {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(Dims.cardPadding)) {
+                        Text(AppI18n.s(R.string.i18n_tron_0149), style = MiuixTheme.textStyles.body1, color = colors.onSurface)
+                        Spacer(Modifier.height(Dims.tight))
+                        if (current != null) {
                             KeyValueRow(
-                                label = "课程 / 活动",
-                                value = r.title.ifBlank { "签到" },
+                                label = AppI18n.s(R.string.i18n_tron_0150),
+                                value = current.title.ifBlank { AppI18n.s(R.string.i18n_data_0059) },
                                 labelWidth = Dims.labelColumnWide,
                             )
                             KeyValueRow(
-                                label = "签到时间 / 截止",
+                                label = AppI18n.s(R.string.i18n_tron_0151),
                                 value = listOfNotNull(
-                                    r.rollcallTime.takeIf { it.isNotBlank() },
-                                    r.endTime.takeIf { it.isNotBlank() },
+                                    current.rollcallTime.takeIf { it.isNotBlank() },
+                                    current.endTime.takeIf { it.isNotBlank() },
                                 ).joinToString(" / ").ifBlank { "—" },
                                 labelWidth = Dims.labelColumnWide,
                             )
-                            KeyValueRow(
-                                label = "当前状态",
-                                value = "进行中 · ${r.myStatusLabel}",
-                                labelWidth = Dims.labelColumnWide,
-                            )
+                        } else {
+                            Text(AppI18n.s(R.string.i18n_tron_0152), color = colors.onSurfaceVariantSummary)
                         }
                     }
                 }
             }
 
-            // ── 五種簽到途徑（稿 rollcall.png 上那一行 chips）────────────────
-            //
-            // 稿上是五個平排 chip：相機 / 相冊 / 粘貼 / 4位數字 / 自主。
-            // 前三個是「怎麼把碼弄進來」，後兩個是「碼不用掃」的兩種途徑 ——
-            // 所以 chip 只切換**上面這塊輸入面板**，一行簽到底要按哪一顆按鈕，
-            // 仍然只在下面那張卡片裡（寫操作永遠由他按，這裡一顆都不提交）。
-            item { TronSection(text = "签到方式", icon = MarkIcon.Scan) }
+            item { TronSection(text = AppI18n.s(R.string.i18n_tron_0153), icon = MarkIcon.Scan) }
             item {
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(Dims.cardPadding)) {
-                        ScanModeChips(
-                            selected = inputMode,
-                            enabled = busyId == null,
-                            onSelect = { inputMode = it },
-                        )
-                        Spacer(Modifier.height(Dims.loose))
-
-                        when (inputMode) {
+                        ScanModeChips(selectedScanMode, busyId == null) { selectedScanMode = it }
+                        Spacer(Modifier.height(Dims.sectionGap))
+                        when (selectedScanMode) {
                             ScanMode.CAMERA -> {
-                                Text(
-                                    // ⚠️ 這裡的話改過兩次，現在以**真機實測**為準：
-                                    //   2026-10-20 在他手机上把掃到的串送 `GET /api/qr-code/scan?codeStr=…`，
-                                    //   學校回的是 **404 {"message":"未找到资源"}** ——
-                                    //   也就是說這個部署**沒有「服務端認碼」那支接口**。
-                                    //   所以「扫了服务端会认」是我說錯的話，不能留。
-                                    //   相機仍然**永遠可點**：萬一清單同步慢了，他不該被我擋住。
-                                    //   扫到的码**不直接提交**：先刷新清单、把候选摆出来，再由他按确认。
-                                    text = if (qrOpen > 0) {
-                                        "对着老师屏幕上的码扫一下（我这边看到 $qrOpen 项在进行）。" +
-                                            "扫完我会先问一句是哪一次，提交由你按。"
-                                    } else {
-                                        "清单里现在没有进行中的签到，但扫码照样能用 ——" +
-                                            "学校的签到码里自带签到编号，扫完不用等它出现在清单里。" +
-                                            "提交仍然由你按。"
-                                    },
-                                    style = MiuixTheme.textStyles.footnote2.copy(
-                                        fontFeatureSettings = Type.tabular,
-                                    ),
-                                    color = colors.onSurfaceVariantSummary,
-                                )
-                                Spacer(Modifier.height(Dims.sectionGap))
-                                Button(
-                                    onClick = {
-                                        scanOrigin = quickAnchor.capture(windowStamp)
-                                        focusManager.clearFocus()
-                                        scanTarget = ScanTarget.Quick
-                                    },
-                                    enabled = busyId == null,
-                                    modifier = Modifier.fillMaxWidth().scanActionAnchor(quickAnchor),
-                                ) {
-                                    Text(if (busyId != null) "提交中…" else "打开相机扫码")
+                                if (qrOpen > 0) {
+                                    Text(AppI18n.f(R.string.i18n_tron_0154, qrOpen), style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = Type.tabular), color = colors.onSurfaceVariantSummary)
                                 }
+                                Button(onClick = { scanOrigin = quickAnchor.capture(windowStamp); focusManager.clearFocus(); scanTarget = ScanTarget.Quick }, enabled = busyId == null, modifier = Modifier.fillMaxWidth().scanActionAnchor(quickAnchor)) { Text(AppI18n.s(R.string.i18n_tron_0155)) }
                             }
-
                             ScanMode.ALBUM -> {
-                                Text(
-                                    // 相冊這條路**不需要相機權限**：拒了權限的人也還能認已經拍下來的碼。
-                                    // 它與相機走同一個 `handleScanned` —— 認出來只是"掛上候選"，不寫。
-                                    text = "已经拍下来的码也能认（拒了相机权限照样可用）。" +
-                                        "认出来同样只挂候选，提交由你按。",
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = colors.onSurfaceVariantSummary,
-                                )
-                                Spacer(Modifier.height(Dims.sectionGap))
-                                Button(
-                                    onClick = {
-                                        notice = Notice()
-                                        albumOrigin = albumAnchor.capture(windowStamp)
-                                        albumPicker.launch(
-                                            PickVisualMediaRequest(
-                                                ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                            ),
-                                        )
-                                    },
-                                    enabled = busyId == null && !picking,
-                                    modifier = Modifier.fillMaxWidth().scanActionAnchor(albumAnchor),
-                                ) {
-                                    Text(if (picking) "正在认这张图…" else "从相册选一张")
-                                }
+                                Text(AppI18n.s(R.string.i18n_tron_0156), style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
+                                Button(onClick = { notice = Notice(); albumOrigin = albumAnchor.capture(windowStamp); albumPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = busyId == null && !picking, modifier = Modifier.fillMaxWidth().scanActionAnchor(albumAnchor)) { Text(if (picking) AppI18n.s(R.string.i18n_tron_0157) else AppI18n.s(R.string.i18n_tron_0158)) }
                             }
-
-                            ScanMode.PASTE -> {
-                                // 相机读不出来时的出路（暗教室、屏幕反光、拍糊）。
-                                PasteRow(
-                                    value = inputs[PASTE_KEY].orEmpty(),
-                                    onValueChange = { inputs = inputs + (PASTE_KEY to it) },
-                                    enabled = busyId == null,
-                                    actionModifier = Modifier.scanActionAnchor(pasteAnchor),
-                                    onSubmit = { text ->
-                                        if (text.isBlank()) {
-                                            notice = Notice(false, "先粘贴扫码得到的内容")
-                                        } else {
-                                            // 和相机、相册**完全同一个入口**：只挑、不写。
-                                            handleScanned(text, null, pasteAnchor.capture(windowStamp))
-                                        }
-                                    },
-                                )
+                            ScanMode.PASTE -> PasteRow(value = inputs[PASTE_KEY].orEmpty(), onValueChange = { inputs = inputs + (PASTE_KEY to it) }, enabled = busyId == null, actionModifier = Modifier.scanActionAnchor(pasteAnchor), onSubmit = { text -> val source = pasteAnchor.capture(windowStamp); if (text.isBlank()) notice = Notice(false, AppI18n.s(R.string.i18n_tron_0159)) else handleScanned(text, null, source) })
+                            ScanMode.DIGITS -> {
+                                WaitingNotice(if (digitOpen > 0) AppI18n.s(R.string.i18n_tron_0160) else AppI18n.s(R.string.i18n_tron_0161), digitOpen, AppI18n.s(R.string.i18n_tron_0162))
+                                if (digitOpen == 0) Button(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) { Text(AppI18n.s(R.string.i18n_tron_0163)) }
                             }
-
-                            // 下面這兩種**沒有頂部輸入框**：碼不用掃，但數字 / 自助鍵
-                            // 必須落在**那一次簽到**上（提交是 `PUT /api/rollcall/{id}/…`，
-                            // 沒有 id 就沒有東西可交）。所以 chip 只負責說清楚「去下面哪幾條按」。
-                            ScanMode.DIGITS -> WaitingNotice(
-                                text = if (digitOpen > 0) {
-                                    "数字签到在下面「进行中」每一条里填 —— " +
-                                        "数字要交给那一次签到，在这里先填没有意义。"
-                                } else {
-                                    "现在没有在等数字签到的签到。有的话会出现在下面「进行中」里。"
-                                },
-                                count = digitOpen,
-                                unit = "条正在等数字",
-                            )
-
-                            ScanMode.SELF -> WaitingNotice(
-                                text = "自主签到同样在下面「进行中」每一条里按 —— " +
-                                    "进入这一页不产生任何签到。",
-                                count = selfOpen,
-                                unit = "条可自主签到",
-                            )
+                            ScanMode.SELF -> {
+                                WaitingNotice(if (selfOpen > 0) AppI18n.s(R.string.i18n_tron_0164) else AppI18n.s(R.string.i18n_tron_0165), selfOpen, AppI18n.s(R.string.i18n_tron_0166))
+                                Text(AppI18n.s(R.string.i18n_tron_0167), style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
+                                Button(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) { Text(AppI18n.s(R.string.i18n_tron_0168)) }
+                            }
                         }
+                        Spacer(Modifier.height(Dims.tight))
+                        TextButton(text = AppI18n.s(R.string.i18n_tron_0163), enabled = true, onClick = onOpenWeb)
                     }
                 }
             }
@@ -615,16 +571,11 @@ fun RollcallBody(
             if (items.isEmpty()) {
                 item {
                     HintText(
-                        // 上面那颗「打开相机扫码」在这一屏仍然可点 —— 這句只是說明清單空，
-                        // 不是「簽到功能不可用」。
                         if (pageState == PageState.Empty)
-                            "清单里暂时没有进行中的签到（老师发起后才会出现在这里）。" +
-                                "手上已经有码的话，上面那颗扫码键照样能用 ——" +
-                                "学校的签到码里自带签到编号，扫完直接就能签，不用等它出现在清单里。"
-                        else "签到没有取到，请稍后重试。",
+                            AppI18n.s(R.string.i18n_tron_0169)
+                        else AppI18n.s(R.string.i18n_tron_0170),
                     )
                 }
-                item { ActionRow(title = "改用网页版", action = "打开", onClick = onOpenWeb) }
                 return@AppList
             }
 
@@ -632,12 +583,13 @@ fun RollcallBody(
             val closed = items.filter { !it.isOpen }
 
             if (open.isNotEmpty()) {
-                item { TronSection(text = "进行中（${open.size}）", icon = MarkIcon.Run) }
+                item { TronSection(text = AppI18n.f(R.string.i18n_tron_0171, open.size), icon = MarkIcon.Run) }
                 infoItems(open, key = { it.id }) { r ->
                     val rowAnchor = remember(r.id) { ScanActionAnchor() }
                     RollcallCard(
                         rollcall = r,
-                        submitting = busyId == r.id,
+                        onOpenWeb = onOpenWeb,
+                        submitting = busyId != null,
                         inputValue = inputs[r.id].orEmpty(),
                         onInput = { inputs = inputs + (r.id to it) },
                         scanModifier = Modifier.scanActionAnchor(rowAnchor),
@@ -646,21 +598,16 @@ fun RollcallBody(
                             focusManager.clearFocus()
                             scanTarget = ScanTarget.Row(r.id)
                         },
-                        onSubmit = { kind, code ->
-                            submitTo(
-                                scope, repository, r, kind, code,
-                                onBusy = setBusy, onNotice = showNotice,
-                            )
-                        },
+                        onSubmit = { kind, code -> if (busyId == null) submitTo(scope, repository, r, kind, code, onBusy = setBusy, onNotice = showNotice) },
                     )
                 }
             }
 
             if (closed.isNotEmpty()) {
-                item { TronSection(text = "已经结束（${closed.size}）", icon = MarkIcon.Clock) }
+                item { TronSection(text = AppI18n.f(R.string.i18n_tron_0172, closed.size), icon = MarkIcon.Clock) }
                 infoItems(closed, key = { it.id }) { r ->
                     InfoItem(
-                        title = r.title.ifBlank { "签到" },
+                        title = r.title.ifBlank { AppI18n.s(R.string.i18n_data_0059) },
                         subtitle = listOfNotNull(
                             r.sourceLabel,
                             r.rollcallTime.takeIf { it.isNotBlank() },
@@ -671,21 +618,11 @@ fun RollcallBody(
                 }
             }
 
-            item {
-                HintText(
-                    "签到成不成由学校服务器判定（位置、IP、二维码时效都在那边校验），" +
-                        "失败时会把服务器的原话显示出来。数字签到以老师屏幕上的数字为准。",
-                )
-            }
-            // 稿上是「簽到原站更多」：那句話更具體 —— 原站才有的確實是
-            // 「更多簽到」（補簽、歷史、申訴），不是一堆不相干的功能。
-            item { ActionRow(title = "签到原站更多", action = "打开", onClick = onOpenWeb) }
+            item { ActionRow(title = AppI18n.s(R.string.i18n_tron_0173), action = AppI18n.s(R.string.i18n_tron_0006), onClick = onOpenWeb) }
 
-            // 來源標註。稿上寫的是演示時間；這一頁讀真接口，寫「本地模擬樣例」是造假。
-            // 要留的是「以老師屏幕為準」這層意思 —— 判錯是直接記曠課。
             item(key = "rollcall-source") {
                 Text(
-                    text = "来源：学在城院接口 · 以老师屏幕上的签到为准",
+                    text = AppI18n.s(R.string.i18n_tron_0174),
                     fontSize = Type.caption,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -705,17 +642,17 @@ fun RollcallBody(
                             p.source?.window ?: windowStamp, windowStamp,
                         )
                     })
+                    .graphicsLayer { alpha = 1f - 0.06f * backProgress }
                     .clickable(blocker, indication = null) { },
             ) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(Dims.cardPadding)) {
                     Text(
                         text = when {
-                            candidates.isEmpty() -> "这条签到已经不在了（清单刚刷新过）。"
+                            candidates.isEmpty() -> AppI18n.s(R.string.i18n_tron_0175)
                             p.code?.rollcallId != null && p.targetId == null ->
-                                "扫到了。码里自带签到编号（第 ${p.code.rollcallId} 号），" +
-                                    "不用等它出现在清单里；确认后由你按下面这一键。"
-                            candidates.size == 1 -> "扫到了。是这一次吗？确认后由你按下面这一键。"
-                            else -> "有几门课正在扫码签到，是哪一门？"
+                                AppI18n.f(R.string.i18n_tron_0176, p.code.rollcallId)
+                            candidates.size == 1 -> AppI18n.s(R.string.i18n_tron_0177)
+                            else -> AppI18n.s(R.string.i18n_tron_0178)
                         },
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MiuixTheme.textStyles.body1,
@@ -725,7 +662,7 @@ fun RollcallBody(
                     candidates.forEachIndexed { index, r ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(r.title.ifBlank { "签到" }, style = MiuixTheme.textStyles.body2, color = colors.onSurface)
+                                Text(r.title.ifBlank { AppI18n.s(R.string.i18n_data_0059) }, style = MiuixTheme.textStyles.body2, color = colors.onSurface)
                                 val extra = listOf(r.rollcallTime, r.endTime).filter { it.isNotBlank() }.joinToString(" · ")
                                 if (extra.isNotBlank()) Text(extra, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
                             }
@@ -740,12 +677,12 @@ fun RollcallBody(
                                     )
                                 },
                                 enabled = busyId == null && !pendingClosing,
-                            ) { Text(if (candidates.size == 1) "确认签到" else "就是这次") }
+                            ) { Text(if (candidates.size == 1) AppI18n.s(R.string.i18n_tron_0179) else AppI18n.s(R.string.i18n_tron_0180)) }
                         }
                         Spacer(Modifier.height(Dims.tight))
                     }
                     TextButton(
-                        text = "取消", onClick = { closePending() },
+                        text = AppI18n.s(R.string.action_cancel), onClick = { closePending() },
                         modifier = if (candidates.isEmpty()) Modifier.focusRequester(confirmationFocus) else Modifier,
                     )
                 }
@@ -753,6 +690,8 @@ fun RollcallBody(
         }
         if (scanTarget != null) {
             QrScannerPage(
+                modifier = Modifier.fillMaxSize().predictiveBackTransform({ backProgress }, { backEdge }),
+                handleSystemBack = false,
                 onExit = { closeCamera() },
                 onScanned = { raw ->
                     val target = scanTarget
@@ -763,6 +702,98 @@ fun RollcallBody(
                 },
             )
         }
+        // Register after the camera's local handler so it cannot mask this preview.
+        com.muyao.wanzaihyperos.ui.design.GlobalPredictiveBack(
+            enabled = predictiveBack && (scanTarget != null || pending != null),
+            onProgress = { progress, edge -> backProgress = progress; backEdge = edge },
+            onBack = { handleLocalBack() },
+        )
+    }
+}
+
+/**
+ * The target slot is measured outside the animated layer. Both rectangles are window pixels.
+ * Null/invalid origins deliberately settle in place; a card rectangle is never a ball origin.
+ * Ancestor navigation clipping can still hide the travelling ball and belongs to the route host.
+ */
+@Composable
+private fun RollcallHeroBall(
+    state: AiBallState,
+    origin: Rect?,
+    morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
+    pageCoordinates: () -> LayoutCoordinates? = { null },
+) {
+    val motion = rememberMotion()
+    var initialTarget by remember { mutableStateOf<Rect?>(null) }
+    val useRootOverlay = morphState != null && motion.canMove
+    val progress = remember(origin, useRootOverlay) { androidx.compose.animation.core.Animatable(if (useRootOverlay) 1f else 0f) }
+    var consumed by remember(origin, useRootOverlay) { mutableStateOf(useRootOverlay) }
+    val validOrigin = origin?.takeIf {
+        it.left.isFinite() && it.top.isFinite() && it.right.isFinite() && it.bottom.isFinite() &&
+            it.width > 0f && it.height > 0f && (it.width / it.height) in 0.7f..1.4f
+    }
+    LaunchedEffect(validOrigin, initialTarget != null, motion.canMove, useRootOverlay) {
+        if (useRootOverlay || !motion.canMove || validOrigin == null) {
+            progress.snapTo(1f)
+            consumed = true
+        } else if (!consumed && initialTarget != null) {
+            consumed = true
+            progress.animateTo(1f, androidx.compose.animation.core.spring(
+                dampingRatio = ROLLCALL_HERO_DAMPING_RATIO,
+                stiffness = ROLLCALL_HERO_SPRING_STIFFNESS,
+            ))
+        }
+    }
+    Box(
+        modifier = Modifier.size(64.dp).onGloballyPositioned { child ->
+            val root = pageCoordinates()?.takeIf { it.isAttached }
+            val rect = if (root != null && child.isAttached) {
+                // Measure inside RollcallStationPage's own layout space so NavDisplay's scale/translation
+                // during MorphRevealShape never corrupts the resting destination coordinates.
+                val pos = root.localPositionOf(child, androidx.compose.ui.geometry.Offset.Zero)
+                Rect(pos.x, pos.y, pos.x + child.size.width, pos.y + child.size.height)
+            } else {
+                val position = child.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
+                Rect(position.x, position.y, position.x + child.size.width, position.y + child.size.height)
+            }
+            if (initialTarget == null && rect.width > 0f && rect.height > 0f) {
+                initialTarget = rect
+            }
+            morphState?.reportBallTarget(rect)
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        AiBall(
+            state = state,
+            diameter = 56.dp,
+            hitSlop = 4.dp,
+            announceArrival = false,
+            presentation = null,
+            modifier = Modifier.graphicsLayer {
+                if (useRootOverlay) {
+                    val waitingForTarget = morphState.ballOrigin != null && morphState.ballTargetBounds == null
+                    alpha = if (morphState.isBallFlying || waitingForTarget) 0f else 1f
+                    return@graphicsLayer
+                }
+                val destination = initialTarget
+                val source = validOrigin
+                if (motion.canMove && source != null && destination == null) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                alpha = 1f
+                val remaining = if (motion.canMove && source != null && destination != null) 1f - progress.value else 0f
+                if (destination != null && source != null && remaining > 0.001f) {
+                    translationX = (source.center.x - destination.center.x) * remaining
+                    translationY = (source.center.y - destination.center.y) * remaining
+                    val sourceDiameter = minOf(source.width, source.height)
+                    val slotPx = destination.width.coerceAtLeast(1f)
+                    val s = (1f + (sourceDiameter / slotPx - 1f) * remaining).coerceIn(0.6f, 2.2f)
+                    scaleX = s
+                    scaleY = s
+                }
+            },
+        )
     }
 }
 
@@ -797,7 +828,7 @@ internal fun pendingCandidates(
         items.firstOrNull { it.id == id } ?: TronRollcall(
             id = id,
             courseId = code.courseId ?: 0,
-            title = "扫到的这次签到（编号 $id）",
+            title = AppI18n.f(R.string.i18n_tron_0181, id),
             source = "qr",
             status = "in_progress",
             expired = false,
@@ -903,14 +934,14 @@ private fun submitTo(
                         ?: e.javaClass.simpleName)
                 RollcallAnswerResult(
                     ok = false, httpStatus = 0,
-                    message = "提交失败（$text）",
+                    message = AppI18n.f(R.string.i18n_tron_0182, text),
                 )
             }
         onNotice(
             Notice(
                 result.ok,
                 when {
-                    result.ok -> "签到成功（${rollcall.title.ifBlank { rollcall.sourceLabel }}）"
+                    result.ok -> AppI18n.f(R.string.i18n_tron_0183, rollcall.title.ifBlank { rollcall.sourceLabel })
                     else -> result.message
                 },
             ),
@@ -927,7 +958,7 @@ private fun submitTo(
                 .getOrNull()
             if (verified != null && verified in VERIFIED_ATTENDED) {
                 signed = true
-                onNotice(Notice(true, "签到成功（${rollcall.title.ifBlank { rollcall.sourceLabel }}）· 已核对课程记录"))
+                onNotice(Notice(true, AppI18n.f(R.string.i18n_tron_0184, rollcall.title.ifBlank { rollcall.sourceLabel })))
             }
         }
         if (signed) runCatching { repository.refresh() }
@@ -1007,8 +1038,7 @@ private fun pickScanTarget(
             is ScanPlan.NoCandidate -> onNotice(
                 Notice(
                     false,
-                    "这个码没能对上任何一次进行中的签到（我已刷新过一次清单）。\n" +
-                        "可能是老师还没发起、或这次签到不按扫码。等老师发起后这里会自动出现。",
+                    AppI18n.s(R.string.i18n_tron_0185),
                 ),
             )
             // 1 条和多条**走同一条路**：都只把码挂上去等他自己按
@@ -1028,6 +1058,7 @@ private fun pickScanTarget(
 @Composable
 private fun RollcallCard(
     rollcall: TronRollcall,
+    onOpenWeb: () -> Unit,
     submitting: Boolean,
     inputValue: String,
     onInput: (String) -> Unit,
@@ -1038,25 +1069,37 @@ private fun RollcallCard(
     val colors = MiuixTheme.colorScheme
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(Dims.cardPadding)) {
-            InfoItem(
-                title = rollcall.title.ifBlank { "签到" },
-                subtitle = listOfNotNull(
-                    rollcall.sourceLabel,
-                    rollcall.rollcallTime.takeIf { it.isNotBlank() },
-                    rollcall.endTime.takeIf { it.isNotBlank() }?.let { "截止 $it" },
-                ).joinToString("　"),
-                trailing = rollcall.myStatusLabel,
-                trailingColor = if (TronAttendanceStates.isSigned(rollcall.myStatus)) colors.primary else colors.error,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(rollcall.title.ifBlank { AppI18n.s(R.string.i18n_data_0059) }, style = MiuixTheme.textStyles.body1, color = colors.onSurface)
+                    Text(
+                        listOfNotNull(
+                            rollcall.sourceLabel,
+                            rollcall.rollcallTime.takeIf { it.isNotBlank() },
+                            rollcall.endTime.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_main_0198, it) },
+                        ).joinToString(" · "),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colors.onSurfaceVariantSummary,
+                    )
+                }
+                Text(
+                    rollcall.myStatusLabel,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (TronAttendanceStates.isSigned(rollcall.myStatus)) colors.primary else colors.error,
+                )
+            }
 
             when {
                 TronAttendanceStates.isSigned(rollcall.myStatus) -> Unit   // 已簽：什麼都不給（避免重複提交）
 
                 else -> {
                     val blocked = rollcall.actionBlockReason
-                    if (blocked != null) {
+                    if (blocked != null || rollcall.source == "radar") {
                         Spacer(Modifier.height(Dims.tight))
-                        HintText(blocked)
+                        HintText(blocked ?: AppI18n.s(R.string.i18n_tron_0186))
+                        if (rollcall.source == "radar" || rollcall.answerKind == null) {
+                            TextButton(text = AppI18n.s(R.string.i18n_tron_0187), enabled = true, onClick = onOpenWeb)
+                        }
                     } else {
                         Spacer(Modifier.height(Dims.sectionGap))
                         when (rollcall.answerKind) {
@@ -1065,7 +1108,7 @@ private fun RollcallCard(
                                 //（万一它不是「老师屏幕上那个数字」，就等于替他填错），
                                 // 只作为参考信息显示出来。
                                 if (rollcall.numberCode.isNotBlank()) {
-                                    HintText("接口里的 number_code：${rollcall.numberCode}（以老师屏幕上的数字为准）")
+                                    HintText(AppI18n.f(R.string.i18n_tron_0188, rollcall.numberCode))
                                     Spacer(Modifier.height(Dims.tight))
                                 }
                                 TextField(
@@ -1076,36 +1119,36 @@ private fun RollcallCard(
                                     //   否則他少打一位按下去，服務端只會回 `wrong_number_code`，
                                     //   而界面說的會像「數字錯了」，他會以為是老師報的數字有問題。
                                     onValueChange = { raw -> onInput(raw.filter { it.isDigit() }.take(4)) },
-                                    label = "老师报的数字（4 位）",
+                                    label = AppI18n.s(R.string.i18n_tron_0189),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Spacer(Modifier.height(Dims.sectionGap))
                                 Button(
-                                    onClick = { onSubmit(RollcallAnswerKind.NUMBER, inputValue) },
+                                    onClick = { if (!submitting) onSubmit(RollcallAnswerKind.NUMBER, inputValue) },
                                     // 必須剛好 4 位才能按：這是官方那個「收滿 4 位才發」的等價物，
                                     // 而且仍然由他按下去 —— 寫操作的紅線不放寬到自動提交。
                                     enabled = inputValue.length == 4 && !submitting,
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text(if (submitting) "提交中…" else "签到") }
+                                ) { Text(if (submitting) AppI18n.s(R.string.i18n_tron_0098) else AppI18n.s(R.string.i18n_data_0059)) }
                                 if (inputValue.isNotEmpty() && inputValue.length < 4) {
                                     Spacer(Modifier.height(Dims.tight))
-                                    HintText("还差 ${4 - inputValue.length} 位 —— 数字是 4 位，打满才会亮起签到键。")
+                                    HintText(AppI18n.f(R.string.i18n_tron_0190, 4 - inputValue.length))
                                 }
                             }
 
                             RollcallAnswerKind.SELF_REGISTRATION -> Button(
-                                onClick = { onSubmit(RollcallAnswerKind.SELF_REGISTRATION, null) },
+                                onClick = { if (!submitting) onSubmit(RollcallAnswerKind.SELF_REGISTRATION, null) },
                                 enabled = !submitting,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(if (submitting) "提交中…" else "自助签到") }
+                            ) { Text(if (submitting) AppI18n.s(R.string.i18n_tron_0098) else AppI18n.s(R.string.i18n_data_tron_0069)) }
 
                             RollcallAnswerKind.QR -> Button(
                                 onClick = onScan,
                                 enabled = !submitting,
                                 modifier = Modifier.fillMaxWidth().then(scanModifier),
-                            ) { Text(if (submitting) "提交中…" else "打开相机扫码") }
+                            ) { Text(if (submitting) AppI18n.s(R.string.i18n_tron_0098) else AppI18n.s(R.string.i18n_tron_0155)) }
 
                             // `null`（雷达/点名/自动）上面 actionBlockReason 已经说过；
                             // `PLAIN` 是通用端点，**不主動给按钮** ——
@@ -1132,7 +1175,7 @@ private fun PasteRow(
     TextField(
         value = value,
         onValueChange = onValueChange,
-        label = "或粘贴扫码结果",
+        label = AppI18n.s(R.string.i18n_tron_0191),
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1141,23 +1184,37 @@ private fun PasteRow(
         onClick = { onSubmit(value) },
         enabled = enabled && value.isNotBlank(),
         modifier = Modifier.fillMaxWidth().then(actionModifier),
-    ) { Text("用粘贴的内容签到") }
+    ) { Text(AppI18n.s(R.string.i18n_tron_0192)) }
 }
 
-/**
- * 簽到的五種途徑（稿 `rollcall.png` 上那五颗 chip）。
+/*
+ * 簽到的五種途徑（已被精简主行动卡取代）。
  *
  * 前三個是「怎麼把碼弄進來」，後兩個是「碼不用掃」的兩種簽到方式。
  * 兩種性質不同，所以 chip 只切換上面那塊面板：
  * **數字與自主簽到必須落在某一次簽到上**（提交端點是 `PUT /api/rollcall/{id}/…`），
  * 所以它們的面板只能說清楚「去下面哪幾條按」，不自己開一個輸入框。
  */
-private enum class ScanMode(val label: String) {
-    CAMERA("相机"),
-    ALBUM("相册"),
-    PASTE("粘贴"),
-    DIGITS("4位数字"),
-    SELF("自主"),
+// Legacy compatibility helpers retained here; the station no longer renders these tabs.
+private const val ROLLCALL_HERO_DAMPING_RATIO = 0.86f
+private const val ROLLCALL_HERO_SPRING_STIFFNESS = 340f
+
+private enum class ScanMode {
+    CAMERA,
+    ALBUM,
+    PASTE,
+    DIGITS,
+    SELF,
+    ;
+
+    val label: String
+        get() = when (this) {
+            CAMERA -> AppI18n.s(R.string.i18n_tron_0193)
+            ALBUM -> AppI18n.s(R.string.i18n_home_0023)
+            PASTE -> AppI18n.s(R.string.i18n_data_0119)
+            DIGITS -> AppI18n.s(R.string.i18n_tron_0194)
+            SELF -> AppI18n.s(R.string.i18n_tron_0195)
+        }
 }
 
 /**
@@ -1196,7 +1253,7 @@ private fun ScanModeChips(
                     .heightIn(min = Dims.minTouch)
                     .clip(RoundedCornerShape(50))
                     .background(if (active) colors.primary else colors.surfaceContainer)
-                    .clickable(enabled = enabled, onClickLabel = "选择${mode.label}") {
+                    .clickable(enabled = enabled, onClickLabel = AppI18n.f(R.string.i18n_tron_0196, mode.label)) {
                         onSelect(mode)
                     }
                     .padding(horizontal = Dims.cardPadding, vertical = Dims.normal),
@@ -1225,7 +1282,7 @@ private fun WaitingNotice(text: String, count: Int, unit: String) {
         if (count > 0) {
             Spacer(Modifier.height(Dims.tight))
             Text(
-                text = "现在有 $count $unit",
+                text = AppI18n.f(R.string.i18n_tron_0197, count, unit),
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.primary,
             )

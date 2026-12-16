@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ZoomState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -21,6 +22,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,14 +37,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.MultiFormatReader
 import com.muyao.wanzaihyperos.data.tronclass.QrDecoder
 import com.muyao.wanzaihyperos.ui.design.BodyMark
+import com.muyao.wanzaihyperos.ui.design.GlobalPredictiveBack
+import com.muyao.wanzaihyperos.ui.design.predictiveBackTransform
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import java.util.concurrent.atomic.AtomicBoolean
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
@@ -49,6 +60,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 相機掃碼（原生）。
@@ -85,11 +98,11 @@ fun QrScannerPage(
     onExit: () -> Unit,
     onScanned: (String) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "扫码签到",
-    subtitle: String = "对准二维码",
-    hint: String = "对准学在城院的签到二维码",
-    noPermissionText: String = "没有相机权限，无法扫码。可以返回后用粘贴的方式签到，或者从相册里选一张图。",
-    fromGalleryText: String = "从相册选一张",
+    title: String = AppI18n.s(R.string.i18n_data_tron_0068),
+    subtitle: String = AppI18n.s(R.string.i18n_tron_0130),
+    hint: String = AppI18n.s(R.string.i18n_tron_0131),
+    noPermissionText: String = AppI18n.s(R.string.i18n_tron_0132),
+    fromGalleryText: String = AppI18n.s(R.string.i18n_tron_0133),
     /**
      * 進來就先把相冊打開。
      *
@@ -97,12 +110,26 @@ fun QrScannerPage(
      * 再去找底下那顆按鈕 —— 那等於首屏白選一次。默認 false，簽到頁那條路不變。
      */
     autoOpenGallery: Boolean = false,
+    /** The route or enclosing fullscreen state can own the system gesture instead. */
+    handleSystemBack: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestExit by rememberUpdatedState(onExit)
     val latestScanned by rememberUpdatedState(onScanned)
-    BackHandler { latestExit() }
+    val predictiveBack = com.muyao.wanzaihyperos.data.UiPrefs.themeCustomization.predictiveBack
+    var backProgress by remember { mutableStateOf(0f) }
+    var backEdge by remember { mutableStateOf(0) }
+    if (handleSystemBack) {
+        if (!predictiveBack) {
+            BackHandler { latestExit() }
+        } else {
+            GlobalPredictiveBack(
+                onProgress = { progress, edge -> backProgress = progress; backEdge = edge },
+                onBack = { latestExit() },
+            )
+        }
+    }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -118,6 +145,10 @@ fun QrScannerPage(
     val reportGate = remember { AtomicBoolean(false) }
     val pageAlive = remember { AtomicBoolean(true) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var boundCamera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    var zoomRatio by remember { mutableStateOf(1f) }
+    var minZoomRatio by remember { mutableStateOf(1f) }
+    var maxZoomRatio by remember { mutableStateOf(1f) }
     // 分析流實際給的是多大一帧，只在第一帧記一次（自檢用，見 ANALYSIS_RESOLUTION）。
     val loggedSize = remember { AtomicBoolean(false) }
 
@@ -126,6 +157,20 @@ fun QrScannerPage(
     // 相册那张图正在认（几千万像素的图缩完再解码要几百毫秒）。
     var picking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val latestZoom = rememberUpdatedState(zoomRatio)
+    val latestMinZoom = rememberUpdatedState(minZoomRatio)
+    val latestMaxZoom = rememberUpdatedState(maxZoomRatio)
+
+    DisposableEffect(boundCamera, lifecycleOwner) {
+        val camera = boundCamera ?: return@DisposableEffect onDispose { }
+        val observer = androidx.lifecycle.Observer<ZoomState> { zoomState ->
+            zoomRatio = zoomState.zoomRatio
+            minZoomRatio = zoomState.minZoomRatio
+            maxZoomRatio = zoomState.maxZoomRatio
+        }
+        camera.cameraInfo.zoomState.observe(lifecycleOwner, observer)
+        onDispose { camera.cameraInfo.zoomState.removeObserver(observer) }
+    }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -150,7 +195,7 @@ fun QrScannerPage(
                     reported = true
                     latestScanned(text)
                 } else if (text == null && !reported) {
-                    errorText = "这张照片里没找到二维码。换一张把码拍正、拍清楚的。"
+                    errorText = AppI18n.s(R.string.i18n_tron_0134)
                 }
             }
         }
@@ -186,6 +231,7 @@ fun QrScannerPage(
             pageAlive.set(false)
             reportGate.set(true)
             runCatching { cameraProvider?.unbindAll() }
+            boundCamera = null
             runCatching { executor.shutdown() }
         }
     }
@@ -197,7 +243,7 @@ fun QrScannerPage(
         title = title,
         subtitle = subtitle,
         onBack = onExit,
-        modifier = modifier,
+        modifier = modifier.predictiveBackTransform({ backProgress }, { backEdge }),
         // 這一頁沒有清單：取景是實時的視頻流，沒有「滾動進度」這種東西。
         onRefresh = null,
     ) { innerPadding ->
@@ -219,7 +265,7 @@ fun QrScannerPage(
                             size = com.muyao.wanzaihyperos.ui.design.Mark.size,
                         )
                         Text(
-                            text = errorText ?: "需要相机权限才能扫码",
+                            text = errorText ?: AppI18n.s(R.string.i18n_tron_0135),
                             style = MiuixTheme.textStyles.body1,
                             color = MiuixTheme.colorScheme.onBackground,
                         )
@@ -227,9 +273,9 @@ fun QrScannerPage(
                     Button(
                         onClick = { launcher.launch(Manifest.permission.CAMERA) },
                         modifier = Modifier.padding(top = 16.dp),
-                    ) { Text("授予相机权限") }
+                    ) { Text(AppI18n.s(R.string.i18n_tron_0136)) }
                     Text(
-                        text = "也可以返回后用“粘贴扫码结果”签到，不需要相机。",
+                        text = AppI18n.s(R.string.i18n_tron_0137),
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 12.dp),
@@ -237,7 +283,15 @@ fun QrScannerPage(
                 }
             } else {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().pointerInput(boundCamera) {
+                        detectTransformGestures { _, _, zoom, _ ->
+                            val camera = boundCamera ?: return@detectTransformGestures
+                            val currentZoom = latestZoom.value
+                            val minZoom = latestMinZoom.value
+                            val maxZoom = latestMaxZoom.value
+                            camera.cameraControl.setZoomRatio((currentZoom * zoom).coerceIn(minZoom, maxZoom))
+                        }
+                    },
                     factory = { ctx ->
                         val previewView = PreviewView(ctx).apply {
                             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -246,7 +300,7 @@ fun QrScannerPage(
                         providerFuture.addListener({
                             val provider = runCatching { providerFuture.get() }.getOrNull()
                             if (provider == null) {
-                                errorText = "相机初始化失败（设备可能被占用）"
+                                errorText = AppI18n.s(R.string.i18n_tron_0138)
                                 return@addListener
                             }
                             if (reportGate.get()) return@addListener
@@ -307,19 +361,45 @@ fun QrScannerPage(
                             }
                             runCatching {
                                 provider.unbindAll()
-                                provider.bindToLifecycle(
+                                boundCamera = provider.bindToLifecycle(
                                     lifecycleOwner,
                                     CameraSelector.DEFAULT_BACK_CAMERA,
                                     preview,
                                     analysis,
                                 )
                             }.onFailure { e ->
-                                errorText = "相机打不开：${e.javaClass.simpleName}"
+                                errorText = AppI18n.f(R.string.i18n_tron_0139, e.javaClass.simpleName)
                             }
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
                     },
                 )
+                if (maxZoomRatio > 1.05f) {
+                    val presets = listOf(1f, 2f, 3f, 5f).filter { it >= minZoomRatio && it <= maxZoomRatio }
+                    val betweenPresets = presets.none { kotlin.math.abs(it - zoomRatio) < 0.08f }
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp)
+                            .background(Color.Black.copy(alpha = 0.48f), RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        presets.forEach { target ->
+                            val active = kotlin.math.abs(target - zoomRatio) < 0.08f
+                            Text(
+                                text = String.format(java.util.Locale.ROOT, "%.0f×", target),
+                                color = if (active) Color.White else Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+                                    .clickable { boundCamera?.cameraControl?.setZoomRatio(target) }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                        if (betweenPresets) {
+                            Text(String.format(java.util.Locale.ROOT, "%.1f×", zoomRatio), color = Color.White)
+                        }
+                    }
+                }
                 errorText?.let { msg ->
                     Text(
                         text = msg,
@@ -349,7 +429,7 @@ fun QrScannerPage(
                 }
                 if (slow && !reported && !picking) {
                     Text(
-                        text = "还没对上。让码占满中间，或者从相册里选一张。",
+                        text = AppI18n.s(R.string.i18n_tron_0140),
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
@@ -366,7 +446,7 @@ fun QrScannerPage(
                 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
             ) {
-                Text(if (picking) "正在认这张图…" else fromGalleryText)
+                Text(if (picking) AppI18n.s(R.string.i18n_tron_0141) else fromGalleryText)
             }
         }
     }

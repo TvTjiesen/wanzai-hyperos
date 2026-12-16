@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,7 +33,7 @@ class AppsTidyOnceTest {
     private fun code(path: String): String {
         val f = File(path)
         assertTrue("找不到源码：$path", f.isFile)
-        return SourceScan.stripComments(f.readText(Charsets.UTF_8))
+        return TestI18nSource.resolveZhCn(SourceScan.stripComments(f.readText(Charsets.UTF_8)))
     }
 
     /** 从 [anchor] 起截 [chars] 个字符 —— 页面函数有几千行，整段配平括号会被模板串搅坏。 */

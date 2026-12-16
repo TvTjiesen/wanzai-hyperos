@@ -66,6 +66,8 @@ import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 拖拽时的橡皮筋：越拖越沉，但永远拖不出 limit。
@@ -175,7 +177,7 @@ fun RestartScopeButton(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = MiuixIcons.Refresh,
-                    contentDescription = "刷新",
+                    contentDescription = AppI18n.s(R.string.action_refresh),
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
                 )
@@ -287,20 +289,20 @@ fun RestartScopeSheet(
                                 ),
                         )
                         Text(
-                            text = "刷新",
+                            text = AppI18n.s(R.string.action_refresh),
                             fontSize = 19.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
                         )
                         Text(
-                            text = "确认重启作用域？",
+                            text = AppI18n.s(R.string.i18n_design_0093),
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                         )
                         Text(
-                            text = "确认",
+                            text = AppI18n.s(R.string.i18n_design_0094),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.primary,
@@ -322,7 +324,7 @@ fun RestartScopeSheet(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "取消",
+                            text = AppI18n.s(R.string.action_cancel),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -398,7 +400,7 @@ fun GlassSearchButton(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                onClickLabel = "搜索",
+                onClickLabel = AppI18n.s(R.string.action_search),
             ) {
                 haptics.tick()   // 轻：这一下"点到了"。不给按压做重震动。
                 onClick()
@@ -475,7 +477,7 @@ fun GlassSearchButton(
                     // 22dp（2026-10-25 与盘径一起缩：46→42 ⇒ 图标按同一盘内占比 24→22）。
                     modifier = Modifier
                         .size(22.dp)
-                        .semantics { contentDescription = "搜索课程、应用、通知" },
+                        .semantics { contentDescription = AppI18n.s(R.string.i18n_design_0092) },
                 )
             }
         }

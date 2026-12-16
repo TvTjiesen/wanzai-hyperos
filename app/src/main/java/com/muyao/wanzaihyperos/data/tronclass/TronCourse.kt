@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院的一門課（「我的課」板塊用）。
@@ -73,7 +75,7 @@ data class TronCourse(
         get() = listOfNotNull(
             teachers.takeIf { it.isNotBlank() },
             semesterName.takeIf { it.isNotBlank() },
-            credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
+            credit.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_data_tron_0035, it) },
         ).joinToString("　")
 }
 

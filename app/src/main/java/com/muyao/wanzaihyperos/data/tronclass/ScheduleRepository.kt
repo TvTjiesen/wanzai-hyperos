@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import com.muyao.wanzaihyperos.data.UiPrefs
 import com.muyao.wanzaihyperos.data.ListMeta
 import com.muyao.wanzaihyperos.data.repo.finishRefresh
 import com.muyao.wanzaihyperos.data.jw.OwnerSnapshotStore
@@ -23,6 +24,8 @@ import com.muyao.wanzaihyperos.session.TronclassSession
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Serializable
 internal data class SavedSchedule(val slots: List<TronScheduleSlot>, val unparsed: List<Pair<String, String>>)
@@ -66,6 +69,8 @@ data class TronSchedule(
 
 interface ScheduleRepository {
     val state: StateFlow<ListState<TronSchedule>>
+    /** Demo repositories keep calibration in memory and never persist user data. */
+    val allowsPersistentCalibration: Boolean get() = true
     suspend fun refresh()
     suspend fun refreshIfNeeded() {
         if (com.muyao.wanzaihyperos.data.schedule.shouldRefreshTimetable(state.value, System.currentTimeMillis())) refresh()
@@ -169,8 +174,16 @@ class LiveScheduleRepository(
                 // 教學週取不到 → currentWeek 是 Unknown（顯示「—」），
                 // **不是 0**：0 會被讀成「還沒開學」。
                 val weeks = teachingWeeks(token)
+                val currentDate = today()
                 val currentWeek = weeks
-                    ?.let { currentTeachingWeek(it, today()) }
+                    ?.let { currentTeachingWeek(it, currentDate) }
+                    ?.also { week ->
+                        val authoritativeWeek = weeks.firstOrNull { it.sequence == week }
+                        if (authoritativeWeek != null) {
+                            // 日期区间来自学在城院接口，锚定区间起始日而非请求当天。
+                            UiPrefs.saveWeekAnchor(authoritativeWeek.startDate.toEpochDay(), week)
+                        }
+                    }
                     ?.let { CountValue.Known(it) }
                     ?: CountValue.Unknown
 
@@ -189,25 +202,25 @@ class LiveScheduleRepository(
                         val save: () -> Unit = {
                             snapshots.write(owner, Json.encodeToString(SavedSchedule(schedule.slots, schedule.unparsed)))
                         }
-                        if (revision != null) session?.publishCredential(revision, save) else save()
+                        if (revision != null) session.publishCredential(revision, save) else save()
                         _state.value.settleFirstPage(listOf(schedule), clock()) { s -> s.slots.size }
                     },
                     onFailure = {
                         _state.value.failWith(
                             if (it is HzcuException) it
-                            else HzcuException.Parse("课表解析失败", cause = it),
+                            else HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0022), cause = it),
                         )
                     },
                 )
             }
             guard.publish(token) {
-                if (revision != null) session?.publishCredential(revision, publish) else publish()
+                if (revision != null) session.publishCredential(revision, publish) else publish()
             }
         }
         } finally {
             guard.publish(token) {
                 val finish: () -> Unit = { _state.value = _state.value.finishRefresh() }
-                if (revision != null) session?.publishCredential(revision, finish) else finish()
+                if (revision != null) session.publishCredential(revision, finish) else finish()
             }
         }
     }

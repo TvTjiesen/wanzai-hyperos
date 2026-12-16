@@ -40,6 +40,8 @@ import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDateTime
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 @Composable
 internal fun LiveHomePreview(
@@ -55,8 +57,8 @@ internal fun LiveHomePreview(
     fullPage: Boolean = false,
     scrollable: Boolean = true,
     appearance: com.muyao.wanzaihyperos.data.AppearanceSettings = UiPrefs.appearanceSnapshot(),
+    liveBackdrop: Boolean = true,
 ) {
-    val schedule by graph.schedule.state.collectAsVisibleStateWithLifecycle()
     val jw by graph.jwTimetable.state.collectAsVisibleStateWithLifecycle()
     val todos by graph.todoBoard.state.collectAsVisibleStateWithLifecycle()
     val rollcalls by graph.rollcall.state.collectAsVisibleStateWithLifecycle()
@@ -66,23 +68,22 @@ internal fun LiveHomePreview(
     val active = com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive.current
     // Static previews and hidden tabs do not schedule a ticker. No preview may initiate data refresh.
     LaunchedEffect(active, fullPage) { if (active && fullPage) while (true) { delay(60_000); now = LocalDateTime.now() } }
-    val tron = (schedule as? ListState.Content)?.items?.firstOrNull()
     val jwSlots = (jw as? ListState.Content)?.items?.firstOrNull()?.slots.orEmpty()
-    val pick = pickSlots(jwSlots, jwVerdictOf(jw, crawling, jwSlots.isNotEmpty()), tron?.slots.orEmpty())
-    val knownWeek = (tron?.currentWeek as? CountValue.Known)?.value
-    val week = knownWeek?.takeIf { it > 0 } ?: UiPrefs.weekFromAnchor(now.toLocalDate().toEpochDay())
+    val pick = pickSlots(jwSlots, jwVerdictOf(jw, crawling, jwSlots.isNotEmpty()))
+    val week = UiPrefs.weekFromAnchor(now.toLocalDate().toEpochDay())
+        ?: if (graph.isDemo) com.muyao.wanzaihyperos.data.demo.DemoCampusData.DEMO_CURRENT_WEEK else null
     val times = UiPrefs.periodTimes
     val confirmedEmpty = pick.jwVerdict == JwVerdict.SETTLED_EMPTY
     val plan = if (pick.slots.isNotEmpty()) TodayPlan.of(pick.slots, week, now, times)
-        else if (confirmedEmpty) TodayPlan("今天没有课", null, emptyList(), 0, clockKnown = true) else null
+        else if (confirmedEmpty) TodayPlan(AppI18n.s(R.string.i18n_data_sched_0009), null, emptyList(), 0, clockKnown = true) else null
     val today = if (week == null) emptyList() else pick.slots.filter { it.dayOfWeek == now.dayOfWeek.value && it.activeIn(week) }.sortedBy { it.periodStart }
     val focus = focusNowOf(today, now.toLocalTime(), times)
-    val loading = !confirmedEmpty && pick.slots.isEmpty() && (pick.isWaiting || schedule is ListState.FirstLoad)
-    val failure = if (!confirmedEmpty && pick.slots.isEmpty() && (schedule is ListState.Failed || jw is ListState.Failed || schedule is ListState.SessionExpired || jw is ListState.SessionExpired)) "课表暂未更新" else null
+    val loading = !confirmedEmpty && pick.slots.isEmpty() && pick.isWaiting
+    val failure = if (!confirmedEmpty && pick.slots.isEmpty() && (jw is ListState.Failed || jw is ListState.SessionExpired)) AppI18n.s(R.string.i18n_main_0226) else null
     val openRollcall = (rollcalls as? ListState.Content)?.items?.firstOrNull { !it.expired }
     val allTodos = (todos as? ListState.Content)?.items.orEmpty().flatMap { it.groups }.flatMap { it.items }
     val observation = com.muyao.wanzaihyperos.ui.design.ai.HomeBallFacts.observe(
-        pick.source, schedule, jw, todos, rollcalls, HomeTaskFacts.ofTodos(todos), HomeTaskFacts.ofRollcalls(rollcalls),
+        pick.source, jw, todos, rollcalls, HomeTaskFacts.ofTodos(todos), HomeTaskFacts.ofRollcalls(rollcalls),
         crawling, 0, openRollcall?.let { it.unanswered && it.needsCamera } == true,
     )
     val reading = observation.reading
@@ -117,20 +118,18 @@ internal fun LiveHomePreview(
             var cardHeight by remember { mutableStateOf(200f) }
             val skyHeight = homeDepthCanvasHeight(cardTop, cardHeight, preset == SkyPreset.ALBUM && image != null)
             val density = LocalDensity.current
-            GlasmioBackdropHost(
-                modifier = Modifier.fillMaxSize(),
-                sampledContent = {
-                    if (appearance.customization.useSystemWallpaper && image == null) {
-                        Box(Modifier.fillMaxSize().background(colors.background))
-                    } else {
-                        CompositionLocalProvider(LocalDesktopWallpaper provides image) {
-                            ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f, BackgroundPreset.of(appearance.background))
-                        }
+            val backdropSampledContent: @Composable BoxScope.() -> Unit = {
+                if (appearance.customization.useSystemWallpaper && image == null) {
+                    Box(Modifier.fillMaxSize().background(colors.background))
+                } else {
+                    CompositionLocalProvider(LocalDesktopWallpaper provides image) {
+                        ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f, BackgroundPreset.of(appearance.background))
                     }
-                    if (!bare && !appearance.customization.useSystemWallpaper) HomeSky(preset, image?.bitmap, dim, soft,
-                        Modifier.fillMaxWidth().height(skyHeight.dp), panX = crop.panX, panY = crop.panY, zoom = crop.zoom, backgroundPreset = BackgroundPreset.of(appearance.background))
-                },
-                overlayContent = { backdrop ->
+                }
+                if (!bare && !appearance.customization.useSystemWallpaper) HomeSky(preset, image?.bitmap, dim, soft,
+                    Modifier.fillMaxWidth().height(skyHeight.dp), panX = crop.panX, panY = crop.panY, zoom = crop.zoom, backgroundPreset = BackgroundPreset.of(appearance.background))
+            }
+            val backdropOverlayContent: @Composable BoxScope.(io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop) -> Unit = { backdrop ->
                     Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxWidth()
                          .then(if (fullPage && !editing && scrollable) Modifier.verticalScroll(previewScroll) else Modifier)
@@ -174,8 +173,28 @@ internal fun LiveHomePreview(
                         )
                     }
                     }
-                },
-            )
+            }
+            if (liveBackdrop) {
+                GlasmioBackdropHost(
+                    modifier = Modifier.fillMaxSize(),
+                    sampledContent = { backdropSampledContent() },
+                    overlayContent = backdropOverlayContent,
+                )
+            } else {
+                // Lightweight thumbnail preview: skip nested offscreen LayerBackdrop recording
+                // and GPU luminance readbacks so scrolling/opening Theme Settings stays smooth.
+                val previewMotion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
+                CompositionLocalProvider(
+                    io.github.neoruaa.glasmio.glass.render.LocalBackdropLuminanceSamplingEnabled provides false,
+                    com.muyao.wanzaihyperos.ui.design.LocalMotionPreview provides previewMotion.copy(reduceTransparency = true),
+                ) {
+                    val inactiveBackdrop = io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop()
+                    Box(Modifier.fillMaxSize()) {
+                        backdropSampledContent()
+                        backdropOverlayContent(inactiveBackdrop)
+                    }
+                }
+            }
             if (editing && image != null && !bare) {
                 Box(Modifier.fillMaxSize().pointerInput(image.bitmap, crop.id, skyHeight, appearance.customization.wallpaperRotation) {
                     detectTransformGestures { _, pan, zoom, _ ->

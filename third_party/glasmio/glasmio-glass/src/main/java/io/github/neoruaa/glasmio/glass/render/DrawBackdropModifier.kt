@@ -39,11 +39,13 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.requireView
@@ -53,6 +55,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import io.github.neoruaa.glasmio.core.GlassQuality
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.hasBuiltInCoordinateIndependentSource
 import io.github.neoruaa.glasmio.glass.render.backdrops.hasBuiltInLayerBlockIndependentSource
@@ -77,8 +81,19 @@ import kotlin.math.ceil
 private val DefaultHighlight = { Highlight.Default }
 private val DefaultShadow = { Shadow.Default }
 private val FullResolutionSampling: (Size, Density) -> Float = { _, _ -> 1f }
+// Stable identity lets non-composable blur modifiers use the attached node's quality budget.
+internal val QualityScaledTopBlurSampling: (Size, Density) -> Float = { _, _ -> 1f }
 private val DefaultOnDrawBackdrop: DrawScope.(DrawScope.() -> Unit) -> Unit = { it() }
 private val NoBackdropEffects: BackdropEffectScope.() -> Unit = {}
+
+// Temporary ABBA diagnostic: set true only in an isolated B source copy; A/production stay false.
+private const val DIAGNOSTIC_FREEZE_LUMINANCE_AFTER_FIRST_SAMPLE = false
+
+/**
+ * Allows hosts to pause GPU-to-CPU luminance probe readbacks (`GraphicsLayer.toImageBitmap()`)
+ * during route transitions or frozen overlays while retaining the last sampled luminance value.
+ */
+val LocalBackdropLuminanceSamplingEnabled = androidx.compose.runtime.compositionLocalOf { true }
 
 /** Observe raw local backing without adding any visible material, layout layer or clip. */
 fun Modifier.sampleBackdropLuminance(
@@ -330,9 +345,16 @@ private class DrawBackdropNode(
     var onDrawFront: (DrawScope.() -> Unit)?,
     luminanceOnly: Boolean,
     var sampleBounds: (() -> Rect)?,
-) : LayoutModifierNode, DrawModifierNode, GlobalPositionAwareModifierNode, ObserverModifierNode, Modifier.Node() {
+) : LayoutModifierNode, DrawModifierNode, GlobalPositionAwareModifierNode, ObserverModifierNode,
+    CompositionLocalConsumerModifierNode, Modifier.Node() {
 
     var luminanceOnly by mutableStateOf(luminanceOnly)
+
+    private fun currentQuality(): GlassQuality =
+        if (isAttached) currentValueOf(LocalGlassAppearance).quality else GlassQuality.Default
+
+    private fun isLuminanceSamplingEnabled(): Boolean =
+        isAttached && currentValueOf(LocalBackdropLuminanceSamplingEnabled)
 
     private val effectScope =
         object : BackdropEffectScopeImpl() {
@@ -656,7 +678,9 @@ private class DrawBackdropNode(
         val headroom = nativeGlassDisplayHeadroom(requireView())
         val headroomChanged = effectScope.nativeGlassHeadroom != headroom
         effectScope.nativeGlassHeadroom = headroom
-        if (effectScope.update(this, samplingScale(size, this)) || colorSpaceChanged || headroomChanged) {
+        val captureScale = if (samplingScale === QualityScaledTopBlurSampling) currentQuality().topBlurScale
+            else samplingScale(size, this)
+        if (effectScope.update(this, captureScale) || colorSpaceChanged || headroomChanged) {
             observeEffects()
         }
 
@@ -840,7 +864,10 @@ private class DrawBackdropNode(
     }
 
     private fun DrawScope.recordLuminanceProbe(source: GraphicsLayer) {
+        if (!isAttached) return
         val state = luminanceState ?: return
+        if (isDiagnosticLuminanceFrozen(state)) return
+        if (!isLuminanceSamplingEnabled()) return
         val width = effectScope.size.width
         val height = effectScope.size.height
         if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return
@@ -862,7 +889,10 @@ private class DrawBackdropNode(
     }
 
     private fun DrawScope.recordStandaloneLuminanceProbe() {
+        if (!isAttached) return
         val state = luminanceState ?: return
+        if (isDiagnosticLuminanceFrozen(state)) return
+        if (!isLuminanceSamplingEnabled()) return
         if (!luminanceSourceDirty && luminanceProbeRevision == luminanceRevision && luminanceProbeLayer != null) return
         if (luminanceCapturing) return
         val probe = luminanceProbeLayer ?: requireGraphicsContext().createGraphicsLayer().also {
@@ -873,6 +903,8 @@ private class DrawBackdropNode(
 
     /** Refresh only the retained raw 16x16 probe, independently of visible glass rendering. */
     private fun recordRetainedLuminanceProbe(probe: GraphicsLayer): Boolean {
+        // Delayed source changes must never record after detachment or loss of the consumer.
+        if (!isAttached || luminanceState == null) return false
         val logicalSize = luminanceLogicalSize
         val region = if (luminanceOnly) sampleBounds?.invoke() ?: Rect(Offset.Zero, logicalSize)
             else Rect(Offset.Zero, logicalSize)
@@ -904,18 +936,33 @@ private class DrawBackdropNode(
         return true
     }
 
+    // The state owns the freeze; do not subscribe the draw pass to its first publication.
+    private fun isDiagnosticLuminanceFrozen(state: BackdropLuminance): Boolean =
+        DIAGNOSTIC_FREEZE_LUMINANCE_AFTER_FIRST_SAMPLE &&
+            androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { state.value != null }
+
     private fun captureLuminance(state: BackdropLuminance, probe: GraphicsLayer) {
+        if (!isAttached || luminanceState !== state) return
+        if (isDiagnosticLuminanceFrozen(state)) return
+        if (!isLuminanceSamplingEnabled()) return
         if (luminanceJob != null) return
 
         val generation = luminanceGeneration
         val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
             var capturedRevision = luminanceProbeRevision
             try {
-                val elapsed = System.nanoTime() - lastLuminanceStartNanos
-                // Bound readback to 30 Hz, with at most one snapshot in flight.
-                val waitNanos = 33_333_333L - elapsed
-                if (waitNanos > 0L) delay((waitNanos + 999_999L) / 1_000_000L)
+                // Coalesce readback within the live quality budget, keeping one snapshot in flight.
+                // Recheck after a delay so switching to a lower-power tier also bounds pending work.
+                while (true) {
+                    val elapsed = System.nanoTime() - lastLuminanceStartNanos
+                    val waitNanos = currentQuality().luminanceIntervalNanos - elapsed
+                    if (waitNanos <= 0L) break
+                    delay((waitNanos + 999_999L) / 1_000_000L)
+                    if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                }
                 if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                if (isDiagnosticLuminanceFrozen(state)) return@launch
+                if (!isLuminanceSamplingEnabled()) return@launch
                 if (luminanceSourceDirty) {
                     capturedRevision = luminanceRevision
                     if (!recordRetainedLuminanceProbe(probe)) return@launch
@@ -923,13 +970,16 @@ private class DrawBackdropNode(
                 luminanceCapturing = true
                 capturedRevision = luminanceProbeRevision
                 lastLuminanceStartNanos = System.nanoTime()
+                if (!isLuminanceSamplingEnabled()) return@launch
                 val image = probe.toImageBitmap()
                 if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                if (isDiagnosticLuminanceFrozen(state)) return@launch
                 val pixels = luminancePixels ?: IntArray(16 * 16).also { luminancePixels = it }
                 // A hardware bitmap read waits for RenderThread/GPU completion. Keep that
                 // wait off the UI dispatcher; recording the GraphicsLayer stays on UI.
                 withContext(Dispatchers.Default) { image.readPixels(pixels) }
                 if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                if (isDiagnosticLuminanceFrozen(state)) return@launch
                 var weightedLuminance = 0f
                 var totalAlpha = 0f
                 for (pixel in pixels) {
@@ -949,7 +999,7 @@ private class DrawBackdropNode(
                 if (generation == luminanceGeneration) {
                     luminanceCapturing = false
                     luminanceJob = null
-                    if (isAttached && luminanceState === state && luminanceRevision > capturedRevision) {
+                    if (isAttached && luminanceState === state && luminanceRevision > capturedRevision && isLuminanceSamplingEnabled()) {
                         // Source recording and readback do not request another window frame.
                         // Coalesce changes received in flight into the next budgeted small probe.
                         luminanceSourceDirty = true

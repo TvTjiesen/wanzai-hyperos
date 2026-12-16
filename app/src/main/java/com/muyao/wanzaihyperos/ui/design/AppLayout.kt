@@ -22,10 +22,27 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import io.github.neoruaa.glasmio.glass.scrollEdgeContentFade
+import io.github.neoruaa.glasmio.glass.trackBackdropPosition
+import com.muyao.wanzaihyperos.ui.design.liquid.statusBarTopPadding
+
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +64,8 @@ import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 全 App 共用的**版面元件**。
@@ -90,6 +109,9 @@ fun AppList(
      */
     state: androidx.compose.foundation.lazy.LazyListState =
         androidx.compose.foundation.lazy.rememberLazyListState(),
+    /** 顶栏/底栏安全内距：放进 contentPadding 而不是外层 padding，内容才能滚到顶栏模糊后面。 */
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
     header: (LazyListScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
@@ -97,8 +119,10 @@ fun AppList(
         state = state,
         modifier = modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            horizontal = Dims.screenH,
-            vertical = Dims.screenV,
+            start = Dims.screenH,
+            end = Dims.screenH,
+            top = Dims.screenV + topInset,
+            bottom = Dims.screenV + bottomInset,
         ),
         verticalArrangement = Arrangement.spacedBy(Dims.cardGap),
     ) {
@@ -181,7 +205,7 @@ fun InfoItem(
         Column(modifier = Modifier.padding(Dims.cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = title.ifBlank { "（无标题）" },
+                    text = title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                     style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -242,13 +266,16 @@ fun KeyValueRow(
     labelWidth: Dp = Dims.labelColumn,
 ) {
     val colors = MiuixTheme.colorScheme
-    Row(modifier = modifier.padding(vertical = Dims.tight)) {
+    Row(
+        modifier = modifier.padding(vertical = Dims.tight),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(
             text = label,
             style = MiuixTheme.textStyles.body2,
             color = if (rememberMotion().highContrast) colors.onSurface else colors.onSurfaceVariantSummary,
             lineHeight = Type.body * 1.45f,
-            modifier = Modifier.widthIn(min = labelWidth),
+            modifier = Modifier.widthIn(min = labelWidth, max = 144.dp),
         )
         Text(
             text = value,
@@ -508,25 +535,146 @@ fun SecondaryScaffold(
      * ```
      */
     scrollProgress: Float = 0f,
+    /** Lightweight gradient scrim behind transparent top bar when canvas wallpaper fills from y = 0. */
+    topBarScrim: Boolean = false,
     /** True when this page expands feedback from an original in-content AI ball. */
     inlineFeedbackAnchored: Boolean = false,
+    extraActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val density = LocalDensity.current
+    val statusTop = statusBarTopPadding()
+    val fadeRangePx = with(density) { TOP_VEIL_SCROLL_RANGE.toPx() }.coerceAtLeast(1f)
+    var nestedScrollPx by remember { mutableFloatStateOf(0f) }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val nestedScrollConnection = remember(fadeRangePx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val next = (nestedScrollPx - consumed.y).coerceIn(0f, fadeRangePx)
+                if (kotlin.math.abs(next - nestedScrollPx) >= 1.5f || next == 0f || next == fadeRangePx) {
+                    nestedScrollPx = next
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val rawVeil = maxOf(scrollProgress.coerceIn(0f, 1f), (nestedScrollPx / fadeRangePx).coerceIn(0f, 1f))
+    val veilProgress = (rawVeil * 24f).let { kotlin.math.round(it) / 24f }
+    val headerHeight = if (topBarHeightPx > 0) with(density) { topBarHeightPx.toDp() } else statusTop + Dims.barHeight
     val pageSource = rememberLayerBackdrop()
     val pageDark = MiuixTheme.colorScheme.background.luminance() < .5f
+    val explicitMorphAlpha = com.muyao.wanzaihyperos.nav.LocalMorphContentAlpha.current
+    val explicitMorphScale = com.muyao.wanzaihyperos.nav.LocalMorphContentScale.current
+    val morphTracker = com.muyao.wanzaihyperos.nav.LocalMorphNavTracker.current
+    val navScope = if ((explicitMorphAlpha == null || explicitMorphScale == null) && morphTracker != null) {
+        top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope.current
+    } else null
+    val foregroundPhase = remember { com.muyao.wanzaihyperos.nav.MorphForegroundPhaseState() }
+    val morphContentAlphaReader: () -> Float = remember(explicitMorphAlpha, morphTracker, navScope) {
+        {
+            if (explicitMorphAlpha != null) {
+                explicitMorphAlpha()
+            } else if (morphTracker != null && navScope != null && morphTracker.state.origin != null) {
+                val d = navScope.relativeDepth
+                if (!d.isFinite() || d > 0f || navScope.role == top.yukonga.miuix.kmp.nav.transition.NavRole.Covered) {
+                    1f
+                } else {
+                    val p = (1f + d).coerceIn(0f, 1f)
+                    val topRoute = morphTracker.currentTopRoute()
+                    val activeForThisMorph = morphTracker.state.matchesActiveRoute(topRoute) ||
+                        (topRoute == com.muyao.wanzaihyperos.nav.Route.Main &&
+                            (navScope.role == top.yukonga.miuix.kmp.nav.transition.NavRole.Outgoing || foregroundPhase.closingPhase))
+                    if (!activeForThisMorph) {
+                        1f
+                    } else if (!navScope.isRunning && p >= 0.999f) {
+                        foregroundPhase.closingPhase = false
+                        1f
+                    } else {
+                        val isCommittedClose = navScope.role == top.yukonga.miuix.kmp.nav.transition.NavRole.Outgoing ||
+                            topRoute == com.muyao.wanzaihyperos.nav.Route.Main
+                        foregroundPhase.closingPhase = isCommittedClose
+                        com.muyao.wanzaihyperos.nav.morphContentAlpha(p, closing = isCommittedClose)
+                    }
+                }
+            } else {
+                1f
+            }
+        }
+    }
+    val morphContentScaleReader: () -> Float = remember(explicitMorphScale, morphTracker, navScope) {
+        {
+            if (explicitMorphScale != null) {
+                explicitMorphScale()
+            } else if (morphTracker != null && navScope != null && morphTracker.state.origin != null) {
+                val d = navScope.relativeDepth
+                if (!d.isFinite() || d > 0f || navScope.role == top.yukonga.miuix.kmp.nav.transition.NavRole.Covered) {
+                    1f
+                } else {
+                    val p = (1f + d).coerceIn(0f, 1f)
+                    val topRoute = morphTracker.currentTopRoute()
+                    val activeForThisMorph = morphTracker.state.matchesActiveRoute(topRoute) ||
+                        (topRoute == com.muyao.wanzaihyperos.nav.Route.Main &&
+                            (navScope.role == top.yukonga.miuix.kmp.nav.transition.NavRole.Outgoing || foregroundPhase.closingPhase))
+                    if (!activeForThisMorph || (!navScope.isRunning && p >= 0.999f)) {
+                        1f
+                    } else {
+                        val isCommittedClose = navScope.role == top.yukonga.miuix.kmp.nav.transition.NavRole.Outgoing ||
+                            topRoute == com.muyao.wanzaihyperos.nav.Route.Main
+                        com.muyao.wanzaihyperos.nav.morphForegroundScale(p, closing = isCommittedClose)
+                    }
+                }
+            } else {
+                1f
+            }
+        }
+    }
     // 背景漸層交給 [ThemedScaffold] —— 不在這裡再寫一份。
     // 兩份的後果是「改了一處另一處沒改」，本專案已經吃過這種虧。
     ThemedScaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(nestedScrollConnection),
         topBar = {
-            Box {
+            Box(
+                Modifier.graphicsLayer {
+                    val s = morphContentScaleReader()
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                    alpha = morphContentAlphaReader()
+                },
+            ) {
                 TopVeil(
-                    progress = scrollProgress,
+                    progress = veilProgress,
                     source = pageSource,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    heightDp = Dims.barHeight + 12.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, 0) { placeable.placeRelative(0, 0) }
+                        },
+                    heightDp = headerHeight + 28.dp,
                 )
-                Column {
+                if (topBarScrim) {
+                    val scrimBg = MiuixTheme.colorScheme.background
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, 0) { placeable.placeRelative(0, 0) }
+                            }
+                            .fillMaxWidth()
+                            .height(headerHeight + 24.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to scrimBg.copy(alpha = 0.94f),
+                                    0.72f to scrimBg.copy(alpha = 0.86f),
+                                    0.90f to scrimBg.copy(alpha = 0.45f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                }
+                Column(Modifier.onSizeChanged { if (it.height > 0) topBarHeightPx = it.height }) {
                 SmallTopAppBar(
                     title = title,
                     subtitle = subtitle,
@@ -541,7 +689,7 @@ fun SecondaryScaffold(
                     // 不是猜的。
                     color = Color.Transparent,
                     navigationIcon = {
-                        WanzaiIconButton(label = "返回", onClick = onBack) {
+                        WanzaiIconButton(label = AppI18n.s(R.string.action_back), onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.ChevronBackward,
                                 contentDescription = null,
@@ -551,7 +699,7 @@ fun SecondaryScaffold(
                     },
                     actions = {
                         if (onSearch != null) {
-                            WanzaiIconButton(label = "搜索", onClick = onSearch) {
+                            WanzaiIconButton(label = AppI18n.s(R.string.action_search), onClick = onSearch) {
                                 Icon(
                                     imageVector = MiuixIcons.Search,
                                     contentDescription = null,
@@ -560,7 +708,7 @@ fun SecondaryScaffold(
                             }
                         }
                         if (onRefresh != null) {
-                            WanzaiIconButton(label = "刷新", onClick = onRefresh) {
+                            WanzaiIconButton(label = AppI18n.s(R.string.action_refresh), onClick = onRefresh) {
                                 Icon(
                                     imageVector = MiuixIcons.Refresh,
                                     contentDescription = null,
@@ -568,6 +716,7 @@ fun SecondaryScaffold(
                                 )
                             }
                         }
+                        extraActions?.invoke(this)
                     },
                 )
                 if (!inlineFeedbackAnchored) {
@@ -577,11 +726,29 @@ fun SecondaryScaffold(
             }
         },
         content = { padding ->
-            Box(Modifier.fillMaxSize().layerBackdrop(pageSource)) {
+            val recordVeil = veilProgress > 0f
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (recordVeil) Modifier.layerBackdrop(pageSource).trackBackdropPosition(pageSource) else Modifier),
+            ) {
                 com.muyao.wanzaihyperos.ui.home.ThemePageBackground(Modifier.fillMaxSize(), pageDark)
-                androidx.compose.runtime.CompositionLocalProvider(
-                    io.github.neoruaa.glasmio.glass.LocalBlurBackdrop provides pageSource,
-                ) { content(padding) }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .scrollEdgeContentFade(veilProgress, headerHeight, headerTop = statusTop)
+                        .graphicsLayer {
+                            val s = morphContentScaleReader()
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                            alpha = morphContentAlphaReader()
+                        },
+                ) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        io.github.neoruaa.glasmio.glass.LocalBlurBackdrop provides pageSource,
+                    ) { content(padding) }
+                }
             }
         },
     )

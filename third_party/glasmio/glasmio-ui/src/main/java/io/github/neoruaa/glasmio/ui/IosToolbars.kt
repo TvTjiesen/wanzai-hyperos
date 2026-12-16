@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -332,7 +333,7 @@ fun GlasmioSearchToolbar(
             ) {
                 SfIcon("magnifyingglass", null, size = 21.dp, tint = colors.secondaryContent)
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f).graphicsLayer { alpha = contentReveal }) {
+                Box(Modifier.weight(1f).clipToBounds().graphicsLayer { alpha = contentReveal }) {
                     GlasmioEditableTextField(
                         value = query,
                         onValueChange = onQueryChange,
@@ -344,7 +345,14 @@ fun GlasmioSearchToolbar(
                         keyboardActions = KeyboardActions(onSearch = { onSearch(query.text) }),
                         decorationBox = { inner ->
                             if (query.text.isEmpty()) {
-                                Text(placeholder, style = IosTypography.body, color = colors.tertiaryContent)
+                                Text(
+                                    text = placeholder,
+                                    style = IosTypography.body,
+                                    color = colors.tertiaryContent,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                )
                             }
                             inner()
                         },

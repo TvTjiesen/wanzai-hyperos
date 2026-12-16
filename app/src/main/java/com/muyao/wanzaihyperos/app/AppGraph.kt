@@ -74,12 +74,12 @@ import com.muyao.wanzaihyperos.ui.web.WebViewCleanup
  * 3. **[HzcuClient] 只能有一个** —— 它持有 Cookie 罐，两份客户端就会有两份罐，
  *    Set-Cookie 落进哪一份取决于哪份在发请求，症状是「有时能登有时不能」。
  */
-class AppGraph private constructor(
+class AppGraph internal constructor(
     /**
      * 只用于「清 WebView 残留」这类需要 Context 的系统调用。
      * **永远是 applicationContext**（见 [get]），不会泄漏 Activity。
      */
-    private val appContext: Context,
+    internal val appContext: Context,
     val client: HzcuClient,
     val portalSession: PortalSession,
     val tronclassSession: TronclassSession,
@@ -167,6 +167,7 @@ class AppGraph private constructor(
     val accountEpoch: AccountEpoch,
     val diagnostics: DiagnosticPolicy,
     private val sessions: SessionTransaction,
+    val isDemo: Boolean = false,
 ) {
 
     /**
@@ -239,6 +240,12 @@ class AppGraph private constructor(
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { diagnostics.record("general", "fetch", error.javaClass.simpleName) }
         }
+    }
+
+    /** 仅用于补齐教学周锚点（不向教务课表页暴露学在城院课程槽位）。 */
+    suspend fun syncTeachingWeekAnchor(force: Boolean = false) {
+        if (isDemo || tronclassSession.accessToken() == null) return
+        if (force) schedule.refresh() else schedule.refreshIfNeeded()
     }
 
     suspend fun runTracked(token: Long = accountEpoch.token(), block: suspend () -> Unit) {
@@ -325,6 +332,12 @@ class AppGraph private constructor(
                 instance ?: build(context.applicationContext).also { instance = it }
             }
         }
+
+        /**
+         * 构造一份零落盘、零网络的完整演示图（Demo Mode），不触碰真实凭据与磁盘快照。
+         */
+        fun createDemo(base: AppGraph): AppGraph =
+            com.muyao.wanzaihyperos.data.demo.DemoAppGraph.create(base)
 
         private fun build(appContext: Context): AppGraph {
             val store = EncryptedSecureStore.open(appContext)
@@ -511,7 +524,8 @@ class AppGraph private constructor(
                     snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/portal-news.json")),
                 messages = LivePortalMessageRepository(api, epoch = epoch,
                     snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/portal-messages.json")),
-                broadcasts = com.muyao.wanzaihyperos.data.portal.LivePortalBroadcastRepository(api, epoch),
+                broadcasts = com.muyao.wanzaihyperos.data.portal.LivePortalBroadcastRepository(api, epoch,
+                    snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/portal-broadcasts.json")),
                 search = LivePortalSearchRepository(api, epoch = epoch),
                 courses = LiveCourseRepository(cjh52, epoch = epoch),
                 // ★ 提出區域變數而不是直接寫 `bills = LivePortalBillRepository(api, epoch = epoch)`：
@@ -519,12 +533,14 @@ class AppGraph private constructor(
                 //   而命名實參在實參列表裡不能互相引用，所以必须先建實例。
                 //   共用同一實例還有個好處：從「我的事務」回來時資料是热的。
                 bills = billsRepo,
-                notices = LiveNoticeRepository(cjh52, epoch = epoch),
+                notices = LiveNoticeRepository(cjh52, epoch = epoch,
+                    snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/cjh52-notices.json")),
                 exams = LiveExamRepository(cjh52, epoch = epoch),
                 growth = LiveGrowthRepository(cjh52, epoch = epoch),
                 clazz = LiveClazzRepository(cjh52, epoch = epoch),
                 todoBoard = LiveTodoRepository(billsRepo, tron, epoch = epoch),
-                lectures = com.muyao.wanzaihyperos.data.cjh52.LiveLectureRepository(cjh52, epoch = epoch),
+                lectures = com.muyao.wanzaihyperos.data.cjh52.LiveLectureRepository(cjh52, epoch = epoch,
+                    snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/cjh52-lectures.json")),
                 zhgySession = zhgySessionInstance,
                 // B18：教務系統。引擎與倉庫**共用同一個實例** ——
                 // WebView 裡那份 session 就在引擎裡，分成兩份就等於兩份登入態。

@@ -26,6 +26,8 @@ import com.muyao.wanzaihyperos.ui.design.KeyValueRow
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院「**我的**」。
@@ -59,7 +61,7 @@ fun TronMePage(
     val pageState = state.toPageState()
     val content = state as? ListState.Content
     val me = content?.items?.firstOrNull()
-    val failures = me?.statsErrors.orEmpty().map { TronSourceFailure("概览统计", it) }
+    val failures = me?.statsErrors.orEmpty().map { TronSourceFailure(AppI18n.s(R.string.i18n_tron_0282), it) }
     val meta = content?.meta ?: (state as? ListState.Empty)?.meta ?: ListMeta()
     val hasProblem = tronHasPartialProblem(meta, failures)
 
@@ -70,7 +72,7 @@ fun TronMePage(
     if (me == null && hasProblem) {
         AppList(modifier = modifier) {
             item { TronPartialNotice(meta, failures, repository::refresh) }
-            item { HintText("个人资料与概览尚未确认，不能据此判断没有数据。") }
+            item { HintText(AppI18n.s(R.string.i18n_tron_0283)) }
         }
         return
     }
@@ -79,7 +81,7 @@ fun TronMePage(
             state = pageState,
             modifier = modifier,
             onAction = onFallbackToWeb,
-            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
         )
         return
     }
@@ -119,53 +121,51 @@ fun TronMePage(
         }
 
         // ---- 統計 ----------------------------------------------------------
-        item { TronSection(text = "概览", icon = MarkIcon.Growth) }
+        item { TronSection(text = AppI18n.s(R.string.i18n_main_0018), icon = MarkIcon.Growth) }
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(Dims.cardPadding)) {
                     Text(
-                        text = "待交作业 ${tronStatsCountText(me.stats.todoCount)}　" +
-                            "我的课 ${tronStatsCountText(me.stats.courseCount)}　" +
-                            "进行中签到 ${tronStatsCountText(me.stats.openRollcallCount)}",
+                        text = AppI18n.f(R.string.i18n_tron_0284, tronStatsCountText(me.stats.todoCount), tronStatsCountText(me.stats.courseCount), tronStatsCountText(me.stats.openRollcallCount)),
                         style = MiuixTheme.textStyles.body1,
                         color = colors.onSurface,
                     )
                     Spacer(Modifier.height(Dims.tight))
-                    HintText("“—”表示还没取到，不是 0。")
+                    HintText(AppI18n.s(R.string.i18n_tron_0285))
                 }
             }
         }
 
         // ---- 學籍信息 ------------------------------------------------------
-        item { TronSection(text = "学籍", icon = MarkIcon.Account) }
+        item { TronSection(text = AppI18n.s(R.string.i18n_tron_0286), icon = MarkIcon.Account) }
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(Dims.cardPadding)) {
                     if (me.profile.orgName.isNotBlank()) {
-                        KeyValueRow("学校", me.profile.orgName)
+                        KeyValueRow(AppI18n.s(R.string.i18n_tron_0287), me.profile.orgName)
                     }
                     if (me.profile.department.isNotBlank()) {
-                        KeyValueRow("院系", me.profile.department)
+                        KeyValueRow(AppI18n.s(R.string.i18n_tron_0288), me.profile.department)
                     }
                     if (me.profile.grade.isNotBlank()) {
-                        KeyValueRow("年级", me.profile.grade)
+                        KeyValueRow(AppI18n.s(R.string.i18n_tron_0289), me.profile.grade)
                     }
                     if (me.profile.klass.isNotBlank()) {
-                        KeyValueRow("班级", me.profile.klass)
+                        KeyValueRow(AppI18n.s(R.string.i18n_cjh_0016), me.profile.klass)
                     }
-                    KeyValueRow("身分", me.profile.roleLabel)
+                    KeyValueRow(AppI18n.s(R.string.i18n_tron_0290), me.profile.roleLabel)
                 }
             }
         }
 
         // ---- 入口 ----------------------------------------------------------
         if (onOpenRollcall != null) {
-            item { TronSection(text = "常用", icon = MarkIcon.App) }
+            item { TronSection(text = AppI18n.s(R.string.i18n_main_0094), icon = MarkIcon.App) }
             item {
                 ActionRow(
-                    title = "签到",
-                    subtitle = "查看进行中的签到并签到",
-                    action = "查看与签到",
+                    title = AppI18n.s(R.string.i18n_data_0059),
+                    subtitle = AppI18n.s(R.string.i18n_tron_0291),
+                    action = AppI18n.s(R.string.i18n_tron_0292),
                     onClick = onOpenRollcall,
                 )
             }
@@ -174,9 +174,9 @@ fun TronMePage(
         if (onFallbackToWeb != null) {
             item {
                 ActionRow(
-                    title = "更多功能",
-                    subtitle = "讨论、测验、成绩、通知设置等",
-                    action = "改用网页版",
+                    title = AppI18n.s(R.string.i18n_tron_0020),
+                    subtitle = AppI18n.s(R.string.i18n_tron_0293),
+                    action = AppI18n.s(R.string.i18n_cjh_0013),
                     onClick = onFallbackToWeb,
                 )
             }
@@ -184,8 +184,7 @@ fun TronMePage(
 
         item {
             HintText(
-                "说明：这里只显示展示需要的资料（姓名、学号、院系年级班级）。" +
-                    "手机号、邮箱等个人资料不会被读取。",
+                AppI18n.s(R.string.i18n_tron_0294),
             )
         }
     }

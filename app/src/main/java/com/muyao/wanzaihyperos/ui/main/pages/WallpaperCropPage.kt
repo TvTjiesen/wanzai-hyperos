@@ -61,6 +61,8 @@ import com.muyao.wanzaihyperos.ui.home.drawCoverBitmap
 import com.muyao.wanzaihyperos.ui.home.wallpaperFile
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * A10：本地照片取景（三级页，从外观页「调整照片」进来）。
@@ -115,7 +117,7 @@ fun WallpaperCropPage(
     val veil by rememberScrollProgress(scroll)
     SecondaryScaffold(
         scrollProgress = veil,
-        title = "本地照片取景",
+        title = AppI18n.s(R.string.i18n_main_0438),
         onBack = onBack,
         onSearch = onSearch,
         modifier = modifier,
@@ -123,36 +125,35 @@ fun WallpaperCropPage(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = inner.calculateTopPadding())
                 .verticalScroll(scroll)
                 .padding(horizontal = Dims.screenH)
                 .padding(
-                    top = 6.dp,
+                    top = inner.calculateTopPadding() + 6.dp,
                     bottom = inner.calculateBottomPadding() + 24.dp,
                 ),
         ) {
             NoticeBlock(
-                "仅本地预览，不上传。请使用无敏感内容的照片；未选择时保留上一张壁纸。",
+                AppI18n.s(R.string.i18n_main_0439),
             )
             Spacer(Modifier.height(12.dp))
 
             if (wallpaperLoading) {
                 Text(
-                    text = "正在读取本机照片…加载完成前不会判断照片丢失。",
+                    text = AppI18n.s(R.string.i18n_main_0440),
                     fontSize = Type.body,
                     color = colors.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(16.dp))
-                ActionButton(text = "取消并返回", primary = false, onClick = onBack)
+                ActionButton(text = AppI18n.s(R.string.i18n_main_0441), primary = false, onClick = onBack)
             } else if (wallpaper == null) {
                 // 没图就照实说，不拿一片自动天空冒充「你的图」。
                 Text(
-                    text = "本机照片暂时无法读取，可能尚未选择或文件不可用；不会自动删除。回上一页可重新选择。",
+                    text = AppI18n.s(R.string.i18n_main_0442),
                     fontSize = Type.body,
                     color = colors.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(16.dp))
-                ActionButton(text = "返回", primary = false, onClick = onBack)
+                ActionButton(text = AppI18n.s(R.string.action_back), primary = false, onClick = onBack)
             } else {
                 CropEditor(
                     wallpaper = wallpaper,
@@ -169,7 +170,7 @@ fun WallpaperCropPage(
                 // 手势之外再给一条能精确落点的路：双指缩放落在哪一格是手感，
                 // 滑杆才是「我要 2 倍」。数值是百分比，右端 100% = 4 倍。
                 Text(
-                    text = "缩放（0% = 居中裁满，100% = 四倍）",
+                    text = AppI18n.s(R.string.i18n_main_0443),
                     fontSize = Type.micro,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -183,7 +184,7 @@ fun WallpaperCropPage(
                 Spacer(Modifier.height(20.dp))
                 // 稿的 .bottom-action：三颗全宽竖排，间距 10dp。
                 ActionButton(
-                    text = "应用取景",
+                    text = AppI18n.s(R.string.i18n_main_0444),
                     primary = true,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
@@ -193,7 +194,7 @@ fun WallpaperCropPage(
                 )
                 Spacer(Modifier.height(10.dp))
                 ActionButton(
-                    text = "重置取景",
+                    text = AppI18n.s(R.string.i18n_main_0445),
                     primary = false,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
@@ -201,12 +202,12 @@ fun WallpaperCropPage(
                         panX = 0f
                         panY = 0f
                         zoom = 1f
-                        note = "已回到居中裁满，点应用才生效。"
+                        note = AppI18n.s(R.string.i18n_main_0446)
                     },
                 )
                 Spacer(Modifier.height(10.dp))
                 ActionButton(
-                    text = "移除本地照片",
+                    text = AppI18n.s(R.string.i18n_main_0447),
                     primary = false,
                     modifier = Modifier.fillMaxWidth(),
                     danger = true,
@@ -214,7 +215,7 @@ fun WallpaperCropPage(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "拖动平移；滑杆缩放。Android 保留原双指手势。不点应用直接返回，这次调整就作废。",
+                    text = AppI18n.s(R.string.i18n_main_0448),
                     fontSize = Type.micro,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -238,13 +239,13 @@ fun WallpaperCropPage(
                     .padding(18.dp),
             ) {
                 Text(
-                    text = "移除这张照片？",
+                    text = AppI18n.s(R.string.i18n_main_0449),
                     fontSize = Type.title,
                     fontWeight = Type.weightTitle,
                     color = colors.onBackground,
                 )
                 Text(
-                    text = "首页会回到内置天空。相册里那一张不动，只是本机这份取景与照片一起清掉，要再来得重新选。",
+                    text = AppI18n.s(R.string.i18n_main_0450),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                     lineHeight = Type.secondary * 1.6f,
@@ -252,22 +253,22 @@ fun WallpaperCropPage(
                 )
                 Row(Modifier.padding(top = 14.dp)) {
                     Text(
-                        text = "取消",
+                        text = AppI18n.s(R.string.action_cancel),
                         fontSize = Type.secondary,
                         color = colors.onSurfaceVariantSummary,
                         modifier = Modifier
-                            .clickable(onClickLabel = "不移除，留在这一页") { confirmRemove = false }
+                            .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0451)) { confirmRemove = false }
                             .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
                             .wrapContentSize(Alignment.Center),
                     )
                     Text(
-                        text = "移除",
+                        text = AppI18n.s(R.string.i18n_main_0452),
                         fontSize = Type.secondary,
                         fontWeight = Type.weightTitle,
                         color = colors.error,
                         modifier = Modifier
                             .padding(start = 20.dp)
-                            .clickable(onClickLabel = "确认移除这张照片") {
+                            .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0453)) {
                                 confirmRemove = false
                                 deleteWallpaper(context)
                                 UiPrefs.resetWallpaperCrop()

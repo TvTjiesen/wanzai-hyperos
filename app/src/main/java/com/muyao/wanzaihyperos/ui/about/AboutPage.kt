@@ -27,9 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +51,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 关于应用（A7，2026-11-08 按业主口述二次重做）。
@@ -120,13 +126,10 @@ fun AboutPage(
         Column(
             Modifier
                 .fillMaxSize()
-                // 顶栏内距放在滚动容器外面：内容视口从栏下开始，
-                // 正文就永远滚不到标题底下（2026-11-08 定案，见回执 §十）。
-                .padding(top = inner.calculateTopPadding())
                 .verticalScroll(scroll)
                 .padding(horizontal = Dims.screenH)
                 .padding(
-                    top = 6.dp,
+                    top = inner.calculateTopPadding() + 6.dp,
                     bottom = inner.calculateBottomPadding() + 24.dp,
                 ),
         ) {
@@ -138,19 +141,33 @@ fun AboutPage(
             //   `ic_brand.png`（RGBA，四角 alpha=0，只留学士服鲸鱼娘本体），
             //   于是图标与页面渐变直接接上，不再像一张小卡片浮在上面。
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.ic_brand),
-                    contentDescription = "柒合院的图标",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .padding(vertical = 12.dp)
-                        .size(168.dp),
-                )
+                val brandBitmap by produceState<ImageBitmap?>(BrandIconCache.bitmap, context) {
+                    if (value != null) return@produceState
+                    value = withContext(Dispatchers.IO) {
+                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                        android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.ic_brand, opts)
+                            ?.asImageBitmap()
+                            ?.also { BrandIconCache.bitmap = it }
+                    }
+                }
+                val bmp = brandBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = AppI18n.s(R.string.i18n_about_0001),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .padding(vertical = 12.dp)
+                            .size(168.dp),
+                    )
+                } else {
+                    Spacer(Modifier.padding(vertical = 12.dp).size(168.dp))
+                }
             }
 
             // ── 名称 + 两行副标题（居中）──────────────────────────────────
             Text(
-                text = "柒合院",
+                text = AppI18n.s(R.string.app_name),
                 fontSize = Type.displayTitle,
                 fontWeight = Type.weightTitle,
                 letterSpacing = (-0.9).sp,
@@ -160,8 +177,7 @@ fun AboutPage(
                 modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 10.dp),
             )
             Text(
-                text = "浙大（city college 不发音）非官方校园聚合客户端\n" +
-                    "设计提案 · 原App版本 0.1.0",
+                text = AppI18n.s(R.string.i18n_about_0002),
                 fontSize = Type.summary,
                 lineHeight = Type.summary * 1.5f,
                 color = colors.onSurfaceVariantSummary,
@@ -186,15 +202,15 @@ fun AboutPage(
                 RowDivider()
                 AboutRow(
                     mark = MarkIcon.Book,
-                    title = "开源许可",
-                    subtitle = "沿用项目完整许可清单",
+                    title = AppI18n.s(R.string.i18n_about_0003),
+                    subtitle = AppI18n.s(R.string.i18n_about_0004),
                     onClick = onOpenLicenses,
                 )
                 RowDivider()
                 AboutRow(
                     mark = MarkIcon.Account,
-                    title = "作者",
-                    subtitle = "TvTjiesen · GitHub 主页与头像",
+                    title = AppI18n.s(R.string.i18n_about_0005),
+                    subtitle = "TvTjiesen",
                     avatar = true,
                     onClick = onOpenAuthor,
                 )
@@ -208,21 +224,21 @@ fun AboutPage(
             // 标题本身已经把事说清楚了，再补一句等于替读者做决定。
             FlushCard(modifier = Modifier.padding(top = 16.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("资料来源", fontSize = 16.sp, color = colors.onSurface)
-                    Text("浙大城市学院门户、教务系统、学在城院及各业务系统。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
-                    Text("学校内容归原提供方所有。本应用在本机聚合展示，不对外转发。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text(AppI18n.s(R.string.i18n_about_0006), fontSize = 16.sp, color = colors.onSurface)
+                    Text(AppI18n.s(R.string.i18n_about_0007), fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text(AppI18n.s(R.string.i18n_about_0008), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                 }
             }
             FlushCard(modifier = Modifier.padding(top = 16.dp, bottom = 32.dp)) {
                 AboutRow(
                     mark = MarkIcon.File,
-                    title = "用户协议",
+                    title = AppI18n.s(R.string.i18n_app_0015),
                     onClick = onOpenTerms,
                 )
                 RowDivider()
                 AboutRow(
                     mark = MarkIcon.Lock,
-                    title = "隐私政策",
+                    title = AppI18n.s(R.string.i18n_app_0016),
                     onClick = onOpenPrivacy,
                 )
             }
@@ -289,12 +305,27 @@ internal fun AboutRow(
     ) {
         Box(Modifier.size(26.6.dp), contentAlignment = Alignment.Center) {
             if (avatar) {
-                Image(
-                    painter = painterResource(R.drawable.author_avatar),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(20.dp).clip(CircleShape),
-                )
+                val ctx = LocalContext.current
+                val avatarBmp by produceState<ImageBitmap?>(AuthorAvatarCache.bitmap, ctx) {
+                    if (value != null) return@produceState
+                    value = withContext(Dispatchers.IO) {
+                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                        android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.author_avatar, opts)
+                            ?.asImageBitmap()
+                            ?.also { AuthorAvatarCache.bitmap = it }
+                    }
+                }
+                val bmp = avatarBmp
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(20.dp).clip(CircleShape),
+                    )
+                } else {
+                    BodyMark(icon = mark, tint = colors.onSurfaceVariantSummary, size = 20.dp)
+                }
             } else {
                 BodyMark(icon = mark, tint = colors.onSurfaceVariantSummary, size = 20.dp)
             }
@@ -327,4 +358,14 @@ internal fun AboutRow(
             )
         }
     }
+}
+
+private object BrandIconCache {
+    @Volatile
+    var bitmap: ImageBitmap? = null
+}
+
+private object AuthorAvatarCache {
+    @Volatile
+    var bitmap: ImageBitmap? = null
 }

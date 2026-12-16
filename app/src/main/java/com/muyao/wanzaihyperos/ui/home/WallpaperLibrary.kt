@@ -100,19 +100,45 @@ class WallpaperLibrary(context: Context) {
             directory.mkdirs()
             recoverPending(context)
             val entry = WallpaperEntry("builtin-sea")
-            if (!file(entry).isFile) {
+            val versionFile = File(directory, "builtin-sea.ver")
+            val needsExtract = !file(entry).isFile ||
+                runCatching { versionFile.takeIf { it.isFile }?.readText()?.trim() }.getOrNull() != BUNDLED_WALLPAPER_VERSION
+            if (needsExtract) {
                 val temporary = File(directory, "builtin-sea.tmp")
                 try {
                     context.resources.openRawResource(com.muyao.wanzaihyperos.R.drawable.wallpaper_sea).use { input ->
                         temporary.outputStream().use { output -> input.copyTo(output) }
                     }
                     Files.move(temporary.toPath(), file(entry).toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    runCatching { versionFile.writeText(BUNDLED_WALLPAPER_VERSION) }
                 } finally { temporary.delete() }
             }
             val entries = readEntries()
             if (entries.none { it.id == entry.id }) writeEntries(entries + entry)
             entries.firstOrNull { it.id == entry.id } ?: entry
         }
+    }
+
+    /** Ensure the latest bundled default wallpaper is extracted and applied when no newer user photo overrides it. */
+    suspend fun ensureBundledDefaultReady(): Boolean = withContext(Dispatchers.IO) {
+        val versionFile = File(directory, "builtin-sea.ver")
+        val upToDate = runCatching { versionFile.takeIf { it.isFile }?.readText()?.trim() }.getOrNull() == BUNDLED_WALLPAPER_VERSION
+        val entry = bundledSea()
+        val dst = wallpaperFile(context)
+        if (!dst.isFile || !upToDate) {
+            synchronized(lock) {
+                val src = file(entry)
+                if (src.isFile) {
+                    val temp = File(context.filesDir, "home_wallpaper.tmp")
+                    try {
+                        src.copyTo(temp, overwrite = true)
+                        Files.move(temp.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    } finally { temp.delete() }
+                }
+            }
+            return@withContext true
+        }
+        false
     }
 
     suspend fun apply(entry: WallpaperEntry) = withContext(Dispatchers.IO) {
@@ -189,6 +215,8 @@ class WallpaperLibrary(context: Context) {
                 .commit()) { "Wallpaper preferences could not be saved" }
             UiPrefs.publishRecoveredWallpaper(entry.panX, entry.panY, entry.zoom, revision)
         }
+
+        private const val BUNDLED_WALLPAPER_VERSION = "zucc-campus-anime-v3"
 
         internal fun discardPendingApply(context: Context) = synchronized(lock) {
             val pending = File(context.filesDir, "wallpaper_library/pending-apply.json")

@@ -5,6 +5,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 教務系統（正方 ZFSoft V-9）的**通用分頁回應**。
@@ -81,16 +83,14 @@ enum class JwFeature(
     val code: String,
     /** 功能頁路徑（不含 `/jwglxt` 前綴）。 */
     val path: String,
-    /** 界面標題。 */
-    val title: String,
     /** 這支有沒有 `doType=query` 的資料介面（沒有就只能靠頁面 HTML）。 */
     val hasDataApi: Boolean = true,
 ) {
     /** 考試信息查詢。實測 22 筆。 */
-    EXAM("N358105", "/kwgl/kscx_cxXsksxxIndex.html", "考试信息"),
+    EXAM("N358105", "/kwgl/kscx_cxXsksxxIndex.html"),
 
     /** 學生成績查詢。實測 46 KB。 */
-    SCORE("N305005", "/cjcx/cjcx_cxDgXscj.html", "学生成绩"),
+    SCORE("N305005", "/cjcx/cjcx_cxDgXscj.html"),
 
     /**
      * 個人課表查詢。實測 27 KB。
@@ -104,8 +104,16 @@ enum class JwFeature(
      * 解析見 `JwTimetableParser.parseGrkb`；讀不到才退回解析 DOM。
      * 所以 `hasDataApi` 仍是 `false` —— 它指的是 `doType=query` 那支，不是全部介面。
      */
-    TIMETABLE("N253508", "/kbcx/xskbcx_cxXskbcxIndex.html", "个人课表", hasDataApi = false),
+    TIMETABLE("N253508", "/kbcx/xskbcx_cxXskbcxIndex.html", hasDataApi = false),
     ;
+
+    /** 界面標題。 */
+    val title: String
+        get() = when (this) {
+            EXAM -> AppI18n.s(R.string.i18n_data_jw_0007)
+            SCORE -> AppI18n.s(R.string.i18n_data_jw_0008)
+            TIMETABLE -> AppI18n.s(R.string.i18n_data_jw_0009)
+        }
 
     /** 帶 `/jwglxt` 前綴的完整路徑。 */
     val fullPath: String get() = "/jwglxt$path"

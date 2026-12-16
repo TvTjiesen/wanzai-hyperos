@@ -2,7 +2,10 @@ package com.muyao.wanzaihyperos.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,12 +14,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -27,10 +34,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -39,6 +56,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
@@ -46,6 +64,7 @@ import io.github.neoruaa.glasmio.glass.rememberCrossWindowBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import kotlin.math.roundToInt
@@ -132,9 +151,109 @@ fun WanzaiTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    tonal: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
-    WanzaiButton(onClick = onClick, modifier = modifier, enabled = enabled, prominent = false) {
-        Text(text, color = if (enabled) GlasmioTheme.colors.accent else GlasmioTheme.colors.secondaryContent)
+    val colors = GlasmioTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (isPressed) .97f else 1f, spring(), label = "paper-button-press")
+    Row(
+        modifier = modifier.heightIn(min = 48.dp).scale(scale).clip(CircleShape)
+            .background(if (tonal) colors.accent else colors.accent.copy(alpha = .10f), CircleShape)
+            .border(1.dp, colors.accent.copy(alpha = if (tonal) .9f else .22f), CircleShape)
+            .clickable(interactionSource = interactionSource, indication = null, enabled = enabled, role = Role.Button, onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            })
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leadingIcon?.invoke()
+        Text(text, color = if (tonal) Color.White else if (enabled) colors.accent else colors.secondaryContent)
+    }
+}
+
+@Composable
+fun WanzaiPaperPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = GlasmioTheme.colors
+    Row(
+        modifier = modifier.heightIn(min = 48.dp).clip(CircleShape)
+            .background(colors.accent, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = if (enabled) Color.White else colors.secondaryContent)
+    }
+}
+
+/** Shared native lens; reduced motion retains glass and immediate, accessible tab selection. */
+@Composable
+fun <T> WanzaiSegmentedControl(
+    items: List<Pair<T, String>>,
+    selected: T?,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 36.dp,
+    enabled: Boolean = true,
+    onPreviewSelected: ((T) -> Unit)? = null,
+    itemContent: (@Composable BoxScope.(value: T, selected: Boolean) -> Unit)? = null,
+) {
+    require(items.isNotEmpty())
+    require(height.value.isFinite() && height > 4.dp) { "Segment height must be finite and greater than 4 dp." }
+    if (rememberMotion().canMove) {
+        GlasmioSegmentedControl(
+            items = items,
+            selected = selected,
+            onSelected = onSelected,
+            modifier = modifier,
+            height = height,
+            enabled = enabled,
+            itemContent = itemContent,
+            onPreviewSelected = onPreviewSelected,
+            hapticDetents = true,
+        )
+    } else {
+        val colors = GlasmioTheme.colors
+        GlassSurface(modifier = modifier.height(height), shape = CircleShape, enabled = enabled) {
+            Row(Modifier.fillMaxSize().selectableGroup().padding(2.dp)) {
+                items.forEach { (key, label) ->
+                    val isSelected = selected != null && key == selected
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                            .background(if (isSelected) colors.elevatedBackground else Color.Transparent)
+                            .then(if (isSelected) Modifier.border(1.dp, colors.content, CircleShape) else Modifier)
+                            .selectable(
+                                selected = isSelected,
+                                enabled = enabled,
+                                interactionSource = null,
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = { onSelected(key); onPreviewSelected?.invoke(key) },
+                            )
+                            .then(if (itemContent != null) Modifier.semantics { contentDescription = label } else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (itemContent == null) {
+                            Text(label, style = IosTypography.caption, color = colors.content, maxLines = 1)
+                        } else {
+                            Box(Modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                                itemContent(key, isSelected)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

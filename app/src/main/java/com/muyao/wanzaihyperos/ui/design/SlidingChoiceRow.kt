@@ -67,7 +67,7 @@ fun SlidingChoiceRow(
     Box(modifier.horizontalScroll(scroll)) {
         Row(Modifier.selectableGroup().slidingSelectionCarrier(selectedKey, target,
             colors.primary.copy(alpha = if (motion.highContrast) .24f else .14f)),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEachIndexed { index, label ->
                 key(stableKeys[index]) {
                 Box(Modifier.onGloballyPositioned { coordinates ->
@@ -78,7 +78,7 @@ fun SlidingChoiceRow(
                     else if (focusedKey == stableKeys[index]) focusedKey = null
                 }.heightIn(min = 48.dp)
                     .selectable(selected = index == selectedIndex, role = Role.Tab, onClick = { onSelect(index) })
-                    .padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    .padding(horizontal = 13.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                     if (itemContent != null) itemContent(index, index == selectedIndex)
                     else Text(label, fontSize = Type.bodyEmphasis,
                         color = if (index == selectedIndex) colors.primary else colors.onSurface,

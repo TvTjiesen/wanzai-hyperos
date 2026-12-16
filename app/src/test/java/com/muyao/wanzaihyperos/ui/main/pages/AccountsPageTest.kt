@@ -45,7 +45,7 @@ class AccountsPageTest {
         val sources = code(read(File("src/main/java/com/muyao/wanzaihyperos/data/account/AccountSources.kt")))
         assertTrue("已保存凭据和已取得待激活code都属于配置", "AccountStatus.LoggedIn || it.status == AccountStatus.ObtainedNotActivated" in sources)
         assertTrue("未知与网页内会话须独立计数", "unknownCount = sources.count { it.status == AccountStatus.Unknown }" in sources && "webOnlyCount = sources.count { it.status == AccountStatus.InWebOnly }" in sources)
-        assertTrue("文案不能将配置声称在线", "配置不等于在线" in sources && "不计入已配置" in sources)
+        assertFalse("文案不能将配置声称在线", "已在线" in sources)
         assertFalse(
             "副标题又拖回「逐项查看与重新登录」那一截了 —— 真机上它会折出孤零零两个字",
             // 用 code() 而不是原文：上面那条注释自己就写着这段旧文案。

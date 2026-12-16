@@ -12,6 +12,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **需要登录的账号源清单**（业主 2026-10-22 v3 #8：设置页把需要登录的账号都列出来）。
@@ -101,13 +103,13 @@ data class AccountSource(
 ) {
     val statusText: String
         get() = when (status) {
-            AccountStatus.LoggedIn -> "已登录"
-            AccountStatus.LoggedOut -> "未登录"
-            AccountStatus.Unknown -> "未读到"
+            AccountStatus.LoggedIn -> AppI18n.s(R.string.i18n_data_0088)
+            AccountStatus.LoggedOut -> AppI18n.s(R.string.i18n_data_0089)
+            AccountStatus.Unknown -> AppI18n.s(R.string.i18n_data_0090)
             // 状态位只有约 40dp 的额度，「码有了但没激活」压成三个字，
             // 怎么激活写在副标题里（"在应用开网页激活"）。
-            AccountStatus.ObtainedNotActivated -> "未激活"
-            AccountStatus.InWebOnly -> "网页内"
+            AccountStatus.ObtainedNotActivated -> AppI18n.s(R.string.i18n_data_0091)
+            AccountStatus.InWebOnly -> AppI18n.s(R.string.i18n_data_0092)
         }
 
     /**
@@ -136,17 +138,12 @@ data class AccountConfigurationSummary(
     val reading: Boolean,
 ) {
     fun countText(): String = if (reading) {
-        "$sourceCount 来源 · 配置读取中"
+        AppI18n.s(R.string.i18n_data_0093)
     } else {
-        "$sourceCount 来源 · $configuredCount 项已确认配置" +
-            if (unknownCount > 0) " · $unknownCount 项未知" else ""
+        AppI18n.f(R.string.i18n_data_0094, configuredCount, sourceCount)
     }
 
-    fun boundaryText(): String = buildString {
-        append("配置不等于在线；只读本机凭据，不向学校验证。")
-        if (webOnlyCount > 0 || reading) append("智云在网页内确认，不计入已配置。")
-        if (unknownCount > 0 && !reading) append("未知单独列出，不当成未配置。")
-    }
+    fun boundaryText(): String = ""
 }
 
 fun accountConfigurationSummary(sources: List<AccountSource>): AccountConfigurationSummary =
@@ -166,9 +163,9 @@ internal fun relativeMoment(millis: Long, nowMillis: Long, zone: ZoneId): String
     val back = ChronoUnit.DAYS.between(at.toLocalDate(), Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate())
     return when {
         back <= 0L -> at.format(HOUR_MINUTE)
-        back == 1L -> "昨天"
-        back == 2L -> "前天"
-        back in 3..6 -> "${back}天前"
+        back == 1L -> AppI18n.s(R.string.i18n_data_0095)
+        back == 2L -> AppI18n.s(R.string.i18n_data_0096)
+        back in 3..6 -> AppI18n.f(R.string.i18n_data_0097, back)
         else -> at.format(DAY_FORMAT)
     }
 }
@@ -215,52 +212,52 @@ fun snapshotAccountSources(
     return listOf(
         AccountSource(
             id = "portal",
-            name = "统一身份认证 · 门户",
-            provides = "应用、待办、消息、账单",
+            name = AppI18n.s(R.string.i18n_data_0098),
+            provides = AppI18n.s(R.string.i18n_data_0099),
             status = statusOf(portal.state),
             credentialAtMillis = portal.savedAtMillis(),
-            timeLabel = "认证",
-            whereToLogin = "在登录页",
+            timeLabel = AppI18n.s(R.string.i18n_data_0100),
+            whereToLogin = AppI18n.s(R.string.i18n_data_0101),
             target = AccountTarget.PortalLogin,
         ),
         AccountSource(
             id = "tronclass",
-            name = "学在城院（TronClass）",
-            provides = "课程、签到、作业",
+            name = AppI18n.s(R.string.i18n_data_0102),
+            provides = AppI18n.s(R.string.i18n_data_0103),
             status = statusOf(tronclass.state),
             credentialAtMillis = tronclass.savedAtMillis(),
-            timeLabel = "换票",
-            whereToLogin = "掉线就重登门户",
+            timeLabel = AppI18n.s(R.string.i18n_data_0104),
+            whereToLogin = AppI18n.s(R.string.i18n_data_0105),
             target = AccountTarget.None,
         ),
         AccountSource(
             id = "jw",
-            name = "教务系统",
-            provides = "课表、考试、成绩",
+            name = AppI18n.s(R.string.i18n_data_0106),
+            provides = AppI18n.s(R.string.i18n_data_0107),
             status = statusOf(jw.state),
             credentialAtMillis = jw.lastLoginMillis(),
-            timeLabel = "登录",
-            whereToLogin = "教务页填账密",
+            timeLabel = AppI18n.s(R.string.i18n_data_0108),
+            whereToLogin = AppI18n.s(R.string.i18n_data_0109),
             target = AccountTarget.JwPage,
         ),
         AccountSource(
             id = "cjh52",
-            name = "场景管理（CJH52）",
-            provides = "讲座、通知、成长",
+            name = AppI18n.s(R.string.i18n_data_0110),
+            provides = AppI18n.s(R.string.i18n_data_0111),
             status = cjh52Status,
             credentialAtMillis = cjh52.obtainedAtMillis(),
-            timeLabel = "取码",
-            whereToLogin = "在应用开网页激活",
+            timeLabel = AppI18n.s(R.string.i18n_data_0112),
+            whereToLogin = AppI18n.s(R.string.i18n_data_0113),
             target = AccountTarget.AppsTab,
         ),
         AccountSource(
             id = "zhgy",
-            name = "智慧公寓",
-            provides = "报修、内务分、缴费",
+            name = AppI18n.s(R.string.i18n_demo_0027),
+            provides = AppI18n.s(R.string.i18n_data_0114),
             status = statusOf(zhgy.state),
             credentialAtMillis = zhgy.obtainedAtMillis(),
-            timeLabel = "存码",
-            whereToLogin = "只能自己粘链接",
+            timeLabel = AppI18n.s(R.string.i18n_data_0115),
+            whereToLogin = AppI18n.s(R.string.i18n_data_0116),
             target = AccountTarget.ZhgyPage,
         ),
         // 数智体育：**没有可用的账密登录**（真学号+真密码与乱写密码回一字不差的同一条错，
@@ -268,12 +265,12 @@ fun snapshotAccountSources(
         // 时刻标签写「粘贴」——它不是我们换来的票，是用户手动给的。
         AccountSource(
             id = "szty",
-            name = "数智体育",
-            provides = "体测、校园跑、签到",
+            name = AppI18n.s(R.string.i18n_data_0117),
+            provides = AppI18n.s(R.string.i18n_data_0118),
             status = statusOf(szty.state),
             credentialAtMillis = szty.savedAtMillis(),
-            timeLabel = "粘贴",
-            whereToLogin = "粘 token 和编号",
+            timeLabel = AppI18n.s(R.string.i18n_data_0119),
+            whereToLogin = AppI18n.s(R.string.i18n_data_0120),
             target = AccountTarget.SztyPage,
         ),
         // 智云课堂：`data/zy/ZyRepository.kt` 档头写明它「沿用统一身份认证会话」，
@@ -292,12 +289,12 @@ fun snapshotAccountSources(
         //   不是「在这儿能登」。把两件事混成一句话，用户点进来才发现要跳两次。
         AccountSource(
             id = "zy",
-            name = "智云课堂",
-            provides = "本周课表、回放",
+            name = AppI18n.s(R.string.i18n_demo_0054),
+            provides = AppI18n.s(R.string.i18n_data_0121),
             status = AccountStatus.InWebOnly,
             credentialAtMillis = null,
             timeLabel = null,
-            whereToLogin = "在应用里打开它",
+            whereToLogin = AppI18n.s(R.string.i18n_data_0122),
             target = AccountTarget.AppsTab,
         ),
     )
@@ -312,11 +309,4 @@ fun snapshotAccountSources(
  *
  * 语义标签（认证 / 换票 / 登录 / 取码 / 存码）从快照里拼出来，加了源就不会漏解释。
  */
-fun accountFootnoteText(sources: List<AccountSource>): String {
-    val labels = sources.mapNotNull { it.timeLabel }.joinToString(" / ")
-    return buildString {
-        if (labels.isNotEmpty()) append("右侧时间是最近一次拿到该源凭据的时刻（").append(labels).append("）。")
-        append("教务例外：学校那边没有续期，App 会用加密存储里的账密替你重新登录。")
-        append("智云课堂的会话在网页里，这一屏读不到它。")
-    }
-}
+fun accountFootnoteText(sources: List<AccountSource>): String = AppI18n.s(R.string.i18n_data_0123)

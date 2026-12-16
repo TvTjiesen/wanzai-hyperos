@@ -25,6 +25,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 数智体育的三块只读数据。
@@ -167,7 +169,7 @@ class LiveSztyRepository(
                     onFailure = { error ->
                         _state.value = retainCachedOnFailure(
                             _state.value, error as? HzcuException
-                                ?: HzcuException.Parse("数智体育取数失败", cause = error),
+                                ?: HzcuException.Parse(AppI18n.s(R.string.i18n_data_0144), cause = error),
                         )
                     },
                 )
@@ -211,15 +213,15 @@ class LiveSztyRepository(
         var raw = SztyRaw()
         query { client.fitness(token, userId) }
             .onSuccess { raw = raw.copy(fitness = it) }
-            .onFailure { remember("体测成绩", it) }
+            .onFailure { remember(AppI18n.s(R.string.i18n_data_0145), it) }
 
         query { client.runSummary(token) }
             .onSuccess { raw = raw.copy(run = it) }
-            .onFailure { remember("校园跑", it) }
+            .onFailure { remember(AppI18n.s(R.string.i18n_data_0061), it) }
 
         query { client.currentTermId(token, userId) }
             .onSuccess { raw = raw.copy(term = it) }
-            .onFailure { remember("学期", it) }
+            .onFailure { remember(AppI18n.s(R.string.i18n_data_0146), it) }
 
         // 后两条要靠前面的返回值决定要不要问，所以这里先解析一次（纯函数、无副作用）。
         // 与 [compose] 里的解析是**同一组** SztyParsers，不会分叉。
@@ -227,28 +229,28 @@ class LiveSztyRepository(
         if (term != null) {
             query { client.peClass(token, userId, term) }
                 .onSuccess { raw = raw.copy(peClass = it) }
-                .onFailure { remember("体育课", it) }
+                .onFailure { remember(AppI18n.s(R.string.i18n_data_0147), it) }
 
             val classId = SztyParsers.peClass(raw.peClass)?.classId
             if (classId != null) {
                 query { client.attendance(token, userId, classId) }
                     .onSuccess { raw = raw.copy(attendance = it) }
-                    .onFailure { remember("签到记录", it) }
+                    .onFailure { remember(AppI18n.s(R.string.i18n_data_0148), it) }
                 query { client.attendanceSummary(token, userId, classId) }
                     .onSuccess { raw = raw.copy(attendanceSummary = it) }
-                    .onFailure { remember("签到汇总", it) }
+                    .onFailure { remember(AppI18n.s(R.string.i18n_data_0149), it) }
             }
         }
 
         if ("学期" in failedLabels) {
-            failedLabels += listOf("体育课", "签到记录", "签到汇总")
+            failedLabels += listOf(AppI18n.s(R.string.i18n_data_0147), AppI18n.s(R.string.i18n_data_0148), AppI18n.s(R.string.i18n_data_0149))
         } else if ("体育课" in failedLabels) {
-            failedLabels += listOf("签到记录", "签到汇总")
+            failedLabels += listOf(AppI18n.s(R.string.i18n_data_0148), AppI18n.s(R.string.i18n_data_0149))
         }
 
         // 任何一块报 token 失效，整次就是失效 —— 那说明 token 真不能用了。
         if (failureNotes.any { it.contains(EXPIRED_MARK) }) {
-            throw HzcuException.LoginExpired("数智体育的 token 已经不能用了")
+            throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_data_0150))
         }
 
         // ★ 失败的分区沿用上一份快照，而不是把整包换成「只剩成功的那几块」。
@@ -269,21 +271,21 @@ class LiveSztyRepository(
         val termStillUsable = previousRaw != null && previousTerm != null &&
             (currentTerm == previousTerm || "学期" in failedLabels)
 
-        val keptClass = if (termStillUsable) keep("体育课", raw.peClass, previousRaw?.peClass) else raw.peClass
+        val keptClass = if (termStillUsable) keep(AppI18n.s(R.string.i18n_data_0147), raw.peClass, previousRaw?.peClass) else raw.peClass
         val previousClassId = SztyParsers.peClass(previousRaw?.peClass)?.classId
         val keptClassId = SztyParsers.peClass(keptClass)?.classId
         val classStillUsable = termStillUsable && previousClassId != null && keptClassId == previousClassId
         val kept = raw.copy(
-            fitness = keep("体测成绩", raw.fitness, previousRaw?.fitness),
-            run = keep("校园跑", raw.run, previousRaw?.run),
-            term = keep("学期", raw.term, previousRaw?.term),
+            fitness = keep(AppI18n.s(R.string.i18n_data_0145), raw.fitness, previousRaw?.fitness),
+            run = keep(AppI18n.s(R.string.i18n_data_0061), raw.run, previousRaw?.run),
+            term = keep(AppI18n.s(R.string.i18n_data_0146), raw.term, previousRaw?.term),
             peClass = keptClass,
-            attendance = if (classStillUsable) keep("签到记录", raw.attendance, previousRaw?.attendance) else raw.attendance,
-            attendanceSummary = if (classStillUsable) keep("签到汇总", raw.attendanceSummary, previousRaw?.attendanceSummary) else raw.attendanceSummary,
+            attendance = if (classStillUsable) keep(AppI18n.s(R.string.i18n_data_0148), raw.attendance, previousRaw?.attendance) else raw.attendance,
+            attendanceSummary = if (classStillUsable) keep(AppI18n.s(R.string.i18n_data_0149), raw.attendanceSummary, previousRaw?.attendanceSummary) else raw.attendanceSummary,
         )
         val usedFallback = merged.isNotEmpty()
         if (usedFallback) {
-            failureNotes += merged.joinToString("、") + "这次没取到，显示的是上次取到的"
+            failureNotes += merged.joinToString("、") + AppI18n.s(R.string.i18n_data_0151)
         }
 
         val snapshot = compose(kept, failureNotes)
@@ -307,7 +309,7 @@ class LiveSztyRepository(
             snapshots.write(ownerToken, kept.copy(savedAtMillis = atMillis).toJson())
         }
         val failure = firstError as? HzcuException ?: firstError?.let {
-            HzcuException.Parse("数智体育取数失败", cause = it)
+            HzcuException.Parse(AppI18n.s(R.string.i18n_data_0144), cause = it)
         }
         return SztyFetchResult(
             snapshot = snapshot,
@@ -337,14 +339,14 @@ class LiveSztyRepository(
         val term = SztyParsers.currentTermId(raw.term)
         if (term == null) {
             if (notes.none { it.startsWith("学期") }) {
-                notes += "学期的接口没回当前学期，体育课签到这次没查"
+                notes += AppI18n.s(R.string.i18n_data_0152)
             }
         } else {
             peClass = SztyParsers.peClass(raw.peClass)
             val classId = peClass?.classId
             if (classId == null) {
                 if (notes.none { it.startsWith("体育课") }) {
-                    notes += "这学期没有体育课（服务端没给班级），所以没有签到要看"
+                    notes += AppI18n.s(R.string.i18n_data_0153)
                 }
             } else {
                 attendance = SztyParsers.attendance(raw.attendance)
@@ -378,17 +380,17 @@ class LiveSztyRepository(
     }
 
     /** 把一条失败翻成**人话**，并带上失败原因（原因里没有凭据，见各异常的注释）。 */
-    private fun Throwable.note(what: String): String = what + "没取到：" + shortReason
+    private fun Throwable.note(what: String): String = AppI18n.f(R.string.i18n_data_0154, what, shortReason)
 
     private val Throwable.shortReason: String
         get() = when (this) {
             is HzcuException.LoginExpired -> EXPIRED_MARK
-            is HzcuException.Api -> message ?: ("服务端说不行（code=" + code + "）")
-            is HzcuException.Transport -> "网络不通"
-            is HzcuException.RequestTimeout -> "超时"
+            is HzcuException.Api -> message ?: AppI18n.f(R.string.i18n_data_0155, code)
+            is HzcuException.Transport -> AppI18n.s(R.string.i18n_data_0156)
+            is HzcuException.RequestTimeout -> AppI18n.s(R.string.i18n_data_0157)
             is HzcuException.HttpStatus -> "HTTP " + statusCode
-            is HzcuException.Parse -> "服务端回的内容看不懂"
-            else -> "未知原因"
+            is HzcuException.Parse -> AppI18n.s(R.string.i18n_data_0158)
+            else -> AppI18n.s(R.string.i18n_data_0159)
         }
 
     private companion object {

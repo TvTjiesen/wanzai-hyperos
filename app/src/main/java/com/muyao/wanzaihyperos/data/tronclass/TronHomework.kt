@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 學在城院的一項**作業**（含要求內容）。
@@ -111,9 +113,9 @@ data class TronHomework(
      */
     val submitLimitLabel: String
         get() = when {
-            unlimitedSubmits -> "不限次数"
-            submitTimes != null -> "可交 $submitTimes 次"
-            else -> "次数未知"
+            unlimitedSubmits -> AppI18n.s(R.string.i18n_data_tron_0043)
+            submitTimes != null -> AppI18n.f(R.string.i18n_data_tron_0044, submitTimes)
+            else -> AppI18n.s(R.string.i18n_data_tron_0045)
         }
 
     /**

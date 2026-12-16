@@ -2,6 +2,7 @@ package com.muyao.wanzaihyperos.ui.main
 
 import androidx.annotation.DrawableRes
 import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **五個板塊**（業主指定的分法）。
@@ -20,7 +21,6 @@ import com.muyao.wanzaihyperos.R
  * 用 enum 讓「順序」與「名字」綁在一起，改順序時不會漏掉某處的硬編碼下標。
  */
 enum class MainSection(
-    val label: String,
     /**
      * v2 定稿板上是**線性**圖標（`fill:none;stroke:currentColor;stroke-width:1.65`），
      * Miuix 自帶那套是實心面性 —— 一比一复刻就只能自己落 drawable。
@@ -33,9 +33,19 @@ enum class MainSection(
      */
     @DrawableRes val iconRes: Int,
 ) {
-    Home("首页", R.drawable.ic_board_home),
-    Timetable("课表", R.drawable.ic_board_cal),
-    Notify("消息", R.drawable.ic_board_msg),
-    Apps("应用", R.drawable.ic_board_grid),
-    Settings("设置", R.drawable.ic_board_gear),
+    Home(R.drawable.ic_board_home),
+    Timetable(R.drawable.ic_board_cal),
+    Notify(R.drawable.ic_board_msg),
+    Apps(R.drawable.ic_board_grid),
+    Settings(R.drawable.ic_board_gear),
+    ;
+
+    val label: String
+        get() = when (this) {
+            Home -> AppI18n.s(R.string.tab_home)
+            Timetable -> AppI18n.s(R.string.i18n_data_0063)
+            Notify -> AppI18n.s(R.string.tab_messages)
+            Apps -> AppI18n.s(R.string.tab_apps)
+            Settings -> AppI18n.s(R.string.i18n_main_0001)
+        }
 }

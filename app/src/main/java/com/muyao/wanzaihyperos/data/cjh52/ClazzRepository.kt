@@ -22,6 +22,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 我的班級（原生化）。
@@ -102,14 +104,14 @@ class LiveClazzRepository(
             val result = catchingActive {
                 val me: Cjh52UserContext = client.currentUser()
                 if (me.clazzSid.isEmpty()) {
-                    throw com.muyao.wanzaihyperos.net.HzcuException.Parse("门户没有返回班级 sid")
+                    throw com.muyao.wanzaihyperos.net.HzcuException.Parse(AppI18n.s(R.string.i18n_data_0133))
                 }
                 val data = client.postForObject(
                     HzcuEndpoints.CJH52_CLAZZ_INFO_PATH,
                     buildJsonObject { put("clazzSid", me.clazzSid) },
                 )
                 ClazzParser.parse(data)
-                    ?: throw com.muyao.wanzaihyperos.net.HzcuException.Parse("班级详情缺少 clazz")
+                    ?: throw com.muyao.wanzaihyperos.net.HzcuException.Parse(AppI18n.s(R.string.i18n_data_0134))
             }
             guard.publish(token) {
                 _state.value = result.fold(

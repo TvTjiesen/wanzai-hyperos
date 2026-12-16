@@ -17,6 +17,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 教務系統的倉庫：**負責登入（兩段）與取資料**。
@@ -117,11 +119,11 @@ sealed interface JwFailure {
     /** 給使用者看的一句話。 */
     val message: String
         get() = when (this) {
-            EngineNotReady -> "页面还没准备好，请点右上角重新加载"
-            BadCredential -> "账号或密码不对"
-            is PageNotLoaded -> "打不开教务系统登录页（可能是网络问题）"
-            is FormNotFound -> "教务系统登录页的结构变了（$detail），这个功能需要更新"
-            SessionExpired -> "登录已过期"
+            EngineNotReady -> AppI18n.s(R.string.i18n_data_jw_0010)
+            BadCredential -> AppI18n.s(R.string.i18n_data_jw_0011)
+            is PageNotLoaded -> AppI18n.s(R.string.i18n_data_jw_0012)
+            is FormNotFound -> AppI18n.f(R.string.i18n_data_jw_0013, detail)
+            SessionExpired -> AppI18n.s(R.string.i18n_data_jw_0014)
             is Other -> detail
         }
 
@@ -248,7 +250,7 @@ class LiveJwRepository(
                         // **消息會顯示在界面上** —— 這台機器上 App 的 Log 拿不到，
                         // 界面就是唯一的排查窗口。
                         val failure: JwFailure = (e as? JwDomainFailure)?.failure
-                            ?: JwFailure.Other(e.message ?: "取数失败")
+                            ?: JwFailure.Other(e.message ?: AppI18n.s(R.string.i18n_data_jw_0015))
                         retainCachedOnFailure(flow.value, failure.toHzcuException())
                     },
                 )
@@ -272,18 +274,27 @@ class LiveJwRepository(
         if (text == null) {
             return JwRawPage(
                 feature, null, 0, looksLikeHtml = false,
-                failure = JwFailure.Other("取数没有返回内容（页面可能还在加载），请点右上角重试"),
+                failure = JwFailure.Other(AppI18n.s(R.string.i18n_data_jw_0016)),
             )
         }
         if (text.startsWith("__ERR__")) {
             return JwRawPage(
                 feature, null, 0, looksLikeHtml = false,
-                failure = JwFailure.Other("请求失败：${text.removePrefix("__ERR__").take(60)}"),
+                failure = JwFailure.Other(AppI18n.f(R.string.i18n_data_jw_0017, text.removePrefix("__ERR__").take(60))),
             )
         }
         val trimmed = text.trimStart()
         val isHtml = trimmed.startsWith("<")
         if (isHtml) {
+            if (text.contains("学生评价") || text.contains("xskcpj")) {
+                return JwRawPage(
+                    feature,
+                    null,
+                    text.length,
+                    looksLikeHtml = false,
+                    failure = JwFailure.Other(AppI18n.s(R.string.i18n_data_jw_0018)),
+                )
+            }
             // 被導去登入頁（或別的頁面）→ 由呼叫方當成登入失效處理。
             return JwRawPage(feature, null, text.length, looksLikeHtml = true)
         }
@@ -292,7 +303,7 @@ class LiveJwRepository(
         if (root == null) {
             return JwRawPage(
                 feature, null, text.length, looksLikeHtml = false,
-                failure = JwFailure.Other("教务系统回的格式看不懂（${text.length} 字元），可能需要更新"),
+                failure = JwFailure.Other(AppI18n.f(R.string.i18n_data_jw_0019, text.length)),
             )
         }
         return JwRawPage(feature, root, text.length, looksLikeHtml = false)

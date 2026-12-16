@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.data
 
 import com.muyao.wanzaihyperos.net.HzcuException
+import com.muyao.wanzaihyperos.R
 
 /**
  * 列表数据的**状态机**。全项目唯一一份。
@@ -268,13 +269,13 @@ private fun HzcuException.isCancellation(): Boolean {
  * @param updatedAtMillis null = 还不知道什么时候取的（说「时间未知」，不编一个）
  */
 fun agoLabel(updatedAtMillis: Long?, nowMillis: Long): String {
-    val at = updatedAtMillis ?: return "更新时间未知"
+    val at = updatedAtMillis ?: return AppI18n.s(R.string.i18n_data_0022)
     val secs = ((nowMillis - at) / 1000L).coerceAtLeast(0L)
     return when {
-        secs < 45 -> "刚刚更新"
-        secs < 3600 -> "${secs / 60} 分钟前更新"
-        secs < 86_400 -> "${secs / 3600} 小时前更新"
-        else -> "${secs / 86_400} 天前更新"
+        secs < 45 -> AppI18n.s(R.string.i18n_data_0023)
+        secs < 3600 -> AppI18n.f(R.string.i18n_data_0024, secs / 60)
+        secs < 86_400 -> AppI18n.f(R.string.i18n_data_0025, secs / 3600)
+        else -> AppI18n.f(R.string.i18n_data_0026, secs / 86_400)
     }
 }
 

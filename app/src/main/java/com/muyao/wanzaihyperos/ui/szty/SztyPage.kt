@@ -70,6 +70,8 @@ import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **数智体育**原生页：体测结果 / 校园跑公里数 / 体育课签到（全部只读）。
@@ -141,19 +143,19 @@ fun SztyPage(
                 ?.getItemAt(0)?.coerceToText(context)?.toString()
         }.getOrNull()
         if (clip.isNullOrBlank()) {
-            inputError = "剪贴板是空的。请先在抓包里复制带 token 的那一段。"
+            inputError = AppI18n.s(R.string.i18n_szty_0001)
             return
         }
         val pasted = com.muyao.wanzaihyperos.data.szty.parseSztyPaste(clip)
         if (pasted.isEmpty) {
-            inputError = "没认出 token。数智体育的 token 以 SPORT_API_ 开头，请连前缀一起复制。"
+            inputError = AppI18n.s(R.string.i18n_szty_0002)
             return
         }
         pasted.token?.let { tokenInput = it }
         pasted.userId?.let { userIdInput = it.toString() }
         inputError = when {
-            pasted.token == null -> "认出了 userId = ${pasted.userId}，但没看到 token（要以 SPORT_API_ 开头）。"
-            pasted.userId == null -> "认出了 token，但没看到 userId（'userId' 后面那一串短数字），请单独填一下。"
+            pasted.token == null -> AppI18n.f(R.string.i18n_szty_0003, pasted.userId)
+            pasted.userId == null -> AppI18n.s(R.string.i18n_szty_0004)
             else -> null
         }
     }
@@ -177,8 +179,8 @@ fun SztyPage(
     val veilProgress by rememberScrollProgress(listState)
 
     SecondaryScaffold(
-        title = "数智体育",
-        subtitle = "体测、校园跑、体育课签到（只读）",
+        title = AppI18n.s(R.string.i18n_data_0117),
+        subtitle = AppI18n.s(R.string.i18n_szty_0005),
         onBack = onExit,
         scrollProgress = veilProgress,
         onRefresh = if (hasCredential) {
@@ -188,30 +190,29 @@ fun SztyPage(
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "szty-hero") {
                     SecHero(
-                        eyebrow = "SPORTS / 数智体育",
-                        title = "运动记录，清楚可查",
-                        sub = "只有校园跑、体测、体育课签到三个只读域。",
+                        eyebrow = AppI18n.s(R.string.i18n_data_0117),
+                        title = AppI18n.s(R.string.i18n_szty_0006),
+                        sub = AppI18n.s(R.string.i18n_szty_0007),
                     )
                 }
                 if (!hasCredential) {
                     item(key = "gate-intro") {
                         HintText(
-                            "数智体育没有免登，也没有可用的账号密码登录" +
-                                "（真密码与乱写密码回的是同一条错误）。\n" +
-                                "所以这里要你在数智体育官方 App 里登录一次，把它发的 token 与数字 userId 贴过来 —— " +
-                                "两样都只存在这台手机的加密存储里。",
+                            AppI18n.s(R.string.i18n_szty_0008),
                         )
                     }
                     item(key = "gate-notice") {
                         SecNotice(
-                            "不收真实 token 的演示口子这里没有：要的就是你自己那一枚。" +
-                                "userId 是数字用户标识，不是学号 —— 学号（8 位）服务端会直接拒。",
+                            AppI18n.s(R.string.i18n_szty_0009),
                         )
                     }
                     inputError?.let { msg ->
@@ -219,8 +220,7 @@ fun SztyPage(
                     }
                     item(key = "gate-help") {
                         HintText(
-                            "token 怎么拿：官方 App 里登录后，用抓包工具看请求头里以 SPORT_API_ 开头的那一串。\n" +
-                                "userId 怎么拿：同一个请求体里的 userId，是一串短数字（不是学号）。",
+                            AppI18n.s(R.string.i18n_szty_0010),
                         )
                     }
                     item(key = "gate-token") {
@@ -238,7 +238,7 @@ fun SztyPage(
                         TextField(
                             value = userIdInput,
                             onValueChange = { userIdInput = it.filter { c -> c.isDigit() } },
-                            label = "userId（数字，不是学号）",
+                            label = AppI18n.s(R.string.i18n_szty_0011),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
@@ -253,7 +253,7 @@ fun SztyPage(
                         Button(
                             onClick = { pasteFromClipboard() },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("从剪贴板粘贴 token 和 userId") }
+                        ) { Text(AppI18n.s(R.string.i18n_szty_0012)) }
                     }
                     item(key = "gate-save") {
                         Button(
@@ -262,11 +262,11 @@ fun SztyPage(
                                 val userId = userIdInput.trim().toIntOrNull()
                                 when {
                                     token.isBlank() ->
-                                        inputError = "token 是空的。请把 SPORT_API_ 开头那一串完整贴进来。"
+                                        inputError = AppI18n.s(R.string.i18n_szty_0013)
                                     !token.startsWith(com.muyao.wanzaihyperos.data.szty.SPORT_TOKEN_PREFIX) ->
-                                        inputError = "这一串不像 token。数智体育的 token 以 SPORT_API_ 开头。"
+                                        inputError = AppI18n.s(R.string.i18n_szty_0014)
                                     userId == null || userId <= 0 ->
-                                        inputError = "userId 得是正整数。学号（8 位）不是 userId，服务端会拒。"
+                                        inputError = AppI18n.s(R.string.i18n_szty_0015)
                                     else -> {
                                         session.save(token, userId, System.currentTimeMillis())
                                         // 输入框清掉 —— 画面上不该继续留着凭据。
@@ -279,12 +279,11 @@ fun SztyPage(
                             },
                             enabled = tokenInput.isNotBlank() && userIdInput.isNotBlank(),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("用这两样去取数") }
+                        ) { Text(AppI18n.s(R.string.i18n_szty_0016)) }
                     }
                     item(key = "gate-scope") {
                         HintText(
-                            "说明：本页只读，一条写接口都不调（不开始/结束跑步、不上报记录）。" +
-                                "取数按服务端要求节流，1.8 秒一次，不并发轰炸。",
+                            AppI18n.s(R.string.i18n_szty_0017),
                         )
                     }
                 } else {
@@ -317,22 +316,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
     if (state is ListState.SessionExpired) {
         item(key = "expired") {
             ResultBanner(
-                message = "数智体育那边不认这枚 token 了（-3 过期 / -4 被别的设备顶下线）。" +
-                    "回数智体育 App 重新登录一次，再把新的 token 与 userId 贴过来。",
+                message = AppI18n.s(R.string.i18n_szty_0018),
                 ok = false,
             )
         }
         item(key = "expired-reset") {
-            Button(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Text("重新填 token") }
+            Button(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Text(AppI18n.s(R.string.i18n_szty_0019)) }
         }
         return
     }
 
     if (failed != null) {
         item(key = "failed") { ResultBanner(message = failed.error.userText, ok = false) }
-        item(key = "failed-hint") { HintText("下拉可以重试。如果确实是 token 不对，点下面的按钮重填。") }
+        item(key = "failed-hint") { HintText(AppI18n.s(R.string.i18n_szty_0020)) }
         item(key = "failed-reset") {
-            Button(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Text("重新填 token") }
+            Button(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Text(AppI18n.s(R.string.i18n_szty_0019)) }
         }
         return
     }
@@ -341,10 +339,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
         // FirstLoad 与 Empty 在这里长得一样，但话不一样：
         // Empty = 服务端每条都应了、却一条内容都没给（那是「没有」，不是「还在取」）。
         if (state is ListState.Empty) {
-            item(key = "nothing") { HintText("服务端每条都应了，但一条内容都没给：体测还没录、没有校园跑记录、这学期也没有体育课。") }
-            item(key = "nothing-refresh") { HintText("下拉可以再取一次。") }
+            item(key = "nothing") { HintText(AppI18n.s(R.string.i18n_szty_0021)) }
+            item(key = "nothing-refresh") { HintText(AppI18n.s(R.string.i18n_szty_0022)) }
         } else {
-            item(key = "loading") { HintText("正在取体测、校园跑与签到记录…（服务端要求两次请求隔 1.8 秒，首次要等十秒上下）") }
+            item(key = "loading") { HintText(AppI18n.s(R.string.i18n_szty_0023)) }
         }
         return
     }
@@ -357,8 +355,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
         FreshnessNote(
             agoLabel(meta?.updatedAtMillis, System.currentTimeMillis()) +
                 when {
-                    meta?.refreshing == true -> " · 正在重新取"
-                    meta?.stale == true -> " · 这是上次存的"
+                    meta?.refreshing == true -> AppI18n.s(R.string.i18n_szty_0024)
+                    meta?.stale == true -> AppI18n.s(R.string.i18n_szty_0025)
                     else -> ""
                 },
         )
@@ -378,7 +376,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
             //   已经指明是哪一块、为什么。要更细的诊断去看 notes，不该塞在这句话里。
             val why = problem.message?.takeIf { it.isNotBlank() } ?: problem.userText
             Text(
-                text = "这次没取到：" + why + "（上面这些是上次取到的，下拉可以重试）",
+                text = AppI18n.s(R.string.i18n_szty_0026) + why + AppI18n.s(R.string.i18n_szty_0027),
                 fontSize = Type.caption,
                 color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = Dims.tight),
@@ -406,7 +404,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
         SztyTab.FITNESS -> {
             if (snapshot.fitness.isEmpty()) {
                 item(key = "fitness-empty") {
-                    HintText("服务端没有回体测成绩（不是「没测」，是这次没取到）。")
+                    HintText(AppI18n.s(R.string.i18n_szty_0028))
                 }
             } else {
                 snapshot.fitness.forEachIndexed { index, year ->
@@ -424,8 +422,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
 
     item(key = "tail") {
         HintText(
-            "说明：数据来自数智体育（ty.hzcu.edu.cn），只读。它按请求里的数字 userId 认人，" +
-                "所以换了账号要连 userId 一起换。本页不提供开始跑步、结束跑步、轨迹上传或代签到。",
+            AppI18n.s(R.string.i18n_szty_0029),
         )
     }
 }
@@ -436,10 +433,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sztyContent(
  * 用一个枚举而不是三个 boolean：加第四个域时只改这里与 [SztySegmented] 的循环，
  * 不会出现「多一个 tab 但没有内容」或者反过来的情况。
  */
-private enum class SztyTab(val label: String, val mark: MarkIcon) {
-    RUN("校园跑", MarkIcon.Run),
-    FITNESS("体测", MarkIcon.Data),
-    ATTENDANCE("体育课签到", MarkIcon.Clock),
+private enum class SztyTab(val mark: MarkIcon) {
+    RUN(MarkIcon.Run),
+    FITNESS(MarkIcon.Data),
+    ATTENDANCE(MarkIcon.Clock),
+    ;
+
+    val label: String
+        get() = when (this) {
+            RUN -> AppI18n.s(R.string.i18n_data_0061)
+            FITNESS -> AppI18n.s(R.string.i18n_net_0042)
+            ATTENDANCE -> AppI18n.s(R.string.i18n_szty_0030)
+        }
 }
 
 /**
@@ -568,7 +573,7 @@ private fun RunCard(run: SztyRun?) {
         ) {
             if (run == null) {
                 Text(
-                    text = "这次没取到校园跑数据",
+                    text = AppI18n.s(R.string.i18n_szty_0031),
                     style = MiuixTheme.textStyles.body2,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -579,7 +584,7 @@ private fun RunCard(run: SztyRun?) {
             // 这三个数是这一页唯一会「刷新后变」的东西 ⇒ 走码表滚动，
             // 变了能看见（2026-11-01 抖音那条的「滚动码表」）。
             OdometerText(
-                text = if (km == null) "跑步公里数未取到" else kmText(km) + " 公里",
+                text = if (km == null) AppI18n.s(R.string.i18n_szty_0032) else kmText(km) + AppI18n.s(R.string.i18n_main_0215),
                 fontSize = MiuixTheme.textStyles.title2.fontSize,
                 fontWeight = MiuixTheme.textStyles.title2.fontWeight,
                 color = colors.primary,
@@ -609,9 +614,9 @@ private fun RunCard(run: SztyRun?) {
             )
             if (run.totalKm != null) {
                 Text(
-                    text = "其它运动累计 " + kmText(run.totalKm) + " 公里" +
-                        (run.totalCount?.let { "（" + it + " 次）" } ?: "") +
-                        " —— 这是「总目标」那条，含跑步以外的项目，不要和上面相加。",
+                    text = AppI18n.s(R.string.i18n_szty_0033) + kmText(run.totalKm) + AppI18n.s(R.string.i18n_main_0215) +
+                        (run.totalCount?.let { "（" + it + AppI18n.s(R.string.i18n_szty_0034) } ?: "") +
+                        AppI18n.s(R.string.i18n_szty_0035),
                     style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = Type.tabular),
                     color = Tone.quiet,
                 )
@@ -623,10 +628,10 @@ private fun RunCard(run: SztyRun?) {
 /** 「已跑 16.8 公里 · 要求 120 公里 · 4 次」；缺哪一段就不写那一段。 */
 private fun runText(run: SztyRun): String {
     val parts = mutableListOf<String>()
-    run.runKm?.let { parts += "已跑 " + kmText(it) + " 公里" }
-    run.runTargetKm?.let { parts += "要求 " + kmText(it) + " 公里" }
-    run.runCount?.let { parts += it.toString() + " 次" }
-    return if (parts.isEmpty()) "这条汇总里没有公里数字" else parts.joinToString(" · ")
+    run.runKm?.let { parts += AppI18n.s(R.string.i18n_szty_0036) + kmText(it) + AppI18n.s(R.string.i18n_main_0215) }
+    run.runTargetKm?.let { parts += AppI18n.s(R.string.i18n_main_0217) + kmText(it) + AppI18n.s(R.string.i18n_main_0215) }
+    run.runCount?.let { parts += it.toString() + AppI18n.s(R.string.i18n_main_0218) }
+    return if (parts.isEmpty()) AppI18n.s(R.string.i18n_szty_0037) else parts.joinToString(" · ")
 }
 
 /** 一个学年的体测。grade 可能是「缺项」，原样显示 —— 那是学校还没录完，不是我们没取到。 */
@@ -656,7 +661,7 @@ private fun FitnessCard(year: SztyFitnessYear) {
                 // ★ 空串 = 未测，**不是 0**：服务端给 50 米 / 1000 米的 data 就是空串。
                 KeyValueRow(
                     label = item.name,
-                    value = item.value ?: "未测",
+                    value = item.value ?: AppI18n.s(R.string.i18n_szty_0038),
                     labelWidth = Dims.labelColumnLong,
                 )
             }
@@ -671,7 +676,7 @@ private fun fitnessScoreText(year: SztyFitnessYear): String {
         grade != null && level != null -> grade + " · " + level
         grade != null -> grade
         level != null -> level
-        else -> "没有总评"
+        else -> AppI18n.s(R.string.i18n_szty_0039)
     }
 }
 
@@ -687,7 +692,7 @@ private fun AttendanceCard(
         Column(modifier = Modifier.padding(Dims.cardPadding)) {
             if (peClass == null) {
                 Text(
-                    text = "这学期没有体育课（服务端没给班级），所以没有签到要看。",
+                    text = AppI18n.s(R.string.i18n_szty_0040),
                     style = MiuixTheme.textStyles.body2,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -702,7 +707,7 @@ private fun AttendanceCard(
             )
             val where = listOfNotNull(
                 peClass.week?.takeIf { it.isNotBlank() },
-                peClass.periods?.takeIf { it.isNotBlank() }?.let { "第 " + it + " 节" },
+                peClass.periods?.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_szty_0041, it) },
                 peClass.address?.takeIf { it.isNotBlank() },
             ).joinToString("　")
             if (where.isNotBlank()) {
@@ -724,7 +729,7 @@ private fun AttendanceCard(
             }
             if (summary == null) {
                 Text(
-                    text = "这次没取到签到汇总",
+                    text = AppI18n.s(R.string.i18n_szty_0042),
                     style = MiuixTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 6.dp),
@@ -732,7 +737,7 @@ private fun AttendanceCard(
             }
             if (records.isEmpty()) {
                 Text(
-                    text = "还没有任何一次课的签到记录。",
+                    text = AppI18n.s(R.string.i18n_szty_0043),
                     style = MiuixTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 6.dp),

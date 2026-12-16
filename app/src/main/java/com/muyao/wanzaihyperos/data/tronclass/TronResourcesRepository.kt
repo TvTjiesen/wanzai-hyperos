@@ -10,6 +10,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 interface TronResourcesRepository {
     val state: StateFlow<ListState<TronResource>>
@@ -48,7 +50,7 @@ class LiveTronResourcesRepository(
         currentCoroutineContext().ensureActive()
         if (!current()) throw kotlinx.coroutines.CancellationException("Resource selection changed")
         val files = client.userResources(query, folders = false, page = page, forceRefresh = true)
-        if (folders.page != page || files.page != page) throw HzcuException.Parse("资源返回了其他分页")
+        if (folders.page != page || files.page != page) throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0064))
         return TronResourcesParser.merge(folders, files)
     }
 
@@ -74,7 +76,7 @@ class LiveTronResourcesRepository(
                 val last = before.metaOrNull?.page ?: 1
                 val first = if (more) last + 1 else 1
                 val end = if (more) first else last
-                if (end !in 1..1000) throw HzcuException.Parse("资源分页超出可读取范围")
+                if (end !in 1..1000) throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0065))
                 val rows = if (more) before.items.toMutableList() else mutableListOf()
                 var page = first
                 var hasMore = false

@@ -2,6 +2,8 @@ package com.muyao.wanzaihyperos.data.schedule
 
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.tronclass.TronScheduleSlot
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 课表这一屏**该画哪一份的槽位** —— 全工程唯一的一条规则。
@@ -18,19 +20,7 @@ import com.muyao.wanzaihyperos.data.tronclass.TronScheduleSlot
  *   登录失效 / 真的这周没课），把它们都说成「教务这周没给课」就是替学校下它没下过的结论。
  *   所以界面措辞只能读 [JwVerdict]，不许从 [SlotSource] 反推。
  */
-enum class SlotSource {
-    /** 教务系统那份（权威：带老师与教室）。 */
-    JIAOWU,
-
-    /** 学在城院那份。只在教务**有结论且没货**、或这一屏根本没法等教务时才允许走到这里。 */
-    TRONCLASS,
-
-    /** 真有一趟教务爬取在跑 ⇒ 两份都不画。画错课比空一屏更糟：他会以为要去上课。 */
-    WAIT,
-
-    /** 两份都没有。 */
-    NONE,
-}
+enum class SlotSource { JIAOWU, WAIT, NONE }
 
 /**
  * 教务这一份**走到哪一步了** —— 界面上那一句实话只能由它决定。
@@ -84,27 +74,14 @@ fun jwVerdictOf(state: ListState<*>, crawling: Boolean, hasSlots: Boolean): JwVe
  * WAIT / NONE 返回的 [SlotPick.slots] 是**空的**：不是"今天没课"，是"这一屏此刻不该画格子"，
  * 界面必须按 [SlotPick.jwVerdict] 自己写一句实话，不许把空列表当"没课"渲染。
  */
-fun pickSlots(
-    jwSlots: List<TronScheduleSlot>,
-    jwVerdict: JwVerdict,
-    tronSlots: List<TronScheduleSlot>,
-): SlotPick {
+fun pickSlots(jwSlots: List<TronScheduleSlot>, jwVerdict: JwVerdict): SlotPick {
     val source = when {
         jwSlots.isNotEmpty() -> SlotSource.JIAOWU
         jwVerdict == JwVerdict.IN_FLIGHT -> SlotSource.WAIT
         jwVerdict == JwVerdict.SETTLED_EMPTY -> SlotSource.JIAOWU
-        tronSlots.isNotEmpty() -> SlotSource.TRONCLASS
         else -> SlotSource.NONE
     }
-    return SlotPick(
-        source = source,
-        slots = when (source) {
-            SlotSource.JIAOWU -> jwSlots
-            SlotSource.TRONCLASS -> tronSlots
-            SlotSource.WAIT, SlotSource.NONE -> emptyList()
-        },
-        jwVerdict = jwVerdict,
-    )
+    return SlotPick(source, if (source == SlotSource.JIAOWU) jwSlots else emptyList(), jwVerdict)
 }
 
 /** 一次选择的结论。 */
@@ -116,9 +93,6 @@ data class SlotPick(
 ) {
     /** 画的是教务那一份。 */
     val fromJiaowu: Boolean get() = source == SlotSource.JIAOWU
-
-    /** 退到学在城院那份 —— 必须标来源，不标就是替教务撒谎。 */
-    val fromTronclass: Boolean get() = source == SlotSource.TRONCLASS
 
     /** 此刻两份都不该画（真有一趟爬取在跑）。 */
     val isWaiting: Boolean get() = source == SlotSource.WAIT
@@ -133,9 +107,9 @@ data class SlotPick(
  * 放在数据层是因为首页、外观预览两处都要说同一句；写两遍就会分叉。
  */
 fun jwVerdictSentence(v: JwVerdict): String = when (v) {
-    JwVerdict.IN_FLIGHT -> "正在取教务课表…"
-    JwVerdict.NOT_STARTED -> "教务那份这台机子上还没取过"
-    JwVerdict.NO_CONCLUSION -> "教务那份这次没取到"
-    JwVerdict.SETTLED_EMPTY -> "教务那份这周没给课"
-    JwVerdict.HAS_SLOTS -> "用的是教务那份"
+    JwVerdict.IN_FLIGHT -> AppI18n.s(R.string.i18n_data_sched_0003)
+    JwVerdict.NOT_STARTED -> AppI18n.s(R.string.i18n_data_sched_0004)
+    JwVerdict.NO_CONCLUSION -> AppI18n.s(R.string.i18n_data_sched_0005)
+    JwVerdict.SETTLED_EMPTY -> AppI18n.s(R.string.i18n_data_sched_0006)
+    JwVerdict.HAS_SLOTS -> AppI18n.s(R.string.i18n_data_sched_0007)
 }

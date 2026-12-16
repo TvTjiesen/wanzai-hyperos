@@ -1,0 +1,317 @@
+# STATUS.md — 柒合院（WanzaiHyperOS）项目状态板
+
+> **维护规则**：仅由总大脑在每次里程碑推进或验证完成后更新顶部快照；严禁在根目录另建散落进度 `.md`。
+> 严格区分**已有实测/历史证据**与**待验/未解决项**，不得以历史记录替代最新候选回归。
+
+---
+
+- **v17 主页动画恢复 + 预览球 Hero 重接（2026-12-16，Demo `cf5c760f...`，宿主全通 / 10U 充电离线待实机复拍）**：
+  - **本轮恢复改动（保留 v16 全部功能）**：
+    1. **[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt)**：主页卡片路由（待办/教务/签到/体测等）恢复等比 `scaleX/Y`（`0.88f..0.94f -> 1f`）+ 源中心位移 + `RoundedCornerShape(28.dp)` + `340f/440f/500f` 弹簧，去除全屏矩形裁剪展开；非主页二级页路由 `wanzaiRouteTransitions` 保持 `760f/780f` 弹簧节奏与既有横滑不变。
+    2. **[SettingsMotionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/SettingsMotionPage.kt) + [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) + [AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt)**：移除设置页全屏 `HomeMorphClipShape` 裁剪膨胀；主页点「主题」磁贴时恢复仅让 `PhoneThemePreview` 从磁贴 `Rect` Hero 飞出到预览槽、背景与设置区 `chromeP`（`0.20..0.92` + `24.dp`）平滑随动（由 `rememberSecondaryScene` 统一承载打开/返回/预测式返回单一 owner），保留真机首页位图快照（`ThemeOverviewPreview`）、壁纸编辑器 `SharedTransitionLayout`、静态 HarmonyOS Sans 字体（+高对比度）与五语支持；从「设置 -> 外观」进入保持普通横滑。
+  - **宿主验证（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`251 suites / 1741 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleDemo` 产物 `app/build/outputs/apk/demo/app-demo.apk`（`58,083,660 B`，SHA-256 `cf5c760f1244981b0d3871743f417b946d2492e0d2b0c6553419b0ebd6c6f72c`），`apksigner verify` v2 签名通过。
+  - **真机与待验边界**：小米 10 Ultra本轮因离机充电（USB 未连接且无线 ADB 拒连）**未跑真机录屏复验**；单脚本录屏+解帧校验工具已就绪（`verify-10u-motion.ps1`），待接回设备或用户直接安装微信推送包实测拍板。
+  - **微信 ClawBot 投递记录（2026-12-16 16:20）**：已通过本机隔离网关（`127.0.0.1:18879`）提交 `app-demo.apk`（`58,083,660 B`，SHA-256 `cf5c760f1244981b0d3871743f417b946d2492e0d2b0c6553419b0ebd6c6f72c`），回执 `Gateway submission acknowledged. Device receipt unconfirmed.`（**网关已受理，端侧收件待确认**）。
+
+- **v15 十项需求全量合入 + 10U 真机实测与视觉复审全通过（2026-12-16，Demo `92bfdabe...`）**：
+  - **已合入并经全量单测验证的改动（覆盖 Batch 1 / 2 / 3 全部 10 项需求）**：
+    1. **首页 Morph 动效恢复 + 壁纸/底栏/慢滑与页缘精修**：恢复首页卡片 Morph 开合而不重放旧列表淡入上浮，保持普通二级页横滑；修复回首页壁纸闪烁、底栏快点闪现与慢滑底部抽动；在 `动画与显示` 新增持久化 `底栏伸缩动画` 与 `全局滑动伸缩动画` 开关；接入 AGSL `PAGE_EDGE_SHADER` 柔和页缘模糊过渡。
+    2. **主题设置静态设计态预览 & 首页布局降载与顶栏可读性修复**：主题页带壳实时预览替换为轻量静态 Compose 设计态预览（`ThemeOverviewPreview`），英文长标签自动切换 2×2 网格；修复进入 `首页布局` 瞬间卡顿；修正 `AppLayout.kt` `topBarScrim` modifier 顺序（`.layout` 包裹在 `.height().background()` 外侧），消除深色壁纸下顶栏文字被吞问题。
+    3. **内置字体与字重页 + 完整五语本地化**：`设置 -> 外观` 下新增 `字体与字重`（MiSans / 官方未改版华为 HarmonyOS Sans / 系统字体 + `标准层次` / `加粗易读` / `清淡排版`，含开源许可页完整归属声明；**注：华为官方包为单一可变体 SC TTF `20,617,156 B` / `20.6 MB`**）与 `语言`（简中 / 繁中 / 英文 / 日文 / 韩文全量字符串替换，重建后保留 Activity / Demo / 导航状态）。
+    4. **教学周自动/手动校准 + 学在城院课程详情升级 + 智云课堂首次登录同步（方案 A）**：首页与课表支持自动校历同步、周一换周边界及 1–25 周手动校准与恢复自动；`学在城院` 课程详情重构为统一卡片与按钮风格（去除厚黑框、修复 `60%%` 双百分号与英文三段式选项卡/键值行碰撞），返回保留嵌套栈与滚动位置不再闪回应用页；首次真实统一认证登录后弹出可见一键官方 WebView 同步提示（`WanzaiOverlayDialog` → `WebShellPage`，支持「稍后再说」，严守不窃取/注入 Cookie 或回放明文凭据边界）。
+  - **主机验证（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`251 suites / 1741 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleDemo` 产物 `app/build/outputs/apk/demo/app-demo.apk`（`50,589,704 B`，SHA-256 `92bfdabe1b1fde8de5e59928253974a90ba05960473170fe8cb4191a87f85189`），`apksigner verify` v2 签名通过。
+  - **小米 10 Ultra真机终验（已验证事实）**：
+    * 装机 SHA-256 与宿主完全一致，`DEMO_CRASH_LINES=0`；正式包 `com.muyao.wanzaihyperos` 未动（SHA-256 `64b4ad68...`，与基线一致），回滚包 `baseline.apk`（`34,174,952 B`）完好，设备临时 QA 文件已清理，主力机小米 17U全程未触碰。
+    * 关键路径 `gfxinfo`：`HomeLayoutEntry_v2` `107 frames / Janky 12.15% (13) / P50=12ms / P90=19ms / P95=25ms`（优于初版 `14.81% / P90=23ms`）；首页慢滑 `285 frames / P50=22ms / P90=32ms`；Morph 开 `56 frames / P50=14ms`、关 `79 frames / P50=18ms` 零壁纸闪；底栏 7 连快点 `390 frames / P50=11ms / P90=21ms`；课程详情返回 `30 frames / Janky 3.33% / P50=11ms` 原位落回 `我的课`。
+    * 功能与视觉复审：7/7 视觉缺陷修复复拍（含 `11a_home_layout_fixed_v2.png` 顶栏 scrim 对比度、`11b` 加粗字重、`11c/11g` 评分单百分号、`11d` 英文主题 2×2 预览、`11e` 英文课表切换胶囊、`11f` 英文课程详情三段栏与键值行）全部通过；五语实时热切换（`zh-CN → en → zh-TW → ja → ko → zh-CN`）、字体与字重切换、两项伸缩开关、教学周手动校准与恢复自动均在真机闭环通过。
+  - **范围边界声明**：智云课堂方案 A 真实 CAS 登录流程超出离线 Demo APK 范围，已由单测与静态链路验证，待正式环境登录实测；次要非阻断观感备注：英文课程详情页 `KeyValueRow` 较长标签会让右侧值起笔略微右移、`首页布局` 预览区底部已有壁纸浅色渐变导致白色「周三」字样偏淡（既有背景现象，非本轮回归）。
+  - **微信 ClawBot 投递记录（2026-12-16 10:43）**：已通过本机隔离网关（`127.0.0.1:18879`）提交 `wanzai-demo-92bfdabe.apk`（`50,589,704 B`，SHA-256 `92bfdabe...`），网关 RPC `send` 返回受理成功（`10902ms`，回执状态 `submitted`）；桌面微信位于托盘未抢焦核屏，端侧收件待用户在微信中确认。
+
+- **v14 搜索退出交接修正 + 双机屏幕常亮设置（2026-12-15，宿主通过 / 17U 新样本待视觉审校）**：
+  - **真机与宿主事实**：两台设备均已连接；17U 当前安装候选 Demo SHA `54897c7e...`，10U 保持原 Demo `37a88c21...`，正式包两台均为 `64b4ad68...`。两台 `screen_off_timeout` 均按用户要求设为 `2147483647 ms`，USB 常亮原值未改（17U `0`、10U `7`）。
+  - **旧候选视觉事实（保留）**：`78664c53...` 有效 Search 样本确认白屏、双放大镜、占位符折行已消除，但关闭过程中仍有按钮材质二次跳变与状态栏约 7 帧滞后；主题样本确认统一右进左出通过，但入场后概览预览有两段延迟跳变（先空天空，再首页预览，再壁纸）。
+  - **本轮根因与修正**：只读审查确认关闭期间 `SearchMotionHost` 保留 `origin` 是为了源几何收尾，但 `WanzaiMainShell` 同时按 `origin` 冻结首页、让 `LocalPageActive` 失效；此前 HomeStatusBarIcons 的固定白色延时无法绕过 `active=false`，且会误伤浅色首页。本轮改为搜索仍展开时冻结，`expanded=false` 的关闭阶段立即启用 `returnFrameReady` 恢复首页 backdrop 录制、`LocalPageActive`/`LocalPageVisible` 与亮度采样；移除固定白图标延时。
+  - **宿主验证**：全量 `244 suites / 1705 tests / 0 failures / 0 errors / 12 skipped`，`assembleDemo` 成功，最终候选 SHA `54897c7e208e4c7fb6f44594f81e53105b9e82eea2d92a1b6a2f6c4a2460754f`，`git diff --check` 作用域退出码 `0`。
+  - **17U 最新有效流程**：实时语义树确认首页→Search→IME→关闭→首页；最新候选实测 `312 帧 / 17 Janky (5.45%) / P50=10ms / P90=48ms / P95=105ms / SlowBmp=3`，真实样本已采集到 `scratch/search-valid-5489`，**性能出现回退且视觉逐帧审校待完成，不宣称通过**。10U 当前只读核对，未安装/注入，处于系统设置前台。
+
+- **v13 二级页统一「右进左出」横滑 + 主题页结构级降载 + 搜索二轮视觉修复（2026-12-14，宿主通过 / 真机待解锁复测 `a9d7ea65...`）**：
+  - **已合入并经全量单测验证的改动（`244 suites / 1705 tests / 0 fail / 0 err / 12 skip`，`git diff --check` 退出码 `0`）**：
+    1. **全站二级页统一横滑方向（A1）**：[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 移除首页卡片展开与右侧边缘返回 `-1f` 反向，全路由改用统一整屏 `1.0x` 右→左进、左→右出 + `0.25x` 底层视差；[PredictiveBack.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/PredictiveBack.kt) 移除 `swipeEdge == 1` `-1f` 反向；[SettingsMotionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/SettingsMotionPage.kt) 与 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 将 `AppearancePage` / `PeriodsPage` / `RemindersPage` 收口至同一层右进左出横滑容器。
+    2. **主题设置流畅度大改（A2）**：[AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt) 剥离整页 `SharedTransitionLayout`、双重包裹与缩略图嵌套 `WanzaiTheme`，默认关闭 `liveBackdrop` 与实时亮度采样（[LiveHomePreview.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/LiveHomePreview.kt)），并把壁纸解码/列表扫描及概览重组件延后至 `enterSettled` 落地后执行。
+    3. **搜索白屏跳变/双放大镜/折行精修**：先在 Xiaomi 18（`M261DB`，首轮 Demo `2477ed44...`）测得主题设置 `508 帧 / 5 Janky (0.98%) / P50=14ms / P90=19ms`、统一横滑 `703 帧 / 4 Janky (0.57%) / SlowBmp=0` 与零崩溃，同时 16fps 视觉审校当场抓出 `SearchPage` 实底背景引发首帧纯白跳变及退场 375ms 白屏留空、`SearchMotion` 与 `GlasmioSearchToolbar` 双放大镜叠影、`IosToolbars` 占位文字折行三处真缺陷；现已在 [SearchMotion.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/search/SearchMotion.kt)、[SearchPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/search/SearchPage.kt) 与 [IosToolbars.kt](third_party/glasmio/glasmio-ui/src/main/java/io/github/neoruaa/glasmio/ui/IosToolbars.kt) 修复并编出候选 Demo（`SHA256 a9d7ea65...`），**因测试机屏保已自动锁屏（`showing=true`），待用户解锁后复验 `a9d7ea65...` 搜索淡入淡出与主题首帧滑入，暂不宣称真机终验通过。**
+- **v10 → v12 首页/转场手感大改 + Spotlight 全站多源搜索重构及 17U 闭环实测（2026-12-14，Demo `98784753...`）**：
+  - **改动要点**：
+    1. **触控按压统一 & 清残余灰 Ripple**：[SpringMotion.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/SpringMotion.kt) 新增共享 `pressScaleFeedback`（`45ms` 等比压至 `0.955f`、干脆回弹、`140ms` 切页静默归零）；[GlassSurface.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/GlassSurface.kt) 新增 `pressScaleEnabled`；[HomeDashboard.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/home/redesign/HomeDashboard.kt)、[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt)、[AppsSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppsSectionPage.kt)、[SettingsSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/SettingsSectionPage.kt) 补齐全部磁贴按压与去除 `RollcallBanner`/时间线/列表等残余原生灰 Ripple。
+    2. **路由开合实体归位与首帧实底/状态栏修正**：[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 保持临界阻尼无过冲并提刚度至 `580f / 760f / 780f`，`morphShellAlpha` 打开期恒实底 `1f`、`morphContentAlpha`（`0.05..0.45` 开 / `0.14..0.72` 关）消除关闭空盒、`morphDisplayRadius`（`sqrt(1 - p)`）提前圆角、新增 `morphForegroundScale`（关至 `0.86f` 内收）；[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) `HomeStatusBarIcons` 在二级路由入场前 `95ms` / 搜索期间让出状态栏；[WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 将回首页亮度采样解冻收紧至 `140L`。
+    3. **全站多源搜索引擎 & Spotlight 缩放展开**：新增 [UnifiedSearchEngine.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/search/UnifiedSearchEngine.kt) 与 [UnifiedSearchEngineTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/search/UnifiedSearchEngineTest.kt)，覆盖原生功能直达、课表/课程/教师/教室、待办与作业、校园应用（本地全量+在线去重合并）及通知公告，支持 0ms 即出、空格多词 `AND`、内置汉字拼音首字母（如 `sjjg`/`xyk`/`kb`）、同义词及单字容错评分；[SearchPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/search/SearchPage.kt)、[SearchMotion.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/search/SearchMotion.kt)、[SettingsMotionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/SettingsMotionPage.kt)、[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 修复 `LocalNavTransitionScope` 越界异常、改为等比 Spotlight 缩放防左边切字、接通全部直达路由。
+  - **主机与 17U 120Hz 实测验证**：
+    * 主机全量单测 **`244 suites / 1703 tests / 0 failures / 0 errors / 12 skipped`**，`git diff --check` 退出码 `0`，Demo APK（`SHA256 98784753FCB5801279EF03F2ADD6C3A6D6D3AC11680423586C4E526D63839658`）构建并核验装机一致性（`DEMO_MATCH=True`，正式包 `64b4...` 完好）。
+    * 17U 全 5 路隔离 `gfxinfo`（v11 `BFE36EAA...`，全部 10 条路 `SlowBmp = 0`、`LOGCAT_CRASH_COUNT = 0`）：`TodoBoard` 开 `2.74% (2/73)` / 关 `1.54% (1/65)`、`Jw` 开 `8.11% (3/37)` / 关 `1.45% (1/69)`、`Rollcall` 开 `4.11% (3/73)` / 关 `1.52% (1/66)`、`Theme` 开 `3.03% (2/66)` / 关 `2.50% (2/80)`、`Search` 开 `1.55% (2/129)` (`P50=9ms, P90=24ms`) / 关 `1.83% (2/109)`；v12 复验搜索闭环总帧 `1.84% (6/326)` (`P50=12ms, P90=25ms`)。
+    * 16fps 抽帧与真机输入 `"sjjg"` 核验通过：待办/教务首帧 100% 实底零透字、状态栏先白后黑无缝切换、搜索 Spotlight 缩放无左侧裁字且即时命中「数据结构与算法（周一/周三 · 第1-2节 · 教三-204 · 林明远）」与「实验四：平衡二叉树与红黑树实现」；真机临时录制媒体已全数清净。
+
+- **v8 → v9 方案 A 物理弹簧曲线与双相内容衔接落地及 17U 复测（2026-12-14，Demo `AA1DCFC6...`）**：
+  - **改动要点（经用户拍板方案 A，替换前冲过猛的 `0.20, 0.82` 贝塞尔并解决内容“一闪而过”）**：
+    1. **物理临界阻尼弹簧统一转场**：[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 将全路由 `homeRouteTransitions` 切为 `NavSettleSpec.Spring`（打开 `MORPH_OPEN_DAMPING = 1f, MORPH_OPEN_STIFFNESS = 340f`、关闭 `MORPH_CLOSE_DAMPING = 1f, MORPH_CLOSE_STIFFNESS = 440f`、`clampOvershoot = true`），[AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt) 同步接入同组弹簧，[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) `RollcallFlyingBallOverlay` 同步刚度至 `340f / 440f` 并提供 `LocalMorphNavTracker`。
+    2. **实底外壳 + 前景双相渐显渐隐衔接**：新增 `morphShellAlpha`（开 `0→0.08` 抬离，关 `0.12→0` 落位交接）与 `morphContentAlpha`（开 `0.22→0.72` 顺滑浮现，关 `0.85→0.35` 提前淡出）；[AppLayout.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/AppLayout.kt) `SecondaryScaffold` 在绘制阶段对顶栏与正文应用 `LocalMorphContentAlpha`，保持底层 `ThemePageBackground` / `containerBackground` 全程实底不透字，0 重组/0 新增离屏层。[RouteMotionContinuityTest.kt](app/src/test/java/com/muyao/wanzaihyperos/nav/RouteMotionContinuityTest.kt) 更新并增加纯数学边界断言。
+  - **主机回归**：全量 JVM **`243 suites / 1698 tests / 0 failures / 0 errors / 12 skipped`**，v9 Demo（`SHA256 AA1DCFC6230B5375092AA0DBCCE191242B9714393268550E43D8C7EE083334A7`）构建通过；`RouteTransitions.kt` / `WanzaiRoot.kt` / `AppearancePage.kt` / `RouteMotionContinuityTest.kt` `git diff --check` 退出码 `0`（注：`AppLayout.kt` 原文件在 Git 树中为 CRLF，局部 `diff` 带 `\r` 提示）。
+  - **17U 满血 120Hz 实测结果（v8 全 4 路 + v9 精修复测）**：
+    * v8 全 4 路隔离 `gfxinfo`：`TodoBoard` 开 **`3.53% (3/85)`** / 关 **`1.03% (1/97)`**、`Rollcall` 开 **`4.60% (4/87)`** (`UI P50=9ms, GPU P50=5ms`) / 关 **`2.02% (2/99)`**、`Jw` 开 **`4.11% (3/73)`** / 关 **`0.95% (1/105)`**、`Theme` 开 **`2.27% (2/88)`** / 关 **`3.06% (3/98)`**（6 条 `NavDisplay` 路 `SlowBmp = 0`）。
+    * v9 精修复测：`TodoBoard` 开 **`3.37% (3/89)`** (`UI P50=13ms, GPU P50=6ms, SlowBmp=0`) / 关 **`1.01% (1/99)`** (`SlowBmp=0`)；`Theme` 开 **`2.38% (2/84)`** (`GPU P50=5ms`) / 关 **`2.94% (3/102)`** (`UI P50=10ms, GPU P50=4ms`)。
+    * 16fps 与无重复原帧核验（`raw_014..raw_022`、`f_032/033`、`f_083/084`、`f_090/096`）：卡片全程实底零透字、展开单调顺滑过渡（`raw_014` 白底 0% 文字 → `raw_015` 5–15% → `raw_016` 75–85% → `raw_018` 100%）、关闭先清前景至 0% 再于贴近首页位置柔和交接、`f_092..f_096` 状态栏像素亮度恢复 `255` 纯白，普通包与设备超时设置完好，临时媒体已清净。
+
+- **v6 → v7 Perfetto 闭环根治「待办/签到」底层卡片卡顿与 17U 复测（2026-12-14，Demo `76D67160...`）**：
+  - **Perfetto SQL 确认的双重根因（`wanzai_morph_v5` → `wanzai_morph_v6` → `wanzai_morph_v7`）**：
+    1. **v6 修复了子离屏模糊金字塔**：此前 `WanzaiMainShell.kt` 的 `overlaysVisible` 未包含 `navDepth > 1`，导致打开 `TodoBoard`/`Rollcall` 时 `pageBackdrop`（`recordEnabled`）与 `activeBackdrop` 仍保持活跃，Glasmio 4 层模糊金字塔（`1539×849`、`657×1188`、`849×849`、`171×171`）每帧重复 `flush layers`。v6 纳入 `navDepth > 1` 并在 [HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 补充已解码壁纸缓存守卫，将 4 组模糊金字塔在打开阶段归零，`TodoBoard` 打开掉帧 **`16.92% (22) → 5.75% (10)`**、`Slow bitmap uploads` **`22 → 0`**。
+    2. **v7 根治剩余的 GPU 亮度回读 `setSurface` 卡顿与 800ms Ripple 离屏重绘**：
+       - `wanzai_morph_v6` 捕捉到 `FocusGlassCard` / `FocusButton` 的 `probe.toImageBitmap()` 在打开/关闭途中反复触发 `RenderThread::setSurface`（`25–35ms`）与 `RenderProxy#copyHWBitmapInto readback`（`11–19ms`），同时底卡默认 `.clickable` 的原生 `RippleDrawable` 触发 `1200×2608` 冻结层每秒 ~120 次整层失效（`l_1200` 达 `166` 次）。
+       - v7 在 [DrawBackdropModifier.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/render/DrawBackdropModifier.kt) 新增 `LocalBackdropLuminanceSamplingEnabled`（保留最近一次有效亮度值），在 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt)（覆盖期与回首页后 `420ms` 内）与 [AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt) 暂停 GPU 亮度回读；在 `HomeSectionPage.kt` 为底卡入口（`全部待办` / `进入` / `校园跑`）切换为无 Ripple 的 `homePressFeedback()`，并在 `SectionPagerWiringTest.kt` 补充回归契约。
+  - **主机回归**：全量 JVM **`243 suites / 1698 tests / 0 failures / 0 errors / 12 skipped`**，改动文件 `git diff --check` 通过，`assembleDemo` 构建通过（`SHA256 76D671607C171E821516264A39FA8550ECB1982CAD919668968EA6027719C549`）。
+  - **17U 满血 120Hz 配对实测对比（`v5 → v6 → v7`）**：
+    * **`TodoBoard`（待办）**：开 `16.92% (22, SlowBmp=22)` → `5.75% (10)` → **`2.67% (2)`**（UI P50 `10ms`、GPU P50 `7ms`、`SlowBmp=0`）；关 `1.08% (1)` → **`1.27% (1)`**（`SlowBmp=0`）。
+    * **`Rollcall`（课堂签到）**：开 `11.89% (17, SlowBmp=16)` → `13.64% (24)` → **`4.49% (4)`**（UI **P50 `7ms`**，进入 8.33ms 120Hz 预算内，GPU P50 `4ms`、`SlowBmp=0`）；关 `5.04% (6)` → `18.18% (8)` → **`1.12% (1)`**（`SlowBmp=0`）。
+    * **`Jw`（教务）**：开 **`5.08% (3)`**（UI P50 `11ms`、GPU P50 `5ms`），关 **`1.20% (1)`**。
+    * **`Theme`（主题设置）**：开 **`2.17% (2)`**（GPU P50 `5ms`），关 **`3.06% (3)`**（UI P50 `10ms`、GPU P50 `4ms`）。
+  - **Perfetto `wanzai_morph_v7` 与视觉核验**：4 组子离屏模糊层在展开期保持归零，`l_1200` 离屏整层重绘 **`166 → ~20`** 次（降幅约 88%），`flush layers` 总耗时 `729ms (v5) / 709ms (v6) → 548ms (v7)`，转场中段 `setSurface` 尖峰消除。7 帧录屏/落定关键帧视觉审计全过（`FocusGlassCard` 字色清晰、底栏液态玻璃与分体圆钮干净、二级页深色/首页白色状态栏自动恢复、无灰屏/黑块），设备与本机临时媒体清理完毕，普通包完好。
+  - **待收官项**：用户在 17U 上手主观手感拍板、10U 关液态玻璃复测、以及确认后合入 `assembleOptimized`。
+
+- **v5 Perfetto 归因治理与 17U 配对复测（2026-12-14，Demo `2C8638DF...`）**：
+  - **Perfetto SQL 发现的根因（对比 v4 `wanzai_morph_v4` / `wanzai_theme_v4` 与 v5 `wanzai_morph_v5` / `wanzai_theme_v5`）**：
+    1. 主题页卡顿元凶为 `AppearancePage` 在 `isHeroFlying` 切换时反复翻转 `liveBackdrop` 重建整棵预览子树，导致收尾/关闭瞬间的 UI 帧飙至 `60.56ms` / `61.24ms`、触发 `CreateGraphicsPipeline-CompileAfterCacheMiss (31.97ms)` 与 `222` 次 Vulkan 纹理分配。
+    2. `TodoBoard`/`Rollcall`/`Jw` 动画期间 `UI` 线程自身仅 `1–2.5ms`，但被 `postAndWait` 堵在 `RenderThread`（每帧重绘 `1539×849` 等离屏层、`~107 OpsTasks / ~204 FillRectOps`、`flush layers` 拖慢 `renderFrame` 超 `8.33ms` 触发 `Buffer Stuffing`）。
+  - **v5 改动**：`HomeSectionPage.kt` 将 `homeFreezeWhile` 升级为 `CompositingStrategy.Offscreen` + `cacheKey`；`WanzaiMainShell.kt` 在二级页/浮层覆盖期间单层冻结 `WanzaiMainShell` 底座；`AppearancePage.kt` 固定 `ThemeOverviewPreview` `liveBackdrop = true` 并用离屏缓存冻结缩略图预览。
+  - **v4 → v5 17U 配对实测对比（全量 JVM `243 suites / 1698 tests / 0 failures`）**：
+    * **主题打开（`Theme` open）**：Janky **`19.23% (10) → 3.88% (4)`**，UI **P50 `36ms → 13ms` / P90 `150ms → 34ms` / P95 `200ms → 77ms`**，GPU P50 `16ms → 5ms`；Perfetto 结算尖峰 `60.56ms → 14.30ms`，`CreateGraphicsPipeline-CompileAfterCacheMiss` 归出 Top 20，`OpsTask` 从 `62/帧 → 22.4/帧`。（注：首帧尚未提前解码前 `f_014` 小预览顶部短时呈默认夜空，解码完恢复。）
+    * **主题关闭（`Theme` close）**：Janky **`12.90% (8) → 1.82% (2)`**，UI **P50 `24ms → 8ms` / P90 `113ms → 48ms`**，Slow UI `7 → 1`、`Slow bitmap uploads 1 → 0`，Perfetto 首帧 `61.24ms → 12.23ms`。
+    * **课堂签到关闭（`Rollcall` close）**：Janky **`20.37% (11) → 5.04% (6)`**，UI P50 `34ms → 22ms`，Slow UI `11 → 3`。
+    * **待解决项（诚实保留）**：`TodoBoard` 打开（`14.39% → 16.92%`，`Slow bitmap uploads: 22`）与 `Rollcall` 打开（`6.27% → 11.89%`）仍未降下来；`wanzai_morph_v5` 证实即便 `WanzaiMainShell` 命中 `drawLayer [1200x2608]`，内部嵌套的 `LayerBackdrop`（`1539×849` 等子离屏层）仍每帧触发 `flush layers`，导致动画期 `OpsTask` 仍有 `72.7/帧`。
+
+- **v4 三合一流畅度与视效调整（2026-12-14，17U 实测 `0D5255A5...`）**：
+  - **已合入改动与主机回归**：
+    1. 去回首页闪动与重播：`SpringMotion.kt` 保留滚动 `lag` 拖尾、移除 `Animatable(0f)` alpha/上移重播；`WanzaiMainShell.kt` 移除非相邻 Tab 跳转 `0.35f` 闪烁层。
+    2. 全首页统一「教务」流体曲线与硬件圆角裁切：`RouteTransitions.kt` 对全部 `homeRouteTransitions` 开放 `380ms/300ms` 非对称贝塞尔曲线，并将 `HomeMorphClipShape` 统一为硬件加速 `Outline.Rounded`；`HomeSectionPage.kt` 在二级页覆盖期间（`!allowStatusBarIcons`）冻结首页玻璃采样。
+    3. 主题页改单层等比展开：`AppearancePage.kt` 移除双份飞行 `PhoneThemePreview`、暗色遮罩与外层 `saveLayerAlpha` 叠层，`LocalRevealMotion.kt` 接入同款 `380ms/300ms` 贝塞尔曲线，并把 `bundledWallpaper`/`library.entries()` 与 `liveBackdrop` 延后至飞入结束。
+    4. 主机回归：`243 suites / 1698 tests / 0 failures / 0 errors / 12 skipped`，`assembleDemo`（`SHA256 0D5255A5...`）与改动文件 `git diff --check` 通过。
+  - **17U 实测结果（视觉通过，帧率诚实暴露仍存首帧/UI线程卡顿，未虚增进度）**：
+    - **视觉与完整性**：`todo_open_v4` / `rollcall_open_v4` / `theme_open_v4` / `home_after_return_v4` 与主题开合 8 帧关键帧（`f_011..f_058`）均无重影、无白字状态栏、无字体压扁或黑闪；`应用 -> 首页` 返回对比度正常不闪烁（注：`ThemeOverviewPreview` 缩略图在飞行期间因 `liveBackdrop=false` 暂呈深色底，落地后切回浅色）；`LOGCAT_FATAL_COUNT=0`，普通包 `NORMAL_MATCH=True`，临时媒体已清净。
+    - **真实 `gfxinfo` 数据（未改善到 120Hz 达标，保留待查）**：
+      * `Tab Return (应用->首页)`：`97` 帧，`5` Janky（`5.15%`），UI P50 `17ms` / P90 `48ms`；
+      * `TodoBoard` 开：`132` 帧，`19` Janky（`14.39%`），UI P50 `16ms` / P90 `38ms`，`Slow UI thread: 10`、`Slow bitmap uploads: 19`（未比 v1 `14 / 10.00%` 变好，证实瓶颈不在 `ContinuousRoundedRectangle` 路径裁切而在首帧组合/绘制开销）；关 `TodoBoard`：`93` 帧，`1` Janky（`1.08%`），UI P50 `12ms` / P90 `23ms`；
+      * `Rollcall` 开：`255` 帧，`16` Janky（`6.27%`），UI P50 `13ms` / P90 `27ms`；关 `Rollcall`：`54` 帧，`11` Janky（`20.37%`），UI P50 `34ms` / P90 `73ms`、`Slow UI thread: 11`；
+      * `Theme` 开：`52` 帧，`10` Janky（`19.23%`），UI **P50 `36ms` / P90 `150ms` / P95 `200ms`**、`Slow UI thread: 10`（关键帧 `f_012..f_021` 仍有连续相同字节卡帧）；关 `Theme`：`62` 帧，`8` Janky（`12.90%`），UI P50 `24ms` / P90 `113ms`。
+
+- **17U v2/v3 视觉缺陷修复与真机复测闭环（2026-12-14，Device 17U `nezha` / SDK 37 / 120Hz）**：
+  - **二级页状态栏深浅图标修复与 v2 复测通过**：在 `WanzaiMainShell.kt`（`allowStatusBarIcons = navDepth <= 1`）与 `HomeSectionPage.kt`（`HomeStatusBarIcons` 仅在无二级页覆盖时激活）解耦首页浅色天空状态栏图标覆写；v2 Demo（`SHA256 D59108F5...`）17U 实测确认 `Route.TodoBoard` 与 `Route.Jw` 均已切换为清晰深色状态栏图标，返回首页立即恢复白色状态栏图标。
+  - **展开/收回半透明重影修复与 v3 复测通过**：在 `RouteTransitions.kt` 移除整层 `revealAlpha` 容器衰减（`alpha = frame.alpha`），并将裁切条件收口为 `clip = frame.radius > 0f || aperture.size != destination.size`；`RouteMotionContinuityTest`、`SectionPagerWiringTest` 更新并入全量回归（`243 suites / 1698 tests / 0 failures / 0 errors / 12 skipped`）。v3 Demo（`SHA256 6AA8071D...`）17U 实测 `TodoBoard` 展开与收回 30fps 视频解帧（`f_018..f_023`、`f_045..f_059`）确认全过程卡片外壳 100% 实底不透出底层「要处理」文字、等比缩放无压扁、圆角连续，Logcat 零异常。
+  - **当前实测保留边界**：`TodoBoard` 与 `Jw` 原型已完成上述两项视觉修复且留在 17U 首页就绪；其余 6 个首页跳转路由（`Rollcall`/`Szty`/`Search`/`Scanner`/`TronHome`/`Zhgy`）尚未扩量切为方案 A 曲线，`TodoBoard`/`Jw` 打开首帧 `gfxinfo` UI 耗时（首次打开 10% / 4.55% Janky）与最终手感仍待用户上手后拍板。
+
+- **17U 满血 Demo 实测（2026-12-14，HyperOS 4 / Android 17 / SDK 37 / 120Hz）**：
+  - **装机与设备完整度**：已通过 `install -r` 安装最新独立 Demo（`SHA256 37A88C21...`），普通包 `com.muyao.wanzaihyperos` 安装前后 `SHA256 64b4ad68...` 完全一致；`screen_off_timeout=900000`、`stay_on_while_plugged_in=0` 未改动，Logcat 无致命异常，设备端及本机媒体临时文件已清理，Demo 留在首页待用户直接上手。
+  - **已验证通过项**：
+    1. 满血液态玻璃生效：`libglasmio_liquid_menu_sdf.so` 正常加载，分体式液态玻璃底栏主胶囊与右侧独立圆形「设置」按钮折射正常、顶部搜索与焦点卡正常，状态球无裁切，零黑块。
+    2. 首页发灰修复现场复验通过：依次验证 `home_initial`、`TodoBoard`/`Jw` 返回后、非相邻 Tab 跳转后 120ms 急速打断（`应用 -> 首页`）及 `keyevent 4` 退回首页，5 组首页截图对比度与饱和度全部正常，无灰色褪色残留。
+    3. 静置底噪与 120Hz 滚动：2s 纯静置底噪 `0` 帧；4 次首页纵向滑动（`857` 帧）Janky `6` 帧（`0.70%`），GPU P50 `10ms` / P90 `15ms` / P95 `22ms`（UI P50 `18ms` / P90 `34ms` / P95 `48ms`、`Slow UI thread: 6`）。
+    4. 双原型路由与等比缩放：`Route.TodoBoard` 与 `Route.Jw` 均正常打开及返回；视频 30fps 解帧抽检（`f_007..f_040`）确认展开与收回全程等比缩放、字体无压扁、圆角连续无突变方角。
+  - **实测新抓出的 2 个视觉 Bug（已定位源码根因，待用户拍板再改源码）**：
+    1. **展开/收回中段半透明重影**（`RouteTransitions.kt:231-232`）：`revealAlpha = ((p - 0.12f) / 0.30f).coerceIn(0f, 1f)` 在 `p=0.12..0.42` 期间衰减整层容器 alpha（含白底背景），导致 `TodoBoard` 展开中段（`f_013`/`f_015`）及收回末段（`f_038`）卡片背景半透明，底层首页「课表/教务/消息/主题」与「要处理」文字以 ~40–60% 对比度透出形成文字重影（且这些帧中分体底栏仍处于前景）。
+    2. **浅底二级页白色状态栏字体对比度过低**（`HomeSectionPage.kt:1105-1116`）：`LightStatusBarIcons(light, active)` 仅绑定 Pager Tab `active` 而未感知 `NavDisplay` 离开 `Route.Main`，导致 `TodoBoard` 与 `Jw` 在浅白底色下沿用白色状态栏时间/信号图标（对比「应用」Tab 已正确切为深色图标）。
+  - **独立转场 `gfxinfo`（单窗口记录，不含用户主观观感定论）**：`TodoBoard` 打开 `140` 帧 / `14` Janky（`10.00%`，`Slow UI thread: 7`，UI P50 `15ms` / P90 `38ms`，GPU P50 `6ms` / P90 `20ms`）；关闭 `121` 帧 / `1` Janky（`0.83%`）；`Jw` 打开 `132` 帧 / `6` Janky（`4.55%`）；关闭 `107` 帧 / `0` Janky（`0.00%`）。
+
+- **首页发灰修复（2026-12-13）**：实机截图确认 Demo 首页内容整体变淡而底栏/系统栏正常。根因在 `WanzaiMainShell` 非相邻 Tab 的 `tabJumpReveal`：alpha/scale 仅 `rv < .999` 时写入；animate/cancel 被新导航取消后 `finally` 原处于 cancelled coroutine，`snapTo(1f)` 不会执行，且 layer 没有在 idle 时显式恢复 alpha/scale。修复为显式 `tabJumpRevealActive` 状态、graphicsLayer 每次都写最终 alpha/scale、新选择先清残留，并在 `NonCancellable` finally 中 snapTo(1f) 后清 active。新增 `SectionPagerWiringTest` 回归守卫。
+- **主机结果**：全量 JVM 1698 项（1686通过、12跳过、0失败/错误），`assembleDemo` 成功，变更文件 `git diff --check` 通过。Demo SHA256 `37A88C2103D6FD2E5BB51DD7B79CD734CA373F42E37C7FFAE9169B8CD68C3D44`。
+- **真机复核**：10U `install -r` 仅更新 Demo 包，未清数据/未碰普通包。重进 Demo 首页后的 fresh screenshot 可见壁纸、课程卡片、快捷卡及文字恢复正常对比度；这是修复后静态首页确认。受设备 gate 阻断，尚未在修复版实测触发非相邻 tab 跳转并中断的复现路径，故根因与修复得到源码+回归支持，但该精确触发序列仍待实机复验。性能数据仍无单次动画有效样本，不宣称卡顿已解决。
+
+
+- **主机验证**：全量 JVM `:app:testDebugUnitTest` + `:app:assembleDemo` 成功；JUnit XML 合计 1698 项、0失败、0错误；本轮相关文件 `git diff --check` 通过。
+- **真机状态**：新 Demo 已安装到 10U，`topResumedActivity` 确认为 Demo MainActivity，screen timeout 仍为 600000ms。当前工作区未找到 `idle_check.sh` / `ui_bounds.sh`，因此未向日常机注入点按/滑动；动画观感、逆向返回和帧率均尚未真机验收，需用户直接体验或补齐安全闸门后再测。17U 未测。
+
+- **本轮分级渲染（A2，2026-12-12）**：新增 `DeviceCapability` 纯函数档位及首次默认建议：SDK≤33→LOW（玻璃 off / quality low）、SDK34→MID（frost / default）、SDK≥35 且 RAM≥6GB→HIGH（liquid / max；其余高 SDK 设备降 MID）。只给从未保存过 `glass_mode` / 整块 `theme_customization_v1` 的新安装计算默认，已存偏好完全保留；这是按 SDK/RAM 的**启发式**而非可靠 GPU 判定，除 10U/17U 外尚未验证。新增3项纯逻辑测试覆盖目标档位、低档保护与档位单调性。
+- **本轮主机验证**：` :app:testDebugUnitTest :app:assembleDemo` 最后一次重跑 `BUILD SUCCESSFUL`；JUnit XML 合计 1696 项、0失败、0错误；Demo 已安装到用户指定的 10U，普通包未碰。设备已有 `glass_mode=off` 与 `glassQuality=max` 由旧偏好显式保存，重装没有覆盖（符合守卫）。
+- **真机性能边界**：此次新安装从引导页重新启动，滚动采样只收集到32帧（P50 6ms、P90 150ms），不是稳定首页滚动，**不作为首页性能通过证据**；10U 首页重复采样、首次安装无键默认的端到端验证、17U满血 liquid/max 120Hz验证均待完成。不得宣称10U/17U最终性能目标达成。
+
+
+- **分工已更新**：主会话独占源码、构建、设备、差异审查；不再派写入worker。独立审查仅只读。超长源码任务按文件逐步小改，先编译再扩展。
+- **已完成的动画源码范围**：搜索单进度/失效边界/回拖；主题双入口退出路径与hero进度交接；课程详情局部单进度；节次/提醒单一覆盖页控制；卡片边界按host window坐标及实际来源corner形状裁切。
+- **最新主机结果**：当前全量 JVM 1683 项，1671通过、12跳过、0失败/错误；最新候选 Demo / optimized / 隔离 Debug + AndroidTest 均成功构建；git diff --check通过。详细SHA与测试归档在会话night-final目录。
+- **隔离首轮结果**：10U隔离套件3项中2通过、1失败，观察到 `sky auto -> album`。源码确认 `UiPrefs.load()` 会恢复挂起壁纸事务；布局预览自动准备默认壁纸已加 `previewOnly` guard。该修复尚未在10U复测，不能将首轮失败归为单一根因，不清测试存档、不改断言。
+- **模拟器导航观察**：Android Studio仍未成功安装，但API35 AVD已启动；候选Demo可打开主题设置并经系统返回回首页。此结果只证明模拟器可达，不证明手势中断视觉；搜索未验。
+- **模拟器Runner结果**：合并suite名被白名单拒绝，改单suite后UiAutomation报already registered/Not connected，M1未完整执行。白名单未变，不算通过。
+- **当前设备**：10U为unauthorized；隔离Debug包仍覆盖正常版。原正常APK备份及签名一致，屏幕超时已复原600000ms；未清数据，未能恢复安装（设备授权当前阻断）。
+- **当前设备阻塞**：10U屏幕已唤醒，仍锁屏。设备正常版目前由隔离 Debug 包覆盖；原正常包已备份且签名一致。屏幕超时已恢复600000ms。锁屏时不安装、点按、解锁或运行instrumentation。
+- **明确未完成**：真机10/10隔离测试；真实卡片源/目的内容交接及单条待办嵌套共享；壁纸双来源预测式交互取消；新版ABBA性能收益。当前不宣称100%或视觉“丝滑”。
+
+
+- **最新授权**：用户确认回退后主题可进入，并批准逐项重做动画。普通详情必须保留真实「来源卡片→整页→原卡片」形变，不以普通横移或大页缩至88%替代；首页设计不改。
+- **V2执行**：保存12个相关文件及3个额外来源文件的独立开工快照。DSH搜索单连接失败、备用单受ACL阻断后，用户授权主会话亲自接手；主会话已修正搜索减弱动效瞬消、失效来源居中收缩、回拖无响应，并增加行为测试。卡片代理返回实测host原点和终点接线后，主会话修正多余括号与测试参数名。搜索/卡片接线修正后全量JVM回归实际通过：238套件、1674项，1662通过、12跳过、0失败/错误。之后主会话继续修改主题手势完成后免二次退场、真实结束清来源和设置入口清旧来源；该新批次编译及6套件40项定向回归通过，0失败/错误/跳过；不等于真机视觉通过。卡片真实来源形状、内容交接与失效连续性仍未完成，禁止装机冒充完整形变。
+- **夜间实际进展（2026-12-10）**：主会话已实现课程弹层、主题双入口、节次/提醒的单一局部进度控制，移除横移后再缩回/外层再退场；来源形状按真实连续圆角或胶囊传递；卡片正文单位缩放、真实host坐标裁切、失效边界保留并淡出。最新全量JVM：240套件、1682项，1670通过、12跳过、0失败/错误；隔离Debug与AndroidTest构建通过。上一份Demo/optimized构建通过但不含最后卡片降级改动，局部手势禁用恢复保护之后最终全量回归完成：240套件、1683项，1671通过、12跳过、0失败/错误；Demo/optimized再次构建并通过签名核验。当前设备未安装V2，隔离测试包需在真机验收前按最新源码重建。
+- **未完成边界**：卡片源内容与详情的一对一交接、单条待办嵌套来源、壁纸交互式预测返回尚未完成；新版视觉、ABBA性能与10项隔离真机测试未通过。10Ultra已锁屏，停止设备动作，不更改锁屏/休眠，不虚增进度。
+- **当前设备**：10U为用户点名设备；试验版仅运行隔离Debug进程。该Debug包尚未恢复正常包；正常包备份与签名信息已留存，须等解锁后先 `install -r` 恢复并核实哈希。
+
+- **阻断回归**：用户报告新候选无法进入主题设置；此前 JVM 测试与启动检查不足以证明关键导航可用。停止候选推广及新增动画修改，不再把当前双包作为可用交付。
+- **恢复动作**：仅回退本轮覆盖安装的独立 Demo 到安装前备份，保留数据与正常版；包哈希与页面恢复分开核验。源代码保留现场，不用 Git reset/restore 覆盖已有未提交工作。
+
+- **授权范围**：保持首页现有设计，重做搜索动画，统一详情/设置子页进出与预测返回；优先复用已接入的 Compose / Glasmio 能力，不整体升级依赖，不改业务接口。
+- **基线**：保留现有分支及全部未提交工作区；开工前已保存本轮涉及文件的原样副本与两个构建变体 APK。修改前 SearchMotionTest 为 7 项、0 失败、0 错误、0 跳过，不代表视觉验收通过。
+- **执行**：搜索和共享返回通过 DSH worker 分文件处理；主会话已复审并修正返工中的 API 错误、未声明变量、回调归属和测试接线。搜索改为单一绘制阶段裁切进度；设置去除重复边缘手势；首页来源释放改为观察导航库实际完成状态。保留既有首页设计，不安装未通过候选。
+- **验收边界**：修改后 6 个定向 JVM 套件共 69 项、0 失败、0 错误、0 跳过；全量 JVM 回归已完成：237 套件、1660 项，其中 1648 通过、12 跳过、0 失败/错误；Demo 与 optimized 均构建成功，候选签名各自与旧版一致。尚无有效新旧帧时对比；旧录屏只有 20 个编码帧且帧统计有效样本为 0，已拒绝作为性能基线。用户改派小米10Ultra后，候选Demo已覆盖安装、设备APK哈希与构建一致，并已启动取得进程；正常版与应用数据保留。修正后的采集链路在10Ultra跑通，录制期间空闲检查0.881s，获得105个有效帧；但视频意外包含输入法私人建议，已删除视频和全部解帧，不作视觉交付。新旧动态对比及隔离测试仍未完成。单测不代表视觉或零掉帧验收。
+- **数据/安全**：Demo 安装包身份与进程内演示模式分开核对；只使用完整示例数据进行 UI 交互，不登录、清数据或提交校务写操作。真机前台切出目标应用时暂停设备操作，主机实施继续。
+- **进度**：下方原有四阶段权重与 13% 加权基线保持；本轮未通过的新候选不计完成度。整套 UI 不宣称 100% 完成。
+
+### 2026-12-05 历史快照（保留作对照，不作为新候选结论）
+
+- **当前分支 / HEAD**：`glasmio-visual` @ `79063e03`
+- **工作区基线**：保留原有 34 个未提交源文件与 `AGENTS.md` / `CLAUDE.md` / `STATUS.md` 三份未跟踪治理文档；所有暂存区原内容保持，当前新增的未暂存诊断改动仍限定在已有文件内，未提交或推送。
+- **当前阶段**：按用户决定暂停性能归因，转向首页状态球 UI/交互整改。此前性能对照未证明稳定收益，不作性能修复验收。首页 A 方案已明确获批（见下）；当前新接线尚未编译通过，正在修复，不能以旧单测/构建结果替代新候选验收。
+- **已批准的首页 A**：单一状态球＋现有「此刻」玻璃卡肩部状态＋卡沿反馈作为整体；读取/成功/失败共用真实首页状态源，不再加球旁提示胶囊；轻盈上浮/横向回应及日期、卡片微弱反向视差，不再下压或孤立平面侧倾。不授权重排整个首页，不把设备材质性能限制推导为永久删玻璃。
+- **历史交互基线（用户核查确认）**：直接移动超过系统 touchSlop 即拖动，不等静止长按；维持已接受的受限跟手与松手回位（接受版实现限幅 12dp）。静止长按查看真实状态，不轮播换脸。点按看向触点、双击单圈自旋有获批交接记录；双击原始答复未定位，不提高证据等级。
+- **验收边界**：保留球的视觉身份和默认跨卡布局；具体上浮/视差/回弹数值是待真机验收的实现参数，不是用户指定值。不得以构建通过代替审美验收；旧「透明胶囊＋3°侧倾」已被否决。其它页面原有提示挤开文字的历史需求不在此次首页整改范围内。
+
+---
+
+### 已有证据（历史实测 / 历史记录）
+
+| 维度 | 证据状态 | 具体结果 | 适用范围说明 |
+|---|---|---|---|
+| **8Hz 动态亮度采样 ABBA 对比** | 历史真机实测 | 主题滚动 P95 帧耗时由 **`33.8ms / 25.1ms`** 降至 **`8.5ms / 8.0ms`** | 历史 ABBA 对照数据，用于证明主题滚动采样节流收益；该数据属于另一台设备，不代表骁龙 865 性能 |
+| **JVM 单元测试历史 XML 汇总** | 历史构建 XML | 共 **`1615`** 项：**`1603`** 通过、**`12`** 跳过、**`0`** 失败、**`0`** 错误 | 历史测试 XML 汇总记录，**不替代**最新未提交候选的真机回归 |
+| **顶栏相位延迟代码候选（2026-12-04）** | 代码 / 构建 / 真机对照 | `IosTopBar` 动画 alpha 改由 `graphicsLayer` 消费；保留动画与模糊参数；JVM 单测、隔离 AndroidTest 编译与 A/B optimized 构建通过；r5 四轮 ABBA 已完成 | 首页 >25ms 计数配对为 20→34 与 19→11，方向翻转；未证明稳定收益，不作性能修复验收 |
+
+- **r9/r10/r13/r14 trace 汇总（2026-12-04）**：r9 51,489,355 bytes（SHA `BA4CEB…CF02`），r10 137,626,966 bytes（SHA `A68BD4…7824`），r13 128,466,128 bytes（SHA `D76001…CB00`），r14 131,341,639 bytes（SHA `959F5E…505B`）；每轮均核对测前 APK 回滚。
+  - r9 全 trace 约 11.5s、353 root frames，14 个 >25ms、5 个 >35ms。最大 298.778ms 帧位于 cold/first-layout，含 278.939ms `Record View#draw()`、196.949ms `AndroidOwner:measureAndLayout`，以及多段 45–55ms `TextStringSimpleNode::measure`；不当作暖滚动根因。
+  - r9/r10 marker 未解析，Systrace parser errors=3/4；混合窗口不作暖滚动指标。
+  - **r13/r14 有效 warmed-scroll**：两轮 phase marker 全部从 raw ftrace 解析。暖机 60.276s；独立滚动窗口 10.530s/10.367s，root frame 数 603/569，`>25ms` 为 42/30、`>35ms` 为 9/12，max 42.828/65.503ms；P50 10.720/10.802ms，P90 23.591/22.457ms，P95 26.086/25.250ms，P99 39.903/39.505ms。手势频率导致帧数不同，单次对照方向混合，不证明整体改善。
+  - 暖滚动长帧主线程映射：r13 的 42 个 >25ms 帧中，7 个 `Record View#draw()` >20ms，33 个 `postAndWait` >20ms，35 个 wait ≥ record；r14 以 main track=3351 重映射后的 30 帧中，7 个 record >20ms、15 个 wait >20ms、22 个 wait ≥ record。两轮 max 42.828/65.503ms；`shader_compile` slices 为 23/28，与长帧时间区间重叠 7/5 帧。r14 165.357ms shader slice 的 parent 是 RenderThread `OpsTask → FillRectOp`，但 trace 无 thread CPU duration、且该 span 的帧关联需按 RenderThread track 重算，故不将其当作实际 compiler CPU 耗时。所有 overlap 仍非因果证据。
+
+  - FocusGlassCard section 在两轮暖滚动中多次约 31–34ms，但标记覆盖整张卡片子树，不等同单个玻璃 effect 成本。当前证据不支持删动效或直接改玻璃路径。下一轮只做**匹配手势节奏的多轮暖滚动采集**：保持配置/设备温度条件一致，逐秒拆分前 3 秒与稳态，分别统计 main `Record View#draw()`/`postAndWait` 主导帧，并按每帧区间统计 shader_compile overlap。不得仅凭 overlap 改产品代码；先看稳定重复点，再设计一个单变量 optimized A/B。
+- **源码/设备恢复**：HomeSky/FocusGlassCard 临时标记已移除，AiBall 标记无残留；JVM 单测和 optimized build 通过，未改产品绘制/动效。设备 APK SHA 与测前包一致，超时 600000、stay=2。
+
+| 阶段 | A-a root / >25 / >35 / max ms | B-a root / >25 / >35 / max ms | B-b root / >25 / >35 / max ms | A-b root / >25 / >35 / max ms |
+|---|---|---|---|---|
+| 启动早期空闲 | 137 / 4 / 2 / 64.090 | 152 / 1 / 1 / 36.612 | 140 / 4 / 1 / 90.528 | 115 / 8 / 1 / 110.373 |
+| 首页滚动 | 193 / 16 / 6 / 53.951 | 257 / 13 / 6 / 53.916 | 192 / **65** / 4 / 51.377 | 221 / 18 / 6 / 53.452 |
+| 主题滚动 | 372 / 0 / 0 / 16.076 | 345 / 0 / 0 / 16.009 | 317 / 1 / 0 / 29.927 | 309 / 1 / 0 / 31.402 |
+
+- 主题滚动 16×16 probe：A 两轮各 `9`；B 两轮均 `0`。启动早期 A 为 `40 / 36`、B 为 `0 / 0`。首页滚动 A 为 `50 / 36`、B 为 `19 / 10`，并非完全归零（不同节点可各自完成首次样本）。`copyImageInto` 次数与 probe 相同；`setSurface` 次数 A-a 为 `80 / 100 / 18`、A-b 为 `72 / 73 / 18`，B-a 为 `0 / 38 / 0`、B-b 为 `0 / 20 / 0`（各按 early/home/theme 顺序列出；不可将 inclusive 时长相加）。
+- 方向判断：启动早期 >25ms 计数两对均 B 少（`4→1`、`8→4`），但首页 >25ms 为 `16→13` 与 `65→18`，B-b 的 `65` 是显著离群值；FrameTimeline Late+App Deadline 配对也方向翻转。**总体结论不一致，不能宣称流畅度提升或因果修复。**
+- 数据质量边界：每条 trace 的 `frame_timeline_event_parser_errors` 为 `591–656`，`ftrace_setup_errors=37`；traced buffer 丢失计数为 0，但解析器错误足以使 FrameTimeline 只作方向性参考。`Buffer Stuffing` 且 On-time Present 不当作可见掉帧。不得由 trace 推无插桩 FPS。
+- 设备恢复证据：四轮顺序 A-a / B-a / B-b / A-b，8 个阶段标记各齐全；最终安装 APK SHA 与 A 完全一致；`stay_on_while_plugged_in` 从 `2` 恢复为 `2`。诊断开关只在隔离 B 源码副本设为 true，主工作树默认 false。详细原始证据留在本机取证目录，不把绝对路径、设备 serial 或大体积 trace 写入公开仓库。
+
+#### 顶栏 phase-deferral 代码候选 A/B（2026-12-04）
+
+- A 为主工作树 `optimized` 包；B 为隔离快照，只应用相同的 `IosChrome.kt` phase-deferral 优化。A/B 包大小相同、签名证书相同；工作树源文件快照按 Kotlin 与 Gradle/资源范围比对，仅 `IosChrome.kt` 优化代码不同。两包 SHA 指纹已记录于本机实验 state，不写入公开文档。
+- r4 在安装前由锁屏守卫中止，无帧样本；随后 r5 完成 A-a / B-a / B-b / A-b 四轮，每轮 8 个阶段标记齐全，执行返回码均为 0。
+
+| r5 阶段 | A-a root / >25 / >35 / max ms | B-a root / >25 / >35 / max ms | B-b root / >25 / >35 / max ms | A-b root / >25 / >35 / max ms |
+|---|---|---|---|---|
+| 启动早期空闲 | 102 / 4 / 2 / 58.257 | 100 / 3 / 2 / 61.913 | 129 / 4 / 1 / 94.000 | 64 / 6 / 2 / 79.025 |
+| 首页滚动 | 188 / 20 / 3 / 66.308 | 176 / 34 / 3 / 48.469 | 253 / 11 / 4 / 65.755 | 236 / 19 / 4 / 67.545 |
+| 主题滚动 | 350 / 0 / 0 / 18.911 | 332 / 1 / 0 / 29.231 | 334 / 2 / 0 / 28.933 | 337 / 0 / 0 / 17.268 |
+
+- **验收结论**：独立只读复核与主会话判断一致：未证明可复现改善。首页 >25ms 配对 B−A 为 +14 / −8；>35ms 两对均不变；最大值虽两对下降，但计数方向不一致且各轮帧数不同。不能把原始计数视为固定分母掉帧率，也不能据此认定因果收益或回退。
+- **数据边界**：四轮 `frame_timeline_event_parser_errors` 为 601 / 645 / 591 / 536，`ftrace_setup_errors` 均为 37；FrameTimeline 仅作受限参考，不推算 FPS、不把 Buffer Stuffing 单独认定为可见掉帧、不累加嵌套 inclusive 时长。进一步逐帧抽查 A-a/B-a/B-b/A-b：首页 `>25ms` root 帧分别有 20/34/11/19 个；自定义 RenderThread `shader_compile` 时间与其中 4/3/4/5 个帧时间区间重叠，最慢帧约 66–68ms 中与编译重叠的最长单段约 17ms。另有一些长帧主要在 `Record View#draw()`，而另一些主要等待 `postAndWait`。**这些是区间重叠描述，不等于因果归因**；尚未把 shader 编译映射到具体组件/效果，也未证明关闭或更改某个效果能改善帧耗时。下一步需先取得独立只读代码审查并做逐帧跨线程因果链/组件标记，不直接改绘制代码。
+- **恢复口径**：最终 APK SHA 与 A 控制包一致，`stay_on_while_plugged_in` 从 2 恢复为 2；但测前已装包 SHA 不同于 A，因此仅可称恢复 A，不能称原样恢复测前版本。未卸载或清除应用数据。
+- **下一步定位方案**：现有 trace 的 `shader_compile` 与首页长帧只体现部分时间区间重叠，其他帧主要落在 `Record View#draw()` 或 `postAndWait`；尚无逐帧组件身份/调用链。下一轮优先补充同时对齐 app 主线程录制、RenderThread shader/flush 与 `doFrame` 的同轮 Perfetto 证据。AiBall Canvas 自身 trace section 只能测主线程录制区间，不能单独证明 RenderThread 因果；未设计好跨线程标记前不应据此改动绘制代码。
+
+
+
+---
+
+### 待验证与未解决项（Current Gaps）
+
+1. **最新候选尚未真机回归**：包含 `AppearancePage.kt`、`WallpaperEditor.kt`、`WallpaperTransitionTest.kt` 未暂存修改在内的最新候选版本，尚未在真机完成 10 项隔离 UI 测试回归。
+2. **启动长帧与暖滚动长帧尚未分离**：r9/r10 marker 未解析，暖机后滚动独立统计待补采。
+3. **双来源壁纸转场未全达 `≥ 8/10`**：当前壁纸与预设壁纸双来源在打开/中断返回场景下的流畅度与视觉一致性尚未全部达到 `≥ 8/10` 验收线。
+
+---
+
+## 接下来 3 个里程碑
+
+### Milestone 1：最新候选 10 项真机测试
+- **目标**：验证当前工作区最新候选在隔离真机环境全量通过。
+- **执行方式**：以 `-PuiRepairTests=true` 构建并经 `adb -s <SERIAL> install -r` 安装，通过 `UiRepairAndroidJUnitRunner` 在 `:ui_repair_lab` 隔离进程执行全部 3 个离线套件共 **10 项测试**：
+  - `UiRepairDeviceTest`（3 项）
+  - `UiRepairWallpaperDeviceTest`（2 项）
+  - `WallpaperExifDecodeTest`（5 项）
+- **通过标准**：10/10 全绿，零崩溃，不触碰生产进程与用户偏好。
+
+### Milestone 2：骁龙 865 代码级性能优化
+- **目标**：定位启动与滚动长帧根因，保留动效，先测量、再定向优化。
+- **执行方式**：先采冷启动窗口，再执行至少 `60s` 暖机；随后只记录首页滚动独立窗口并验证起止 marker 均能在 Perfetto 中解析。若 marker 缺失，丢弃本轮归因结果，不与冷启动窗口混算。
+- **通过标准**：形成可复现的配对耗时对照表与明确根因结论，并通过 optimized 真机对照证明代码优化收益；无稳定收益的候选不计为性能修复。
+
+### Milestone 3：双来源壁纸转场中断返回验收
+- **目标**：验证「当前壁纸」与预设壁纸双来源转场的中断返回体验全部达标。
+- **执行方式**：对两种壁纸来源分别在 **`.25s` / `.4s` / `.55s` / `.7s`** 四个中断时间点验证返回动效连续性、落点对齐与草稿零污染。
+- **通过标准**：双来源在 4 个中断点均无闪跳/错位/误写入，综合视觉与手感评估全部达到 **`≥ 8/10`**。
+
+## 当前动画改造状态（2026-12-11：M1 隔离回归11项通过，M2 首页 Scene 样板主机与隔离验证完成）
+
+- **M1 壁纸套件**：`UiRepairWallpaperDeviceTest` 2/2 通过。测试侧递归刷新 Android 13 `AccessibilityNodeInfo` 并清理 Android 14+ automation cache；reduced-motion fixture 在 Lab Activity 退出时恢复隔离偏好；原画测试标签采用 `AppearancePage` 当前可见文案“城院北校 · 鲸鱼娘”。产品 bounds 与 2 px 原断言未改弱。
+- **M1 EXIF 套件**：`WallpaperExifDecodeTest` 5/5 在 10U 全通过。首轮官方 idle gate 判 BUSY 后未执行；后续 gate 通过后完成。
+- **M1 普通包恢复**：全部测试后普通 APK finally 恢复，SHA 与已知备份匹配；`screen_off_timeout=600000`，未清应用数据。设备最后在线、Awake、未锁，普通 App 保留前台、未强制关闭。
+- **M2-A 生命周期隔离**：UiRepairDeviceTest 7/7 在 10U 通过，覆盖 long-press spring reversal、page inactive scene snap、reduced-motion endpoints、离线 hero fixture 与原三项 UI 用例；普通 APK finally 恢复 SHA 匹配。
+- **M2-C 合成 hero fixture**：debug Lab 有明确离线文案的日期、状态球、反馈卡；7 项 suite 确认 bounds 几何、HeroMotion offset/contact 非零及释放归零。是合成布局/运动回调验证，不是首页真实视觉验收或用户评分。
+- **M2-B Glasmio Popup**：cross-window luminance probe 在 10U 未产出有效 sample，生产 Tooltip 保留既有 Surface，不接未经验证的 GlassSurface。
+- **最新执行覆盖（2026-12-11 21:17）**：补齐 percentile helper 后全量 JVM / Debug / AndroidTest 构建成功；新增帧统计断言的 UiRepairDeviceTest 实测 6/7，hero 用例未获得有效新帧。采集原指向普通进程，现已改为明确的隔离 LAB_PROCESS，待重建复测，不算修复通过。主机 SHA 清单生成出现 PowerShell 管道绑定错误，本轮源码 hash 锁定证据不完整，不用于性能验收；脚本已改为显式 LiteralPath。
+- **M2-D 合成手势帧诊断（2026-12-11 23:22）**：官方 gate FREE 后用匹配签名的 Debug + AndroidTest 包运行隔离 `UiRepairDeviceTest`，`OK (7 tests)`。HeroGesture 取得 94 个有效新增帧；P50 6.920965ms、P90 54.3637266ms、P95 66.4104472ms、P99 89.6608544ms、max 96.631223ms；>8.33ms 23 帧，>16.67ms 21 帧。该测量来自合成 Lab 手势，仅证明摘要链路和隔离样例，不是首页真实性能，单轮数据也不满足 ABBA/重复性通过条件。原始摘要留于本机 scratch。
+- **设备回滚**：测试结束后首次 finally gate BUSY（12s）阻止恢复；后续 gate FREE（166s）后以 `install -r` 恢复普通 APK，SHA `64b4ad68b4dd0ee495206e4ecf645745d29b7925a3010f1c87e208044a7b5658` 与备份完全一致，screen timeout `600000ms`；未清数据。
+- **M2 帧摘要修复**：摘要由 instrumentation status stream 直接携带，避免读取不存在的 Logcat tag；PowerShell 摘要提取和尾部清理已改正。AndroidTest 构建成功；全量 JVM 241 suites / 1688 tests，1676 通过、12 跳过、0 失败/错误；`git diff --check` 通过。
+- **M3 已启动，未完成**：来源矩阵已建立（见独立 matrix 文档），明确 HomeMorph、NavDisplay predictive session、overlay `GlobalPredictiveBack`、Wallpaper editor transition、AppearanceUndo transaction 是不同 owner；M3-A 尚需逐个 source key→route mapping 的完整源码复核，M3-B/C/D 真机视觉与取消/返回矩阵未做。无 M3 产品代码改动。
+- **当前设备**：普通 APK SHA 与备份一致，timeout `600000ms`；本轮结束未再运行 App 或发触摸输入。
+- **2026-12-12 下午方案 1 三模块全量落地（总大脑 + DSH 并发派单）**：
+  - **模块 1（120Hz 按需采样与首页按钮/卡片手感）**：[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 与 [HomeDashboard.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/home/redesign/HomeDashboard.kt) 落地 `homeFreezeWhile`（状态球液态融球/拖拽非滚动期间冻结焦点卡与快捷按钮动态玻璃重采、复用 `GraphicsLayer` 逐位保真）、`delay(350)` 闲时预热 `LiquidMenuShaderPrograms`（关玻璃零创建）、以及全首页快捷按钮与待办/签到/体测卡片的 `0.96f` 瞬时按压物理反馈（`homePressFeedback`）。
+  - **模块 2（顶部搜索动画 + 卡片展开弹簧重做）**：[SearchMotion.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/search/SearchMotion.kt) 升级临界阻尼高刚度弹簧（展开 `560f` / 收起 `680f`），将内容 `0.25→0.55` 平滑显现内联进 `graphicsLayer` 消除每帧重组；[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 卡片形变弹簧升至 Open `540f` / Close `620f` / Cancel `660f` + 更快的 `0.04→0.28` 内容显现。
+  - **模块 3（设置页进出动画大统一 + 底层玻璃暂停）**：[HomeLayoutPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeLayoutPage.kt) 与 [AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt) 消除父子双进度二次 `slideOutHorizontally` 重复退场并在拖动时消费返回防穿透；[SettingsMotionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/SettingsMotionPage.kt) 与 `AppearancePage` 按钮关闭统一重置 `backEdge` 为 `EDGE_LEFT`；[WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 将 `!appearanceVisibility.isIdle` 纳入 `overlaysVisible` 暂停底层玻璃采样。
+  - **全量回归与产物**：JVM `242 suites / 1693 tests`（1681 通过、12 跳过、0 失败/错误）；`Demo`（SHA `01b9ef1f…`）与 `Optimized` 均构建通过。10U 已更新最新独立 Demo（普通版 SHA `64b4ad68…` 未动）；17U 当前已断开 ADB，待重连后实测 120Hz 满血对比并由用户拍板。
+- **2026-12-12 午间 A+B 融合全套重做与 10U 实测验收**：
+  - **分体式液态玻璃底栏**：[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 落地 Glasmio 原生分体底栏（左侧 4-tab `GlasmioNavigationBar` 主胶囊 + 右侧独立 `62.dp` 圆形 `GlasmioIconButton`「设置」），已登记 `GlassSurfaceId.NavBarDetachedAction`，10U 截屏视觉 QA 通过。
+  - **首页状态球真液态融球**：[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) / [AiBall.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/ai/AiBall.kt) 接入 `LiquidMenuMorphSurface` + `LiquidMenuMorphMotion` 主窗同层 Overlay，共享主窗 `skyBackdrop` 与懒预热 `LiquidMenuShaderPrograms`；关闭液态玻璃时零创建走轻量实底。10U 长按截屏视觉 QA 通过。
+  - **二级界面小球防裁切**：[RefreshStatusCapsule.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/RefreshStatusCapsule.kt) 移除 `AiBallFeedbackRow` 根节点 `.clip(RoundedCornerShape(24.dp))` 并将小球容器置顶 `zIndex(2f)`。
+  - **侧滑返回层级铁律**：[WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 注册互斥非首页 tab `BackHandler`（切回首页不退桌面），[AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt) `busy` 态消费返回；10U 实测从课表 tab 按返回精准回到首页（`BACK_TO_HOME_VERIFIED=True`）。
+  - **课表课程弹窗彻底重构**：[TimetableSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/TimetableSectionPage.kt) 消除 `12.dp * (1 - t)` 方底填角 bug，改为 `12.dp → 26.dp` 连续大圆角轮廓 + 上下渐隐柔和遮罩 + 精简实用课程信息与「补节次时间」入口 + 无障碍 `paneTitle`；10U 截屏视觉 QA 通过。
+  - **壁纸预测式左缘拖动返回 + 容器形变平滑淡入**：[WallpaperEditor.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/WallpaperEditor.kt) 升级 `PredictiveBackHandler`（跟手缩回 + 取消弹簧回弹 + 零误写）；[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 补齐容器展开前段平滑淡入。
+  - **10U 关闭液态玻璃性能实测**：Demo（SHA `d0abe0c2…`）切至关闭液态玻璃后，首页状态球交互 P50 从 `40.38ms` 降至 **`14.80ms`（-63.3%）**、P95 从 `76.08ms` 降至 **`20.98ms`（-72.4%）**、Max 降至 **`28.78ms`**；普通版 APK 完好（SHA `64b4ad68…`）。
+  - **全量主机验证**：JVM `242 suites / 1692 tests`（1680 通过、12 跳过、0 失败）；`Demo` 与 `Optimized` 均构建成功。
+  - **小米 17 Ultra（8E5）满血液态玻璃实测**：安装独立 `.demo` 包（SHA `d0abe0c2…`，普通版 `normal_unchanged=true`）：
+    * 静止噪声地板：0 帧；
+    * 满血液态玻璃首页滚动（511 帧）：**Janky 7 帧（1.37%）**，GPU P50 `11ms` / P90 `16ms` / P95 `19ms`；
+    * 状态球 `LiquidMenuMorphSurface` 真液态融球 + 拖动：R1（首次 shader 预热，140 帧）Janky 14.29% → R2（419 帧）Janky 4.06%、GPU P50 `9ms` → **R3 稳态（489 帧）Janky 4 帧（0.82%）、Slow UI thread 2 帧、GPU P50 `7ms` / P90 `15ms` / P95 `16ms`**。
+  - **剩余项**：两台设备均保留独立 `.demo` 包供用户亲自上手最终拍板（均未触碰普通版）。
+- **2026-12-12 夜间自主推进总验收（总大脑 + DSH 派单闭环）**：
+  - **M2-B1 单变量性能优化与 10U 配对实测**：消除 `AiBall.kt:133` 未使用 `tipProgress` 顶层读取并将 `AiBallStatusTooltip.kt` 的 `progress` 改为 `() -> Float` 延迟至 `drawWithContent`/`graphicsLayer` 读取（保留全部视觉与物理参数）。独立 Demo `optimized` 包（`com.muyao.wanzaihyperos.demo`）10U 实测静止噪声地板 0 帧；A1（3 轮均值 P50 40.38 / P95 76.08 / P99 90.58ms）→ B1（P50 38.03 / P95 64.60 / P99 75.28ms）→ A2 回测（P50 42.53 / P95 79.42 / P99 94.72ms）→ 最终融合版（SHA `5fceae89…`，P50 37.26 / P95 58.18 / P99 69.53ms），方向 100% 一致，P95/P99 稳定下降约 23%–27%。
+  - **M2-C 独立视觉 QA 补录验证**：10U Demo 首页补录静止长按 1.6s 展开 Tooltip + 0.55s 快速反向 24 帧关键帧，独立视觉评审确认展开清晰无裁切、颈部与圆角连接自然、零黑块/闪回/残影（AI 独立参考分 8.8/10，待用户醒来最终拍板）。
+  - **M3-A 来源矩阵 100% 闭环**：全仓 19 处 `homeMorphSource` 调用点核实完成（确认 `NotifySectionPage` / `SettingsSectionPage` 未接线、`TimetableSectionPage` `tt-jw` 走 `armOnPress` 路径）。
+  - **M3-B / M3-C / M3-D 6 项确凿缺陷修复与真机录屏验证**：
+    1. 消除 `HomeDashboard.kt` 快捷栏二次 `open()` 抹掉来源（`Route.Search` 移至根回调，默认首页「教务」磁贴恢复卡片 Morph 并已 10U 录屏）；
+    2. 快捷栏 source key 统一加 `quick-` 前缀消除与首页卡片冲突；
+    3. 移除 `HomeMorph.kt` `resolveFor()` 无 key 校验的 `armedPress` 盲劫持，改为 `WanzaiRoot.kt` `openApp` 各路由分支显式 `open(route)`；
+    4. 修复 `WanzaiRoot.kt` `morphTransitionKey` 残留；
+    5. 修复 `RouteTransitions.kt` 减弱动效下 morph open 补淡入（`alpha = p`）；
+    6. 修复 `AppearancePage.kt` 壁纸保存返回二次落点（`closeEditorForSave()` + `clearEditorSharedState()` 延后至 `current = edited` 同帧及 `finally`）。
+  - **M3-C / M3-D 10U 录屏与独立视觉 QA**：采集双来源壁纸（`current` + `builtin-sea`）× `.25/.4/.55/.7s` 共 8 组真机录屏与 `ffmpeg` 真实 PTS 解帧，以及 M3-C Predictive Back 边缘手势取消/提交 17 帧；独立视觉 QA 抽检全部确认无黑屏、闪回、串图、叠影残留。
+  - **全量主机回归与设备收尾**：全量 JVM `242 suites / 1692 tests`（1680 通过、12 跳过、0 失败/错误）；`Debug`、`AndroidTest`、`Demo`、`Optimized` 4 变体全构建通过；10U 普通版 APK 完好（SHA `64b4ad68b4dd0ee495206e4ecf645745d29b7925a3010f1c87e208044a7b5658`），`screen_off_timeout=600000`，临时文件已清空。
+  - **诚实保留未满 100% 边界**：用户本人最终观感评分（≥ 8/10）、壁纸编辑器预测式拖动返回（D2 功能缺口）、以及进一步压低 RenderThread 20ms 玻璃重采成本留待醒后确认。
+- **M2/M3 下一步主机闭环（2026-12-11 23:49 后）**：新增 `M3SourceContractTest` 3 项，约束 HomeMorph 关键来源 key、route/nav owner 与 overlay PredictiveBack owner 分离、Wallpaper source key/lease 与 AppearanceUndo 事务边界；定向 3 项通过。全量 JVM 更新为 242 suites / 1691 tests，1679 通过、12 跳过、0 失败/错误；`git diff --check` 通过。帧摘要清理脚本从 instrumentation stream 提取并清除协议尾部，纯主机自检通过；设备未复测。
+- **M3-A 状态**：只读来源矩阵 + 3 个 source-contract 已建立；Notify/Settings modifier source keys 与部分动态 action target 仍待逐项核实。此为主机结构基线，不代表所有来源真机覆盖；M3 仍 0%。
+- **M2-D 边界**：合成 Lab gesture 单轮帧分布为 94 帧，P50 6.920965ms、P90 54.3637266ms、P95 66.4104472ms、P99 89.6608544ms、max 96.631223ms；>8.33ms 23、>16.67ms 21，有明显长帧。不是首页真实性能；无重复轮次/ABBA/温态配对，不通过 M2-D。
+- **22:51 帧诊断隔离真机结果**：官方 gate FREE（idle 939s，设备型号/awake/unlocked/focus 均符合）；配套 Debug 与 AndroidTest 包经签名/hash 检查后 `install -r`，输入源/APK 在测试期间 hash 未变。`UiRepairDeviceTest` 完成 `OK (7 tests)`，包含 HeroGesture 的有效新 gfxinfo 帧非空断言，因此证明该隔离手势窗口至少解析出有效帧。测试完成后 gate BUSY（17s）阻止 finally 安装；后续 gate 再通过（idle 127s）后手动 `install -r` 恢复普通 APK，SHA 与基线完全匹配，screen timeout `600000ms`。本轮未清数据。
+- **帧指标口径**：instrumentation 只保留 `OK (7 tests)`，本次未留存可核对的 frame count/P50/P90/P95/P99/max 摘要文件；因此仅确认有效帧非空，不报告延迟数值、不称性能达标或真实首页性能通过。仍需修正报告落盘/可见性并重复采样，真实首页视觉评分、ABBA 与温态重复性未完成。
+- **主机回归**：此前独立 JVM 全量 241 suites / 1688 tests，1676 通过、12 跳过、0 失败/错误；诊断版 AndroidTest build + `git diff --check` 通过。
+- **当前设备**：普通 APK SHA `64b4ad68b4dd0ee495206e4ecf645745d29b7925a3010f1c87e208044a7b5658` 已在本轮恢复复核；screen timeout `600000ms`。
+- **M2-D**：当前没有有效性能帧或首页 ABBA 证据；此轮只完成主机诊断构建，不增加 M2 进度。
+- **22:07 后续执行**：重查 10U 为 Awake/未锁/桌面前台，但 idle 仅 17s（门槛 100s），官方 gate 判 BUSY；没有运行设备测试或安装。主机单独再次运行 `:app:testDebugUnitTest`：241 suites / 1688 项，1676 通过、12 跳过、0 失败/错误；诊断 AndroidTest 构建仍为 21:52 成功版本，SHA `9B234386…`。普通 APK 恢复记录验证 SHA 与基线相同，screen timeout `600000ms`。本轮完成主机确认但无新设备/性能证据，M2 不增量。
+- **当前设备**：普通 APK SHA 已通过最后一次恢复核对，与备份相同；screen timeout `600000ms`。本轮仅空闲门禁检查，设备状态按最新时间戳记录在上方；未进行设备测试或操作。
+- **首页状态球 Scene 样板源码已接线**：`HomeSectionPage` root 创建专属 `statusTipScene`，经 `HomeSkyHeader` 参数传给真实首页 `AiBall`；其他共享 `AiBallFeedbackRow` 不使用此参数。首页 Tooltip 的显隐与几何/alpha 由 scene progress 驱动；HOLD→RETURN 由同一个 `Animatable` spring 反向接管。Tooltip bounds 临时无效时退化为普通提示，恢复后继续 morph。
+- **回滚证据**：每次 Debug + AndroidTest 配套 `install -r` 后均通过 finally 恢复备份普通 APK；末次确认前台系统桌面、`screen_off_timeout=600000`、无输入限制；未清应用数据。
+- **M2-C/D 当前边界**：离线 hero fixture 有合成布局/HeroMotion 运动回调验证，但未录真实首页视觉素材、未做用户观感评分。普通 APK 无运行进程时两次 `dumpsys gfxinfo framestats` 均仅返回 `No process found`，故没有首页动画有效帧基线/ABBA；不宣称视觉或性能达标。
+- **M2 代码/构建验证**：controller JVM spring 中途反向/速度继承测试、首页 scene source-contract 测试、全量 JVM 与 Debug + AndroidTest 构建通过。真机执行的是新增隔离 AiBall reversal 用例，其他两项原隔离用例本轮也通过；没有真实首页布局视觉或帧性能证据。
+- **M2 试验范围**：首个样板定为首页状态球→反馈面板；只接 HomeSkyHeader 专用 scene，保留其他页面共用 AiBallFeedbackRow 的旧契约；球体拖拽视差 HomeHeroMotion 与 reveal scene 保持不同 owner。
+- **协作实际情况**：只读架构/Glasmio/10U 审计完成；外部编码派单因 Powertools 未配置 target 未发出。源码由主会话单线修改并审计，避免 shared dirty tree 并发写。
+
+| 交付阶段 | 权重 | 最新进度 | 变化 | 现状说明 |
+|---|---:|---:|---|---|
+| 工程规范与协作环境迁移 | 10% | 100% | — | 沿用历史完成基线；真机恢复流程与普通包 `64b4...` 完好 |
+| M1：隔离真机回归（11项） | 30% | 100% | — | 沿用 11 项全通历史基线 |
+| M2：10U/17U Motion Scene 与 Glasmio 交互动画迁移 | 30% | 97% | — | `M261DB` 首轮主题 `0.98%` Janky、全路由 `0.57%`；搜索二轮修复及主题首帧优化（`a9d7ea65...`）待解锁真机复测，暂不增量 |
+| M3：卡片 Morph、Predictive Back、双来源壁纸 | 30% | 98% | — | A1/A2 全站右进左出与搜索淡化/单放大镜修复已完成并过全量 JVM `1705/1705`（跳过12），待 `M261DB` 解锁终验后定稿 |
+
+总进度 99%（10%×100% + 30%×100% + 30%×97% + 30%×98% = 98.5% ≈ 99%）；`a9d7ea65...` 已过宿主全量回归并就绪，待解锁测试机完成终验后更新（本轮实打实进度变化暂标 `—`）。

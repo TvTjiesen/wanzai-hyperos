@@ -1,5 +1,8 @@
 package com.muyao.wanzaihyperos.ui.design
 
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
+
 /**
  * **玻璃的失效防線**（規範 §6.4）。
  *
@@ -75,8 +78,8 @@ object GlassLiveness {
      * @param readBack 之後讀回來的值（null = 完全讀不到）
      */
     fun judge(written: Long, readBack: Long?): Verdict = when {
-        readBack == null -> Verdict.Dead("哨兵读不回来（这一层没被绘制）")
-        readBack != written -> Verdict.Dead("哨兵被别人改掉（written=$written, read=$readBack）")
+        readBack == null -> Verdict.Dead(AppI18n.s(R.string.i18n_design_0034))
+        readBack != written -> Verdict.Dead(AppI18n.f(R.string.i18n_design_0035, written, readBack))
         else -> Verdict.Alive
     }
 
@@ -98,7 +101,7 @@ object GlassLiveness {
      */
     fun verdictOf(contentWidthPx: Float, contentHeightPx: Float): Verdict =
         if (contentWidthPx > 0f && contentHeightPx > 0f) Verdict.Alive
-        else Verdict.Dead("采样层这一帧尺寸为 ${contentWidthPx}×${contentHeightPx}（根本没画）")
+        else Verdict.Dead(AppI18n.f(R.string.i18n_design_0036, contentWidthPx, contentHeightPx))
 
     /**
      * **降級描述**：玻璃不可用時，界面該用什麼。

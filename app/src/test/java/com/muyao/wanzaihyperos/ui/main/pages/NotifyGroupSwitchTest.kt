@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,7 +24,7 @@ class NotifyGroupSwitchTest {
     private fun source(): String {
         val hit = SourceScan.sources().firstOrNull { it.first == path }
         assertTrue("扫不到 " + path + " —— 扫描器坏了，这条判据形同虚设", hit != null)
-        return hit!!.second
+        return TestI18nSource.resolveZhCn(hit!!.second)
     }
 
     /** 括号配平地切出某个函数的函数体。 */

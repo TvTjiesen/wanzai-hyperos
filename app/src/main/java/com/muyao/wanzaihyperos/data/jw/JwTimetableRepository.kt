@@ -23,6 +23,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 教務系統的**課表**倉庫：兩段登入 → 先試 JSON → 再讀渲染好的表格。
@@ -131,9 +133,12 @@ class LiveJwTimetableRepository(
                     // 時那 6 秒純屬白等；直接讓 ① 空跑、落到 ② 讀表格，行為與「學期讀不到」一致。
                     val pageLoaded = engine.load(JwFeature.TIMETABLE.pageUrl(JwEngine.BASE))
                     if (!pageLoaded) dumpDebug(token, ownerToken, "load", "false")
-                    val term = if (pageLoaded) readTerm() else Term("", "")
+                    val currentUrl = engine.currentUrl()
+                    val onEvaluationWall = currentUrl.contains("/xspjgl/")
+                    val domTerm = if (pageLoaded && !onEvaluationWall) readTerm() else Term("", "")
+                    val term = if (domTerm.xnm.isNotBlank() && domTerm.xqm.isNotBlank()) domTerm else fallbackTermForDate()
 
-                    // ── 路徑 ①：個人課表 JSON 介面 ───────────────────────────
+                    // ── 路徑 ①：個人課表 JSON 介面（即使評教跳轉也用有效學年學期直取）────
                     val jsonText = engine.fetchText(jsonUrl(), formBody(term))
                     dumpDebug(token, ownerToken, "json", jsonText)
                     val viaJson = jsonText?.takeIf { looksLikeJson(it) }?.let { text ->
@@ -145,6 +150,12 @@ class LiveJwTimetableRepository(
                     if (viaJson != null) {
                         saveSnapshot(token, ownerToken, Json.encodeToString(viaJson))
                         viaJson.copy(rawLength = jsonText.length)
+                    } else if (onEvaluationWall || jsonText.orEmpty().let { it.contains("学生评价") || it.contains("xskcpj") }) {
+                        JwTimetableResult(
+                            emptyList(),
+                            listOf(AppI18n.s(R.string.i18n_data_jw_0020)),
+                            AppI18n.s(R.string.i18n_data_0106), 0,
+                        )
                     } else {
                         // ── 路徑 ②：讀渲染好的表格 ────────────────────────────
                         // 這個站的課表是頁面載完之後再用 XHR 填進表格的
@@ -157,8 +168,8 @@ class LiveJwTimetableRepository(
                         if (dom.isNullOrBlank()) {
                             JwTimetableResult(
                                 emptyList(),
-                                listOf("教务课表页面没读到内容（可能还在加载，点右上角重试）"),
-                                "教务网页", 0,
+                                listOf(AppI18n.s(R.string.i18n_data_jw_0021)),
+                                AppI18n.s(R.string.i18n_data_jw_0022), 0,
                             )
                         } else {
                             val parsed = catchingActive { Json.parseToJsonElement(dom) }
@@ -166,8 +177,8 @@ class LiveJwTimetableRepository(
                                 .getOrElse {
                                     JwTimetableResult(
                                         emptyList(),
-                                        listOf("教务课表页面读回来的格式看不懂"),
-                                        "教务网页", dom.length,
+                                        listOf(AppI18n.s(R.string.i18n_data_jw_0023)),
+                                        AppI18n.s(R.string.i18n_data_jw_0022), dom.length,
                                     )
                                 }
                             // ★ 只有真的解析出课程才落盘（2026-10-21 真机）：
@@ -220,7 +231,7 @@ class LiveJwTimetableRepository(
                         },
                         onFailure = { e ->
                             val failure: JwFailure = (e as? JwDomainFailure)?.failure
-                                ?: JwFailure.Other(e.message ?: "取数失败")
+                                ?: JwFailure.Other(e.message ?: AppI18n.s(R.string.i18n_data_jw_0015))
                             if (failure.isCredentialProblem) login.clear()
                             retainCachedOnFailure(_state.value, failure.toHzcuException())
                         },
@@ -296,6 +307,17 @@ class LiveJwTimetableRepository(
         }
         if (term != null) return term
         return Term("", "")
+    }
+
+    /** When DOM `#xnm`/`#xqm` is unavailable (e.g. evaluation redirect or slow select init),
+     *  compute ZFSoft's academic year & semester code from the current calendar date. */
+    private fun fallbackTermForDate(today: java.time.LocalDate = java.time.LocalDate.now()): Term {
+        return if (today.monthValue in 2..7) {
+            Term(xnm = (today.year - 1).toString(), xqm = "12")
+        } else {
+            val academicYear = if (today.monthValue == 1) today.year - 1 else today.year
+            Term(xnm = academicYear.toString(), xqm = "3")
+        }
     }
 
     /**

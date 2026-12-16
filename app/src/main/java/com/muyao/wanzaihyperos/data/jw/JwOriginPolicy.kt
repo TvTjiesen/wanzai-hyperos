@@ -13,7 +13,18 @@ internal object JwOriginPolicy {
     fun isLoginSuccess(currentUrl: String, loginPath: String): Boolean {
         if (!isLoginPath(loginPath)) return false
         val current = trustedUri(currentUrl) ?: return false
-        return current.rawPath == loginPath.substringBeforeLast('/') + "/index_initMenu.html"
+        val cleanPath = current.rawPath.orEmpty().substringBefore(';')
+        return cleanPath == loginPath.substringBeforeLast('/') + "/index_initMenu.html"
+    }
+
+    /** During end-of-semester course evaluation, ZFSoft redirects already-authenticated
+     *  sessions from login_slogin.html straight to `.../xspjgl/...` on the same trusted host. */
+    fun isAuthenticatedEvaluationRedirect(currentUrl: String, loginPath: String): Boolean {
+        if (!isLoginPath(loginPath)) return false
+        val current = trustedUri(currentUrl) ?: return false
+        val cleanPath = current.rawPath.orEmpty().substringBefore(';')
+        val contextPrefix = loginPath.substringBefore("/xtgl/")
+        return cleanPath.startsWith("$contextPrefix/xspjgl/")
     }
 
     fun requestPath(raw: String): String? {

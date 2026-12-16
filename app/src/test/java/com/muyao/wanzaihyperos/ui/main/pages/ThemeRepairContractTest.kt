@@ -1,6 +1,8 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,8 +26,8 @@ class ThemeRepairContractTest {
         throw AssertionError("Unclosed block after: $anchor")
     }
     private val root = File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages")
-    private val components = File(root, "ThemeSettingsComponents.kt").readText()
-    private val appearance = File(root, "AppearancePage.kt").readText()
+    private val components = TestI18nSource.resolveZhCn(File(root, "ThemeSettingsComponents.kt").readText())
+    private val appearance = TestI18nSource.resolveZhCn(File(root, "AppearancePage.kt").readText())
 
     @Test fun `setting segments stack children vertically`() {
         val segment = blockAfter(components, "internal fun ThemeSettingSegment(")
@@ -34,8 +36,12 @@ class ThemeRepairContractTest {
         assertTrue(segment.contains("content()"))
     }
 
-    @Test fun `appearance overview invokes phone preview`() {
+    @Test fun `appearance overview invokes static phone preview`() {
+        val editor = File(root, "WallpaperEditor.kt").readText()
         assertTrue(appearance.contains("PhoneThemePreview { Preview() }") && appearance.contains("ThemeOverviewPreview("))
+        assertFalse(editor.contains("LiveHomePreview("))
+        assertTrue(editor.contains("Canvas(Modifier.fillMaxSize())"))
+        assertTrue(appearance.contains("enterSettled = layoutVisibility.currentState"))
     }
 
     @Test fun `wallpaper removal is confirmed and excludes bundled wallpaper`() {
@@ -59,30 +65,30 @@ class ThemeRepairContractTest {
         assertTrue(animation.contains("if (motion.canMove)"))
         assertTrue(animation.contains("slideInHorizontally("))
         assertTrue(animation.contains("slideOutHorizontally("))
+        assertTrue(animation.contains("motion.canMove && !skipLayoutExit"))
+        assertTrue(appearance.contains("onPredictiveClose = {") && appearance.contains("skipLayoutExit = true"))
         assertTrue(animation.contains("EnterTransition.None"))
         assertTrue(animation.contains("ExitTransition.None"))
     }
 
     @Test fun `wallpaper section starts with visibility and real image sources`() {
-        val home = appearance.substringAfter("item(key = \"section-home\")").substringBefore("item(key = \"preview\")")
+        assertTrue("overview must stay before the wallpaper section", appearance.indexOf("item(key = \"preview\")") < appearance.indexOf("item(key = \"section-home\")"))
+        val home = appearance.substringAfter("item(key = \"section-home\")").substringBefore("item(key = \"home-layout\")")
         assertTrue(home.indexOf("AppearanceToggle(\"显示首页壁纸\"") in 0 until home.indexOf("VisualChoice("))
-        assertTrue(home.contains("editorSource = captureSource(\"builtin-sea\")"))
-        assertTrue(home.contains("editorOrigin = editorSource?.bounds"))
-        assertTrue(home.contains("sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources[\"builtin-sea\"] = it }"))
-        assertTrue(home.contains("sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources[\"current-preview\"] = it }"))
-        assertTrue(home.contains("WallpaperCanvas(current.copy(container = \"designed\"), loaded, Modifier.fillMaxSize())"))
+        assertTrue(home.contains("SourceCanvas(\"current-preview\", current.copy(container = \"designed\"), loaded)"))
+        assertTrue(home.contains("SourceCanvas(\"builtin-sea\", wallpaperEntryAppearance(current, entry), bundledWallpaper)"))
         assertFalse(appearance.contains("PhoneThemePreview(Modifier.wallpaperMotionCoordinates"))
-        assertTrue(appearance.contains("editorSource = null; editorOrigin = null"))
     }
 
-    @Test fun `theme choices use shared glass buttons and preserve disabled state`() {
+    @Test fun `theme choices preserve selection and disabled state without constraining preview height`() {
         val visual = blockAfter(appearance, "private fun VisualChoice(")
         val choice = blockAfter(appearance, "internal fun AppearanceChoice(")
+        assertTrue(choice.contains("WanzaiButton(onClick = onClick, enabled = enabled"))
+        assertTrue(visual.contains(".clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)"))
+        assertFalse("Image and labels must not be clipped into a fixed-height button", visual.contains("WanzaiButton("))
         listOf(visual, choice).forEach { source ->
-            assertTrue(source.contains("WanzaiButton(onClick = onClick, enabled = enabled"))
             assertTrue(source.contains("this.selected = selected"))
             assertTrue(source.contains("colors.primaryContainer"))
-            assertFalse(source.contains(".clickable("))
         }
         assertTrue(visual.contains("sampleModifier: Modifier = Modifier, onClick: () -> Unit)"))
         assertTrue(visual.contains(".then(sampleModifier)"))
@@ -92,42 +98,61 @@ class ThemeRepairContractTest {
         assertTrue(toggle.contains("clearAndSetSemantics"))
     }
 
-    @Test fun `wallpaper reveal crops a real canvas and can reverse without stretching`() {
+    @Test fun `wallpaper uses one shared geometry and reverses before disposing endpoints`() {
         val editor = File(root, "WallpaperEditor.kt").readText()
         assertTrue(editor.contains("internal fun WallpaperCanvas("))
-        assertTrue(editor.contains("LiveHomePreview("))
         assertTrue(editor.contains("BackHandler { dismiss() }"))
         assertTrue(editor.contains("LaunchedEffect(closing, move)"))
         assertTrue(editor.contains("val target = if (closing) 0f else 1f"))
-        assertTrue(editor.contains("motionRevealRect(originBounds, destination, transition.value)"))
-        assertTrue(editor.contains("Constraints.fixed(width, height)"))
+        assertTrue(editor.contains("transition.animateTo(target, GlasmioMotion.spring())"))
+        assertTrue(editor.contains("snapshotFlow { sharedTransitionActive() }.first { !it }"))
+        assertTrue(editor.contains("if (exit?.save == true) finish(exit.appearance) else cancel()"))
+        assertTrue(appearance.contains("SharedTransitionLayout {"))
+        assertFalse(editor.contains("Dialog("))
         assertFalse(editor.contains("scaleX ="))
         assertFalse(editor.contains("scaleY ="))
-        assertFalse(editor.contains("}.graphicsLayer { alpha = transition.value.coerceIn"))
     }
 
-    @Test fun `wallpaper fallback fades only the preview and background reads progress while drawing`() {
+    @Test fun `wallpaper host uses one shared curtain and keeps preview geometry independent`() {
         val editor = File(root, "WallpaperEditor.kt").readText()
-        assertTrue(editor.contains("}.drawBehind { drawRect(colors.background.copy(alpha = transition.value.coerceIn(0f, 1f))) }"))
-        assertFalse(editor.contains("}.background(colors.background.copy(alpha = transition.value"))
-        assertTrue(editor.contains("alpha = if (move && geometryUsable && originBounds != null && previewBounds != null) 1f"))
-        assertTrue(editor.contains("else transition.value.coerceIn(0f, 1f)"))
-        assertTrue(editor.contains("if (closing) result?.let(finish) ?: cancel()"))
+        assertTrue(editor.contains(".drawBehind { drawRect(colors.background.copy(alpha = transition.value.coerceIn(0f, 1f))) }"))
+        assertTrue(editor.contains("Box(Modifier.fillMaxSize().graphicsLayer { alpha = transition.value.coerceIn(0f, 1f) })"))
+        assertTrue(editor.contains(".then(previewModifier).clip(RoundedCornerShape(24.dp))"))
+        assertFalse("the image must not receive a second local fade", editor.contains("alpha = ((transition.value - .25f)"))
+        assertTrue("the whole editor host is the single animated curtain", editor.contains("graphicsLayer { alpha = transition.value.coerceIn(0f, 1f) }"))
+        assertTrue(appearance.contains("enterSettled"))
     }
 
-    @Test fun `theme section animation does not read frame progress around child composition`() {
+    @Test fun `glass quality is an independent appearance item and legacy disable switch stays absent`() {
+        assertTrue(appearance.contains("item(key = \"glass-quality\")"))
+        val quality = blockAfter(appearance, "item(key = \"glass-quality\")")
+        assertTrue(quality.contains("LiquidGlassIntensityControl("))
+        assertTrue(quality.contains("selectedKey = current.customization.glassQuality"))
+        assertTrue(quality.contains("reduceTransparency = current.reduceTransparency"))
+        assertTrue(quality.contains("glassQuality = quality.key"))
+        assertTrue(quality.contains("glass = if (quality.isLiquidEnabled) \"liquid\" else \"off\""))
+        assertFalse("quality control is independent from a legacy standalone disable switch", quality.contains("AppearanceToggle("))
+    }
+
+    @Test fun `swipe dismiss setting controls the single back owner`() {
+        val settingsMotion = File("src/main/java/com/muyao/wanzaihyperos/ui/main/SettingsMotionPage.kt").readText()
+        assertFalse(appearance.contains(".themeSwipeDismiss("))
+        assertTrue(appearance.contains("val backBlocked = layoutOverlayActive || managingWallpapers || editing || busy"))
+        assertTrue(appearance.contains("onBackBlockedChange(backBlocked)"))
+        assertTrue(settingsMotion.contains("rememberSecondaryScene("))
+        assertTrue(settingsMotion.contains("predictive = UiPrefs.themeCustomization.predictiveBack"))
+        assertFalse(appearance.contains("AppearanceToggle(\"滑动关闭\""))
+    }
+
+    @Test fun `theme section uses one curtain for the complete content block`() {
         val section = blockAfter(components, "internal fun ThemeExpandableSection(")
-        assertTrue(section.contains("val progress = transition.segmentProgress(\"SegmentedHeader\")"))
-        assertFalse(section.contains("progress.value"))
-        assertTrue(section.contains("ThemeExpandableHeader(title, summary, icon, expanded, enabled, toggle, progress)"))
-        assertTrue(section.contains("val gap = arrangement.spacing.roundToPx()"))
-        assertTrue(section.contains("verticalArrangement = arrangement, content = content"))
-        val header = blockAfter(components, "private fun ThemeExpandableHeader(")
-        assertTrue(header.contains("progress.value.coerceIn(0f, 1f)"))
-        val arrangement = blockAfter(components, "private class ThemeSectionArrangement(")
-        assertTrue(arrangement.contains("override val spacing get() = (2f * (1f - progress.value.coerceIn(0f, 1f))).dp"))
-        assertTrue(arrangement.contains("val gap = spacing.roundToPx()"))
-        assertTrue(arrangement.contains("outPositions[index] = position"))
+        assertTrue(section.contains("val progress = transition.sectionProgress(\"ThemeSectionProgress\")"))
+        assertTrue(section.contains(".clipToBounds()"))
+        assertTrue(section.contains("alpha = p"))
+        assertTrue(section.contains("translationY = -10.dp.toPx() * (1f - p)"))
+        assertTrue(section.contains("placeable.height * progress.value.coerceIn(0f, 1f)"))
+        assertFalse("children cannot animate independent heights", components.contains("SegmentedProgress") || components.contains("ThemeSectionArrangement"))
+        assertTrue(section.contains("CompositionLocalProvider(LocalThemeSectionTransition provides true)"))
     }
 
     @Test fun `all theme chevrons keep their accessory inline`() {

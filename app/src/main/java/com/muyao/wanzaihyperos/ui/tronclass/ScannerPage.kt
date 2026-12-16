@@ -35,6 +35,8 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 全局扫一扫。
@@ -104,22 +106,21 @@ fun ScannerPage(
     if (raw == null && picked == null) {
         // ── 首屏：選一種取碼方式（稿上的 hero + 相機/相冊 chips）──────────
         SecondaryScaffold(
-            title = "通用扫一扫",
+            title = AppI18n.s(R.string.i18n_tron_0198),
             subtitle = "",
             onBack = onExit,
             modifier = modifier,
             onRefresh = null,
         ) { innerPadding ->
             AppList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()),
+                modifier = Modifier.fillMaxSize(),
+                topInset = innerPadding.calculateTopPadding(),
             ) {
                 item(key = "scan-home-hero") {
                     TronHero(
-                        eyebrow = "SCAN / 通用扫一扫",
-                        title = "识别，再决定",
-                        sub = "签到码交给签到站；网址使用原站容器；未知码不跳走。",
+                        eyebrow = AppI18n.s(R.string.i18n_tron_0199),
+                        title = AppI18n.s(R.string.i18n_tron_0200),
+                        sub = AppI18n.s(R.string.i18n_tron_0201),
                         icon = MarkIcon.Scan,
                     )
                 }
@@ -127,19 +128,19 @@ fun ScannerPage(
                     CjhChipFlow(
                         chips = listOf(
                             CjhChipSpec(
-                                label = "相机",
+                                label = AppI18n.s(R.string.i18n_tron_0193),
                                 onClick = { picked = ScanSource.CAMERA },
                                 emphasis = true,
                             ),
                             CjhChipSpec(
-                                label = "相册",
+                                label = AppI18n.s(R.string.i18n_home_0023),
                                 onClick = { picked = ScanSource.ALBUM },
                             ),
                         ),
                     )
                 }
                 item(key = "scan-home-note") {
-                    HintText("同一次识别只保留一份结果；继续扫描会显式重置，不模拟连续帧自动提交。")
+                    HintText(AppI18n.s(R.string.i18n_tron_0202))
                 }
             }
         }
@@ -150,7 +151,7 @@ fun ScannerPage(
         SecondaryScaffold(
             // 稿的 top-title 是「通用扫一掃」：「通用」用來和簽到掃碼區分
             //（本頁會把簽到碼轉交簽到站，`onRollcall` 就是幹這個的）。
-            title = "通用扫一扫",
+            title = AppI18n.s(R.string.i18n_tron_0198),
             // 副標題留空：頁面級那三行由下面的 [TronHero] 給，
             // 頂欄再寫一遍「識別，再決定」就是同一句話出現兩次。
             subtitle = "",
@@ -160,10 +161,8 @@ fun ScannerPage(
             onRefresh = null,
         ) { innerPadding ->
             AppList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    // 安全区只让一次：顶栏高度（含状态列）由壳给。
-                    .padding(top = innerPadding.calculateTopPadding()),
+                modifier = Modifier.fillMaxSize(),
+                topInset = innerPadding.calculateTopPadding(),
             ) {
                 // ── 頁面級三行（稿上 eyebrow / hero / 副句）────────────────
                 // 副句就是本頁的三條分流規則：簽到碼 → 簽到站、網址 → 原站容器、
@@ -171,35 +170,35 @@ fun ScannerPage(
                 // 用戶掃到不同東西會發生什麼，完全猜不到。
                 item(key = "unknown-hero") {
                     TronHero(
-                        eyebrow = "SCAN / 通用扫一扫",
-                        title = "识别，再决定",
-                        sub = "签到码交给签到站；网址使用原站容器；未知码不跳走。",
+                        eyebrow = AppI18n.s(R.string.i18n_tron_0199),
+                        title = AppI18n.s(R.string.i18n_tron_0200),
+                        sub = AppI18n.s(R.string.i18n_tron_0201),
                         icon = MarkIcon.Scan,
                     )
                 }
                 // 區塊標題走共享組件：手寫的 Row + BodyMark 會漏掉 Dims.sectionGap
                 // 的統一節奏（SPEC 的「稿上區塊標題帶圖標，代碼也要有，而且要走共享組件」）。
                 item(key = "unknown-head") {
-                    TronSection(text = "扫描结果", icon = MarkIcon.Scan)
+                    TronSection(text = AppI18n.s(R.string.i18n_tron_0203), icon = MarkIcon.Scan)
                 }
                 item(key = "unknown-card") {
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(Dims.cardPadding)) {
                             KeyValueRow(
-                                "类型",
-                                "未知",
+                                AppI18n.s(R.string.i18n_tron_0204),
+                                AppI18n.s(R.string.i18n_data_tron_0074),
                                 labelWidth = Dims.labelColumnWide,
                             )
                             // 原样摆出来，不猜它是什么。太长的内容截断（一张码很少长过 1000 字，
                             // 但截断比让它把卡片撑爆好）。
                             KeyValueRow(
-                                "内容",
-                                raw.take(200).ifBlank { "（空）" } +
+                                AppI18n.s(R.string.i18n_tron_0205),
+                                raw.take(200).ifBlank { AppI18n.s(R.string.i18n_tron_0206) } +
                                     if (raw.length > 200) "…" else "",
                                 labelWidth = Dims.labelColumnWide,
                             )
                             Spacer(Modifier.height(Dims.tight))
-                            HintText("这个码既不是签到码也不是网址。没有替你打开任何页面，也没有提交任何东西。")
+                            HintText(AppI18n.s(R.string.i18n_tron_0207))
                         }
                     }
                 }
@@ -215,13 +214,13 @@ fun ScannerPage(
                             // 命中区 ≥44dp：Miuix Button 默认高度已足够，这里再用最小高度兜一层。
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) {
-                            Text("继续扫描")
+                            Text(AppI18n.s(R.string.i18n_tron_0208))
                         }
                         Spacer(Modifier.height(Dims.tight))
                         ActionRow(
-                            title = "退出扫描",
-                            subtitle = "回到刚才的页面",
-                            action = "退出",
+                            title = AppI18n.s(R.string.i18n_tron_0209),
+                            subtitle = AppI18n.s(R.string.i18n_tron_0210),
+                            action = AppI18n.s(R.string.i18n_tron_0211),
                             onClick = onExit,
                         )
                     }
@@ -229,7 +228,7 @@ fun ScannerPage(
                 item(key = "unknown-note") {
                     // 稿上這句還有後半截：「不模擬連續幀自動提交」。
                     // 後半截才是重點 —— 它承諾的是相機一直對著碼也不會反覆提交。
-                    HintText("同一次识别只保留一份结果；继续扫描会显式重置，不模拟连续帧自动提交。")
+                    HintText(AppI18n.s(R.string.i18n_tron_0202))
                 }
             }
         }
@@ -239,6 +238,8 @@ fun ScannerPage(
     key(attempt) {
         QrScannerPage(
             onExit = onExit,
+            // ScannerPage is Route.Scanner; NavDisplay owns its preview and pop.
+            handleSystemBack = false,
             onScanned = { scanned ->
                 when (val target = ScanRouter.classify(scanned)) {
                     is ScanRouter.Target.Web -> onWeb(target.url)
@@ -246,16 +247,16 @@ fun ScannerPage(
                     ScanRouter.Target.Unknown -> {
                         // 停在这一张上，不再自动重开（见上面那条长注释）。
                         unknownRaw = scanned
-                        notice = "这个码既不是签到码也不是网址"
+                        notice = AppI18n.s(R.string.i18n_tron_0212)
                     }
                 }
             },
             modifier = modifier,
             // 标题写死会骗人：从应用页进来时手里那张码多半不是签到码。
-            title = "通用扫一扫",
-            subtitle = "对准二维码",
-            hint = notice ?: "签到码、通知链接、活动页都可以扫",
-            noPermissionText = "没有相机权限，无法扫码。可以返回后到应用页再试。",
+            title = AppI18n.s(R.string.i18n_tron_0198),
+            subtitle = AppI18n.s(R.string.i18n_tron_0130),
+            hint = notice ?: AppI18n.s(R.string.i18n_tron_0213),
+            noPermissionText = AppI18n.s(R.string.i18n_tron_0214),
             // 首屏選了相冊就直接拉起選圖器：省掉「進到相機裡再找底下那顆按鈕」。
             autoOpenGallery = picked == ScanSource.ALBUM,
         )

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
+import io.github.neoruaa.glasmio.glass.render.backdrops.isLiveBackdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
@@ -105,6 +106,7 @@ fun rememberSampleSettled(backdrop: Any?): Boolean {
  */
 private fun backdropHasCoordinates(backdrop: Any?): Boolean {
     if (backdrop == null) return false
+    if (backdrop is io.github.neoruaa.glasmio.glass.render.Backdrop) return backdrop.isLiveBackdrop
     return runCatching {
         val m = backdrop.javaClass.methods.firstOrNull { it.name.startsWith("getLayerCoordinates") }
             ?: return false

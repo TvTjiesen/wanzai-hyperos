@@ -19,6 +19,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 智雲課堂的倉庫：**維持會話 + 取週課表**。
@@ -230,13 +232,13 @@ sealed interface ZyFailure {
 
     val message: String
         get() = when (this) {
-            EngineNotReady -> "页面还没准备好，请重新加载"
-            NotLoggedIn -> "智云课堂会话已失效，请到官网重新连接"
-            NoResponse -> "智云课堂未能响应，请稍后重试"
-            Timeout -> "智云课堂加载超时，请重试"
-            IdentityUnavailable -> "智云课堂页面未能确认身份，可以打开官网重新连接"
-            UnexpectedResponse -> "智云课堂返回的数据格式异常"
-            is Http -> "智云课堂请求失败（HTTP $status）"
+            EngineNotReady -> AppI18n.s(R.string.i18n_data_0161)
+            NotLoggedIn -> AppI18n.s(R.string.i18n_data_0162)
+            NoResponse -> AppI18n.s(R.string.i18n_data_0163)
+            Timeout -> AppI18n.s(R.string.i18n_data_0164)
+            IdentityUnavailable -> AppI18n.s(R.string.i18n_data_0165)
+            UnexpectedResponse -> AppI18n.s(R.string.i18n_data_0166)
+            is Http -> AppI18n.f(R.string.i18n_data_0167, status)
             is Other -> detail
         }
 

@@ -17,7 +17,7 @@ class MessageLoadMoreTest {
         .let { run -> val parent = run.parentFile; if (parent != null && File(parent, "app/src/main/java").isDirectory) parent else run }
     private val page = File(repo, "app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt")
 
-    private fun text(): String = page.readText()
+    private fun text(): String = TestI18nSource.resolveZhCn(page.readText())
 
     @Test
     fun `还有下一页时列表末尾要有加载更多`() {

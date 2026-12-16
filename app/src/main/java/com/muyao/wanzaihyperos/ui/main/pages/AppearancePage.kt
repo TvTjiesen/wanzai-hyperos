@@ -4,7 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import io.github.neoruaa.glasmio.core.GlasmioMotion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,18 +24,31 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.BasicTextField
+import io.github.neoruaa.glasmio.core.GlassQuality
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -53,10 +72,10 @@ import com.muyao.wanzaihyperos.ui.home.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.toArgb
 
@@ -69,6 +88,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
+
+private const val LAYOUT_SPRING_DAMPING = 1f
+private const val LAYOUT_SPRING_STIFFNESS = 450f
 
 private class LiveAppearanceState(private val onThemeMode: (AppThemeMode) -> Unit) :
     kotlin.properties.ReadWriteProperty<Any?, AppearanceSettings> {
@@ -88,6 +112,20 @@ private fun appearanceTheme(name: String) = when (name) {
     else -> AppThemeMode.System
 }
 
+internal suspend fun commitWallpaperEdit(
+    pending: WallpaperEntry?,
+    selected: WallpaperEntry?,
+    edited: AppearanceSettings,
+    persistEntry: suspend (WallpaperEntry) -> Unit,
+    publish: (WallpaperEntry?) -> Unit,
+) {
+    val entry = pending ?: selected?.takeIf { edited.sky == "album" }
+    val applied = entry?.copy(panX = edited.panX, panY = edited.panY, zoom = edited.zoom)
+    if (applied != null) persistEntry(applied)
+    publish(applied)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppearancePage(
     onClose: () -> Unit,
@@ -96,14 +134,26 @@ fun AppearancePage(
     onThemeMode: (AppThemeMode) -> Unit = {},
     onOpenCrop: () -> Unit = {},
     modifier: Modifier = Modifier,
+    enterSettled: Boolean = true,
+    onBackBlockedChange: (Boolean) -> Unit = {},
+    heroOriginBounds: Rect? = null,
 ) {
     var layoutEditing by rememberSaveable { mutableStateOf(false) }
+    var skipLayoutExit by remember { mutableStateOf(false) }
     val layoutVisibility = remember { androidx.compose.animation.core.MutableTransitionState(false) }
-    SideEffect { layoutVisibility.targetState = layoutEditing }
+    SideEffect {
+        if (layoutEditing) skipLayoutExit = false
+        layoutVisibility.targetState = layoutEditing
+    }
     val layoutOverlayActive = layoutEditing || layoutVisibility.currentState || layoutVisibility.targetState
     val context = LocalContext.current
     val colors = MiuixTheme.colorScheme
     val motion = rememberMotion()
+    val heroScene = com.muyao.wanzaihyperos.ui.main.LocalSettingsHeroProgress.current
+    val heroActive = heroOriginBounds != null && heroScene != null && motion.canMove
+    var phoneBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
+    var hostWindowOffset by remember { mutableStateOf<Offset?>(null) }
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val library = remember(context) { WallpaperLibrary(context) }
     var current by LiveAppearanceState(onThemeMode)
@@ -129,20 +179,44 @@ fun AppearancePage(
     var editorSource by remember { mutableStateOf<WallpaperEditorSource?>(null) }
     fun captureSource(key: String) = WallpaperEditorSource.capture({ wallpaperSources[key] }, { sourceStamp() })
     var editorOrigin by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var editorSharedKey by remember { mutableStateOf<String?>(null) }
+    var editorVisible by remember { mutableStateOf(false) }
+    val editorReturnAppearance = remember { mutableStateOf<AppearanceSettings?>(null) }
+    val editorTransition = remember(editing) { androidx.compose.animation.core.Animatable(0f) }
+    val editorSharedAllowed = !current.reduceMotion && motion.canMove && editorSharedKey != null && editorSource?.isValid() == true
+    @Composable fun SourceCanvas(key: String, fallback: AppearanceSettings, image: LoadedWallpaper?) {
+        WallpaperSourceCanvas(fallback, image, if (editorSharedKey == key) editorReturnAppearance else null, Modifier.fillMaxSize())
+    }
+    fun clearEditorReturnState() {
+        editorReturnAppearance.value = null
+        editorSharedKey = null
+    }
+    fun clearEditor() {
+        editing = false
+        editorVisible = false
+        editorEntry = null; editorImage = null; editorSource = null; editorOrigin = null
+        clearEditorReturnState()
+    }
+    fun closeEditorForSave() {
+        editing = false
+        editorVisible = false
+        editorEntry = null; editorImage = null; editorSource = null; editorOrigin = null
+    }
     var confirmReset by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<WallpaperEntry?>(null) }
     var managingWallpapers by rememberSaveable { mutableStateOf(false) }
-    val closePage by rememberUpdatedState(onClose)
-    fun close() { if (!busy) closePage() }
-    var backProgress by remember { mutableFloatStateOf(0f) }
+    val backBlocked = layoutOverlayActive || managingWallpapers || editing || busy
+    LaunchedEffect(backBlocked) { onBackBlockedChange(backBlocked) }
+    DisposableEffect(Unit) { onDispose { onBackBlockedChange(false) } }
     BackHandler(enabled = managingWallpapers && !editing) { managingWallpapers = false }
-    if (!layoutOverlayActive && !managingWallpapers) ThemeBackGesture(current.customization.predictiveBack, onBack = ::close, onProgress = { backProgress = it })
     BackHandler(enabled = layoutOverlayActive && !layoutEditing) { /* Wait for the layout page to leave. */ }
+    BackHandler(enabled = busy) { }
     var expandedSections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val list = rememberLazyListState()
     val scrollProgress by rememberScrollProgress(list)
     fun toggleSection(id: String) {
-        expandedSections = ArrayList(if (id in expandedSections) expandedSections - id else expandedSections + id)
+        val expanding = id !in expandedSections
+        expandedSections = ArrayList(if (expanding) expandedSections + id else expandedSections - id)
     }
     suspend fun stageWallpaper(entry: WallpaperEntry) {
         val decoded = loadWallpaper(library.file(entry), 720, 1600, WallpaperBudget(1_200_000, 4_800_000))
@@ -154,6 +228,7 @@ fun AppearancePage(
     }
     fun chooseWallpaper(entry: WallpaperEntry) {
         if (busy) return
+        editorSharedKey = entry.id
         editorSource = captureSource(entry.id)
         editorOrigin = editorSource?.bounds
         busy = true
@@ -161,19 +236,18 @@ fun AppearancePage(
             try {
                 stageWallpaper(entry)
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { note = "图片未切换成功，原壁纸保留" }
+            catch (_: Exception) { note = AppI18n.s(R.string.i18n_main_0010) }
             finally { busy = false }
         }
     }
-    LaunchedEffect(library) {
-        try { entries = library.entries() }
-        catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { note = "壁纸库暂时无法读取，当前外观未改动" }
-    }
+    val latestEnterSettled by rememberUpdatedState(enterSettled)
     LaunchedEffect(album, selected?.id, wallpaperRevision) {
         if (!album) return@LaunchedEffect
+        snapshotFlow { latestEnterSettled }.first { it }
         val entry = selected
+        imageLoading = true
         try {
+            if (entry == null) library.ensureBundledDefaultReady()
             val decoded = loadWallpaper(
                 if (entry == null) wallpaperFile(context) else library.file(entry),
                 720, 1600, WallpaperBudget(1_200_000, 4_800_000),
@@ -183,15 +257,13 @@ fun AppearancePage(
                 current.container == "bare" || current.sky != "album") return@LaunchedEffect
             loaded = decoded
             crop = WallpaperEntry(entry?.id ?: "preview", current.panX, current.panY, current.zoom)
-            if (decoded == null) note = "图片暂时无法读取，请重新选择；当前壁纸未改动"
+            if (decoded == null) note = AppI18n.s(R.string.i18n_main_0011)
         } catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { loaded = null; note = "图片暂时无法读取，当前壁纸未改动" }
+        catch (_: Exception) { loaded = null; note = AppI18n.s(R.string.i18n_main_0012) }
         finally { imageLoading = false }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(WallpaperLibrary.MAX_ENTRIES)) { uris ->
         if (uris.isEmpty() || busy) return@rememberLauncherForActivityResult
-        editorSource = captureSource("current-preview")
-        editorOrigin = editorSource?.bounds
         busy = true
         scope.launch {
             try {
@@ -199,11 +271,14 @@ fun AppearancePage(
                 val (next, rejected) = library.addImages(uris)
                 entries = next
                 next.firstOrNull { it.id !in previous }?.let {
+                    editorSharedKey = null
+                    editorSource = null
+                    editorOrigin = null
                     stageWallpaper(it)
                 }
-                note = if (rejected == 0) "已导入，请在编辑器中确认应用" else "已导入可用图片，未导入 $rejected 张（最多24张，每张32MB）"
+                note = if (rejected == 0) AppI18n.s(R.string.i18n_main_0013) else AppI18n.f(R.string.i18n_main_0014, rejected)
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { note = "导入失败，当前壁纸保留" }
+            catch (_: Exception) { note = AppI18n.s(R.string.i18n_main_0015) }
             finally { busy = false }
         }
     }
@@ -212,57 +287,141 @@ fun AppearancePage(
         if (editing && entry != null && editorImage == null) {
             try { stageWallpaper(entry) }
             catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { editing = false; note = "图片暂时无法读取，原壁纸保留" }
+            catch (_: Exception) { editing = false; note = AppI18n.s(R.string.i18n_main_0016) }
         }
     }
     fun openEditor(sourceKey: String = "current-preview") {
         if (!busy) {
             managingWallpapers = false
-            editorSource = captureSource(sourceKey)
-            editorOrigin = editorSource?.bounds
             editorEntry = null
             editorImage = loaded
+            val actualSource = listOf(sourceKey, "current-preview", "overview-wallpaper")
+                .distinct().firstOrNull { captureSource(it) != null }
+            editorSharedKey = actualSource
+            editorSource = actualSource?.let(::captureSource)
+            editorOrigin = editorSource?.bounds
             editing = true
         }
     }
+    val bundledWallpaper by produceState<LoadedWallpaper?>(null, library, enterSettled) {
+        if (!enterSettled || value != null) return@produceState
+        try {
+            val entry = library.bundledSea()
+            value = loadWallpaper(library.file(entry), 720, 1600, WallpaperBudget(1_200_000, 4_800_000))
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { value = null }
+    }
+    LaunchedEffect(library, enterSettled) {
+        if (!enterSettled || entries.isNotEmpty()) return@LaunchedEffect
+        try { entries = library.entries() }
+        catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { note = AppI18n.s(R.string.i18n_main_0017) }
+    }
     @Composable fun Preview() {
-        WanzaiTheme(AppThemeMode.Light, appearance = current.copy(theme = "Light")) {
-            Box(Modifier.fillMaxSize()) {
-                ThemeOverviewPreview(graph, current.copy(theme = "Light"), loaded)
-                if (imageLoading) Text("正在读取本机照片…", color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = Type.caption, modifier = Modifier.align(Alignment.BottomCenter)
-                        .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(Dims.chipCorner)).padding(8.dp))
-            }
+        ThemeOverviewPreview(current, loaded)
+    }
+    SharedTransitionLayout {
+        val sharedScope = this
+        @Composable fun wallpaperSource(key: String): Modifier = with(sharedScope) {
+            Modifier.sharedElementWithCallerManagedVisibility(
+                sharedContentState = rememberSharedContentState("wallpaper:$key"),
+                visible = !(editorVisible && editorSharedAllowed && editorSharedKey == key),
+                boundsTransform = BoundsTransform { _, _ -> GlasmioMotion.spring() },
+                zIndexInOverlay = 2f,
+            )
+        }
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val closingHero by remember(heroScene) { derivedStateOf { heroScene?.closing == true } }
+    val previewReady by remember(heroActive, heroOriginBounds, list) {
+        derivedStateOf {
+            heroActive && list.firstVisibleItemIndex == 0 &&
+                phoneBoundsInWindow != null && hostWindowOffset != null
         }
     }
-    Box(modifier.fillMaxSize()) {
-    SecondaryScaffold(title = "主题设置", onBack = ::close, scrollProgress = scrollProgress,
+    val isHeroFlying by remember(heroActive, heroScene) {
+        derivedStateOf {
+            heroActive && ((heroScene.progress() < 0.995f) || heroScene.closing)
+        }
+    }
+    Box(modifier.fillMaxSize().onGloballyPositioned { hostWindowOffset = it.positionInWindow() }) {
+    if (isHeroFlying) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    val hp = (heroScene?.progress?.invoke() ?: 1f).coerceIn(0f, 1f)
+                    alpha = (hp * 1.15f).coerceIn(0f, 1f)
+                }
+                .background(Color.Black.copy(alpha = 0.10f)),
+        )
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                if (heroActive) {
+                    val hp = heroScene.progress().coerceIn(0f, 1f)
+                    val chromeP = ((hp - 0.20f) / 0.72f).coerceIn(0f, 1f)
+                    alpha = chromeP
+                    translationY = 24.dp.toPx() * (1f - chromeP)
+                }
+            }
+            .then(if (heroActive) Modifier.containerBackground(isDark) else Modifier),
+    ) {
+    SecondaryScaffold(title = AppI18n.s(R.string.i18n_data_0069), onBack = onClose, scrollProgress = scrollProgress,
         modifier = Modifier
-            .then(if (layoutOverlayActive) Modifier.semantics { hideFromAccessibility() } else Modifier)
-            .themeSwipeDismiss(!layoutOverlayActive && current.customization.swipeDismiss, ::close)
-            .graphicsLayer { translationX = size.width * backProgress * .12f; scaleX = 1f - backProgress * .04f; scaleY = scaleX },
+            .graphicsLayer { alpha = wallpaperSettingsChromeAlpha(editorTransition.value, sharedTransitionActive = editorSharedAllowed) }
+            .then(if (layoutOverlayActive || editing) Modifier.semantics { hideFromAccessibility() } else Modifier),
     ) { padding ->
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(Dims.screenH, 12.dp, Dims.screenH,
-                com.muyao.wanzaihyperos.ui.design.liquid.pageBottomInsetDp(com.muyao.wanzaihyperos.ui.design.liquid.LocalNavBarVisible.current)),
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(Dims.screenH, padding.calculateTopPadding() + 12.dp, Dims.screenH,
+                padding.calculateBottomPadding() + com.muyao.wanzaihyperos.ui.design.liquid.pageBottomInsetDp(com.muyao.wanzaihyperos.ui.design.liquid.LocalNavBarVisible.current)),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "preview") {
+                AppearanceSection(AppI18n.s(R.string.i18n_main_0018)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { phoneBoundsInWindow = it.boundsInWindow() }
+                            .graphicsLayer { alpha = if (isHeroFlying && previewReady) 0f else 1f },
+                    ) {
+                        PhoneThemePreview { Preview() }
+                    }
+                    WallpaperEntryRow(
+                        label = AppI18n.s(R.string.i18n_main_0019),
+                        detail = if (imageLoading) AppI18n.s(R.string.i18n_main_0020) else AppI18n.s(R.string.i18n_main_0021),
+                        enabled = !busy && !imageLoading,
+                        thumbnail = {
+                            SourceCanvas("overview-wallpaper", current.copy(container = "designed"), loaded)
+                        },
+                        thumbnailModifier = Modifier
+                            .wallpaperMotionCoordinates { wallpaperSources["overview-wallpaper"] = it }
+                            .then(wallpaperSource("overview-wallpaper")),
+                    ) { openEditor("overview-wallpaper") }
+                    Text(AppI18n.s(R.string.i18n_main_0022),
+                        fontSize = Type.summary, color = colors.onSurfaceVariantSummary)
+                    note?.let { Text(it, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary,
+                        fontSize = 13.sp, lineHeight = 19.sp) }
+                }
+            }
             item(key = "section-home") {
-                ThemeExpandableSection("首页壁纸", "顶部壁纸、裁切与显示", SettingIcon.House, "home" in expandedSections, !busy, { toggleSection("home") }) {
+                ThemeExpandableSection(AppI18n.s(R.string.i18n_main_0023), "", SettingIcon.House, "home" in expandedSections, !busy, { toggleSection("home") }) {
                     ThemeSettingSegment {
-                        AppearanceToggle("显示首页壁纸", "只影响首页顶部，容器背景单独选择", current.container != "bare", !busy) {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0024), AppI18n.s(R.string.i18n_main_0025), current.container != "bare", !busy) {
                             current = current.copy(container = if (current.container == "bare") "designed" else "bare")
                         }
-                        VisualChoice("当前壁纸", "轻点编辑取景与效果", false, !busy && !imageLoading, Modifier.fillMaxWidth(), {
-                            WanzaiTheme(AppThemeMode.Light, appearance = current.copy(theme = "Light")) {
-                                WallpaperCanvas(current.copy(container = "designed"), loaded, Modifier.fillMaxSize())
-                            }
-                        }, sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources["current-preview"] = it }) { openEditor() }
+                        VisualChoice(AppI18n.s(R.string.i18n_main_0026), "", false, !busy && !imageLoading, Modifier.fillMaxWidth(), sampleHeight = 156.dp, sample = {
+                            SourceCanvas("current-preview", current.copy(container = "designed"), loaded)
+                        }, sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources["current-preview"] = it }.then(wallpaperSource("current-preview"))) { openEditor() }
                     }
-                    AppearanceSection("系统自带壁纸") {
-                        VisualChoice("晴海 · 原画", "海湾、帆船与雏菊", selected?.id == "builtin-sea", !busy, Modifier.fillMaxWidth(), {
-                            Image(androidx.compose.ui.res.painterResource(com.muyao.wanzaihyperos.R.drawable.wallpaper_sea),
-                                "原绘海湾壁纸", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        }, sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources["builtin-sea"] = it }) {
+                    AppearanceSection(AppI18n.s(R.string.i18n_main_0027)) {
+                        // 副标题只写画里确实有的东西：原画是浅水海湾，右下一丛白色雏菊，
+                        // 中偏右一条白帆，对岸是青山。不写「静谧/治愈」这类感受词（复审要求）。
+                        VisualChoice(AppI18n.s(R.string.i18n_main_0028), "", selected?.id == "builtin-sea", !busy && bundledWallpaper != null, Modifier.fillMaxWidth(), sampleHeight = 120.dp, sample = {
+                            val entry = entries.firstOrNull { it.id == "builtin-sea" } ?: WallpaperEntry("builtin-sea")
+                            SourceCanvas("builtin-sea", wallpaperEntryAppearance(current, entry), bundledWallpaper)
+                        }, sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources["builtin-sea"] = it }.then(wallpaperSource("builtin-sea"))) {
+                            editorSharedKey = "builtin-sea"
                             editorSource = captureSource("builtin-sea")
                             editorOrigin = editorSource?.bounds
                             busy = true
@@ -272,193 +431,197 @@ fun AppearancePage(
                                     entries = library.entries()
                                     stageWallpaper(entry)
                                 } catch (cancel: CancellationException) { throw cancel }
-                                catch (_: Exception) { note = "原画暂时无法载入，原壁纸保留" }
+                                catch (_: Exception) { note = AppI18n.s(R.string.i18n_main_0029) }
                                 finally { busy = false }
                             }
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(SkyPreset.entries.filter { it != SkyPreset.ALBUM }, key = { it.id }) { sky ->
-                                VisualChoice(sky.label, sky.hint, current.sky == sky.id, !busy, Modifier.width(112.dp), {
+                                VisualChoice(sky.label, sky.hint, current.sky == sky.id, !busy, Modifier.width(112.dp), sampleHeight = 88.dp, sample = {
                                     SkyPreview(sky, null, 0, 0, Modifier.fillMaxSize())
                                 }) { selected = null; current = current.copy(sky = sky.id, container = "designed", customization = current.customization.copy(cardImage = null)) }
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WanzaiButton(onClick = {
+                            WanzaiTextButton(AppI18n.s(R.string.i18n_main_0030), onClick = {
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }, enabled = !busy, prominent = true, modifier = Modifier.weight(1f)) { Text("添加壁纸") }
-                            WanzaiTextButton("编辑当前壁纸", onClick = { openEditor() },
+                            }, enabled = !busy, tonal = true, modifier = Modifier.weight(1f))
+                            WanzaiTextButton(AppI18n.s(R.string.i18n_main_0031), onClick = { openEditor() },
                                 enabled = !busy && !imageLoading, modifier = Modifier.weight(1f))
                         }
                         if (entries.any { it.id != "builtin-sea" }) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (managingWallpapers) "我的壁纸 · 管理中" else "我的壁纸",
+                                Text(if (managingWallpapers) AppI18n.s(R.string.i18n_main_0032) else AppI18n.s(R.string.i18n_main_0033),
                                     modifier = Modifier.weight(1f), fontSize = Type.body, fontWeight = Type.weightTitle)
-                                if (managingWallpapers) WanzaiTextButton("完成",
+                                if (managingWallpapers) WanzaiTextButton(AppI18n.s(R.string.i18n_main_0034),
                                     onClick = { managingWallpapers = false }, enabled = !busy)
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(entries.filter { it.id != "builtin-sea" }, key = { it.id }) { entry ->
                                     Column(Modifier.width(100.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         WallpaperThumbnail(library, entry, selected?.id == entry.id, !busy && !managingWallpapers,
-                                            managing = managingWallpapers,
-                                            modifier = Modifier.wallpaperMotionCoordinates { wallpaperSources[entry.id] = it },
+                                            managing = managingWallpapers, enterSettled = enterSettled,
+                                            appearance = wallpaperEntryAppearance(current, entry),
+                                            returnAppearance = if (editorSharedKey == entry.id) editorReturnAppearance else null,
+                                            imageModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources[entry.id] = it }.then(wallpaperSource(entry.id)),
                                             onLongPress = { if (!busy) managingWallpapers = true }) {
                                             if (managingWallpapers) pendingRemoval = entry else chooseWallpaper(entry)
                                         }
                                     }
                                 }
                             }
-                            if (managingWallpapers) Text("轻点壁纸可删除；当前壁纸仍会保留。长按任意自选壁纸可进入管理。",
+                            if (managingWallpapers) Text(AppI18n.s(R.string.i18n_main_0035),
                                 fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                         }
-                        Text("图片保留在本机。取景、旋转、模糊、明暗和柔化统一在壁纸编辑器中调整。", fontSize = 13.sp, lineHeight = 19.sp)
                     }
 
                 }
             }
-            item(key = "preview") {
-                AppearanceSection("概览") {
-                    PhoneThemePreview { Preview() }
-                    VisualChoice("编辑壁纸", "实际壁纸取景 · 轻点打开编辑器", false, !busy && !imageLoading, Modifier.fillMaxWidth(), {
-                        WanzaiTheme(AppThemeMode.Light, appearance = current.copy(theme = "Light")) {
-                            WallpaperCanvas(current.copy(container = "designed"), loaded, Modifier.fillMaxSize())
-                        }
-                    }, sampleModifier = Modifier.wallpaperMotionCoordinates { wallpaperSources["overview-wallpaper"] = it }) { openEditor("overview-wallpaper") }
-                    Text("浅色界面预览 · 选项自动保存；壁纸在编辑器完成后应用，取消保留原设置", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-                    note?.let { Text(it, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary,
-                        fontSize = 13.sp, lineHeight = 19.sp) }
-                }
+        item(key = "home-layout") {
+            io.github.neoruaa.glasmio.ui.GlasmioGroupedList {
+                com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsOverviewRow(
+                    icon = SettingIcon.House,
+                    tint = Tone.quiet,
+                    title = AppI18n.s(R.string.i18n_main_0036),
+                    subtitle = AppI18n.s(R.string.i18n_main_0037),
+                    onClick = if (busy) null else ({ layoutEditing = true }),
+                    trailingChevron = true,
+                )
             }
-            item(key = "home-layout") {
-                AppearanceSection("首页布局") {
-                    Text("独立调整首页模块、标题和密度，隐藏模块后自动补位。", fontSize = 13.sp)
-                    WanzaiTextButton("打开首页布局", onClick = { layoutEditing = true }, enabled = !busy)
-                }
-            }
+        }
             item(key = "section-colors") {
-                ThemeExpandableSection("背景与颜色", "整页容器背景、主题色与明暗模式", SettingIcon.Contrast, "colors" in expandedSections, !busy, { toggleSection("colors") }) {
+                ThemeExpandableSection(AppI18n.s(R.string.i18n_main_0038), "", SettingIcon.Contrast, "colors" in expandedSections, !busy, { toggleSection("colors") }) {
                     ThemeSettingSegment {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("System" to "跟随系统", "Light" to "浅色", "Dark" to "深色").forEach { (id, label) ->
-                                AppearanceChoice(label, current.theme == id, !busy, Modifier.weight(1f), showCheck = false) { current = current.copy(theme = id) }
+                            listOf("System" to AppI18n.s(R.string.i18n_data_0048), "Light" to AppI18n.s(R.string.i18n_data_0049), "Dark" to AppI18n.s(R.string.i18n_data_0050)).forEach { (id, label) ->
+                                VisualChoice(label, "", current.theme == id, !busy, Modifier.weight(1f), sampleHeight = 48.dp,
+                                    sample = { ThemeSample(id) }) { current = current.copy(theme = id) }
                             }
                         }
-                    }
-                    ThemeSettingSegment {
-                        WanzaiTextButton("从首页壁纸取色", enabled = !busy && loaded != null, onClick = {
-                            loaded?.let { image ->
-                                val hex = "#" + (image.stats.overall.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
-                                current = current.copy(customization = current.customization.copy(accentHex = hex, dynamicColor = false))
-                            }
-                        })
                     }
                     var hexInput by rememberSaveable(current.customization.accentHex) { mutableStateOf(current.customization.accentHex) }
                     ThemeSettingSegment {
-                        // ⚠️ 这里用 material3 的 OutlinedTextField 是**有意的**：它在 Miuix/玻璃
-                        // 主题下确实会画出一条跟主题不同的描边，但换成 Miuix 的 TextField 后
-                        // 真机实测更糟 —— 大号灰底圆角块 + 占位文字悬在中间，比原样更突兀。
-                        // 「输入框统一」属于液态玻璃接口统一那一批（m18833：等批准后实施），
-                        // 这里保持原样，不在 UI bug 修复里夹带。
-                        androidx.compose.material3.OutlinedTextField(value = hexInput, onValueChange = { value ->
-                            hexInput = value.take(7)
-                            if (value.matches(Regex("#[0-9a-fA-F]{6}"))) current = current.copy(customization = current.customization.copy(accentHex = value, dynamicColor = false))
-                        }, label = { androidx.compose.material3.Text("自定义颜色 #RRGGBB") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    }
-                    ThemeSettingSegment {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("tonal" to "柔和", "vivid" to "鲜明", "neutral" to "中性").forEach { (id, label) ->
-                                AppearanceChoice(label, current.customization.colorStyle == id, !busy, Modifier.weight(1f), showCheck = false) {
-                                    current = current.copy(customization = current.customization.copy(colorStyle = id))
+                        Text(AppI18n.s(R.string.i18n_main_0039), fontSize = Type.body, fontWeight = Type.weightTitle)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BackgroundPreset.entries.forEach { background ->
+                                val selected = current.background == background.id
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(Dims.chipCorner))
+                                    .border(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.dividerLine, RoundedCornerShape(Dims.chipCorner))
+                                    .clickable(enabled = !busy) { current = current.copy(background = background.id) }
+                                    .padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(Dims.chipCorner))
+                                        .background(AppColors.pageBrush(false, background)))
+                                    Text(background.label, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
                     }
                     ThemeSettingSegment {
-                        Text("柔和：浅色调的选中区域；鲜明：增强选中区域的颜色；中性：灰阶强调，减少彩色。下方预览展示实际主色与选中色块。", fontSize = 12.sp, lineHeight = 18.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // 原来这里是两条没有文字的纯色条：读者只看到一深一浅两个方块，
-                            // 既不知道它代表什么，也分不清哪条是主色。色块下补一行说明让它自解释；
-                            // 文字放在色块外面而不是压在上面，动态取色/亮暗切换时也不会糊成一片。
-                            listOf(
-                                "主色" to colors.primary,
-                                "容器色" to colors.primaryContainer,
-                            ).forEach { (label, fill) ->
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(Dims.chipCorner)).background(fill))
-                                    Text(label, fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
-                                }
-                            }
-                        }
-                    }
-                    ThemeSettingSegment {
-                        AppearanceToggle("系统 Monet 配色", "使用系统动态颜色", current.customization.dynamicColor, !busy) {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0040), AppI18n.s(R.string.i18n_main_0041), current.customization.dynamicColor, !busy) {
                             current = current.copy(customization = current.customization.copy(dynamicColor = !current.customization.dynamicColor))
                         }
-                    }
-                    listOf("indigo" to "靛蓝", "blue" to "蓝色", "teal" to "青绿", "purple" to "紫色", "rose" to "玫红", "orange" to "橙色").chunked(3).forEach { row ->
-                        ThemeSettingSegment {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { (id, label) -> AppearanceChoice(label, current.customization.accent == id && !current.customization.dynamicColor, !busy, Modifier.weight(1f), showCheck = false) {
-                                    current = current.copy(customization = current.customization.copy(accent = id, dynamicColor = false, accentHex = ""))
-                                } }
+                        Text(AppI18n.s(R.string.i18n_main_0042), fontSize = Type.body, fontWeight = Type.weightTitle)
+                        val darkAccentPreview = colors.surface.luminance() < 0.5f
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            com.muyao.wanzaihyperos.ui.themeAccentPresets.forEach { preset ->
+                                val tint = Color(if (darkAccentPreview) preset.darkHex else preset.lightHex)
+                                val selected = current.customization.accent == preset.id && !current.customization.dynamicColor
+                                Column(Modifier.weight(1f).clickable(enabled = !busy, role = Role.RadioButton) {
+                                    current = current.copy(customization = current.customization.copy(accent = preset.id, dynamicColor = false, accentHex = ""))
+                                }.semantics { contentDescription = preset.label; this.selected = selected }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Canvas(Modifier.size(36.dp)) {
+                                        if (selected) drawCircle(tint.copy(alpha = .28f), size.minDimension / 2)
+                                        drawCircle(tint, size.minDimension * if (selected) .39f else .46f)
+                                        if (selected) drawCircle(Color.White, size.minDimension * .3f, style = androidx.compose.ui.graphics.drawscope.Stroke(size.minDimension * .06f))
+                                    }
+                                    Text(preset.label, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
-                    }
-                    ThemeSettingSegment(last = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(BackgroundPreset.entries, key = { it.id }) { background ->
-                                    VisualChoice(background.label, "容器底色", current.background == background.id, !busy, Modifier.width(100.dp), {
-                                        Box(Modifier.fillMaxSize().background(AppColors.pageBrush(false, background)))
-                                    }) { current = current.copy(background = background.id) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val previewHex = hexInput.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
+                            val previewColor = previewHex?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: colors.primary
+                            BasicTextField(value = hexInput, onValueChange = { value ->
+                                hexInput = value.take(7)
+                                if (value.matches(Regex("#[0-9a-fA-F]{6}"))) current = current.copy(customization = current.customization.copy(accentHex = value, dynamicColor = false))
+                            }, enabled = !busy, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                                textStyle = androidx.compose.ui.text.TextStyle(color = colors.onSurface, fontSize = Type.body),
+                                modifier = Modifier.weight(1f).background(colors.background, RoundedCornerShape(Dims.chipCorner)).padding(10.dp),
+                                decorationBox = { inner -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.size(14.dp).background(previewColor, CircleShape)); Box(Modifier.weight(1f)) {
+                                        if (hexInput.isBlank()) Text("#RRGGBB", color = colors.onSurfaceVariantSummary, fontSize = Type.body); inner()
+                                    }
+                                } })
+                            WanzaiTextButton(AppI18n.s(R.string.i18n_main_0043), enabled = !busy && loaded != null, tonal = false, onClick = {
+                                loaded?.let { image ->
+                                    val hex = "#" + (image.stats.overall.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
+                                    hexInput = hex
+                                    current = current.copy(customization = current.customization.copy(accentHex = hex, dynamicColor = false))
                                 }
+                            }, leadingIcon = {
+                                Box(Modifier.padding(end = 6.dp).size(14.dp).background(previewColor, CircleShape).border(1.dp, colors.dividerLine, CircleShape))
+                            })
+                        }
+                    }
+                    ThemeSettingSegment {
+                        Text(AppI18n.s(R.string.i18n_main_0044), fontSize = Type.body, fontWeight = Type.weightTitle)
+                        Row(Modifier.fillMaxWidth().background(colors.background, RoundedCornerShape(Dims.containerCorner)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            listOf("tonal" to AppI18n.s(R.string.i18n_main_0045), "vivid" to AppI18n.s(R.string.i18n_main_0046), "neutral" to AppI18n.s(R.string.i18n_main_0047)).forEach { (id, label) ->
+                                val selected = current.customization.colorStyle == id
+                                Box(Modifier.weight(1f).clip(RoundedCornerShape(Dims.chipCorner)).background(if (selected) colors.surface else Color.Transparent)
+                                    .clickable(enabled = !busy) { current = current.copy(customization = current.customization.copy(colorStyle = id)) }
+                                    .padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text(label, fontSize = Type.body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                        listOf(AppI18n.s(R.string.i18n_main_0048) to colors.primary, AppI18n.s(R.string.i18n_main_0049) to colors.primaryContainer).forEach { (label, fill) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(label, fontSize = Type.caption, color = colors.onSurfaceVariantSummary, modifier = Modifier.width(54.dp))
+                                Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(fill))
                             }
                         }
                     }
                 }
             }
             item(key = "section-interaction") {
-                ThemeExpandableSection("动画与显示", "模糊、底栏、角标、手势与辅助显示", SettingIcon.Sun, "interaction" in expandedSections, !busy, { toggleSection("interaction") }) {
+                ThemeExpandableSection(AppI18n.s(R.string.i18n_main_0050), "", SettingIcon.Sun, "interaction" in expandedSections, !busy, { toggleSection("interaction") }) {
                     ThemeSettingSegment {
-                        AppearanceToggle("启用模糊", "顶栏与底栏采用背景模糊", current.customization.topBlur > 0 || current.customization.navigationBlur, !busy) {
-                            val on = current.customization.topBlur > 0 || current.customization.navigationBlur
-                            current = current.copy(customization = current.customization.copy(topBlur = if (on) 0 else 14, navigationBlur = !on))
-                        }
-                    }
-                    ThemeSettingSegment {
-                        AppearanceToggle("悬浮底栏", "底栏与屏幕边缘保留间距", current.customization.floatingNavigation, !busy) {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0051), AppI18n.s(R.string.i18n_main_0052), current.customization.floatingNavigation, !busy) {
                             current = current.copy(customization = current.customization.copy(floatingNavigation = !current.customization.floatingNavigation))
                         }
                     }
                     ThemeSettingSegment {
-                        AppearanceToggle("液态玻璃", "开启折射；关闭后使用磨砂材质", current.glass == "liquid", !busy) {
-                            current = current.copy(glass = if (current.glass == "liquid") "frost" else "liquid")
-                        }
-                    }
-                    ThemeSettingSegment {
-                        AppearanceToggle("底栏使用玻璃材质", "开启时跟随液态／磨砂；关闭时仅底栏改为实色", current.customization.bottomBarGlass, !busy) {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0053), AppI18n.s(R.string.i18n_main_0054), current.customization.bottomBarGlass, !busy) {
                             current = current.copy(customization = current.customization.copy(bottomBarGlass = !current.customization.bottomBarGlass))
                         }
                     }
                     ThemeSettingSegment {
-                        AppearanceToggle("显示导航未读角标", "消息入口显示实际未读数", current.customization.showNavigationBadges, !busy) {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0055), AppI18n.s(R.string.i18n_main_0056), current.customization.bottomBarElasticity, !busy) {
+                            current = current.copy(customization = current.customization.copy(bottomBarElasticity = !current.customization.bottomBarElasticity))
+                        }
+                    }
+                    ThemeSettingSegment {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0057), AppI18n.s(R.string.i18n_main_0058), current.customization.scrollSpringEnabled, !busy) {
+                            current = current.copy(customization = current.customization.copy(scrollSpringEnabled = !current.customization.scrollSpringEnabled))
+                        }
+                    }
+                    ThemeSettingSegment {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0059), AppI18n.s(R.string.i18n_main_0060), current.customization.showNavigationBadges, !busy) {
                             current = current.copy(customization = current.customization.copy(showNavigationBadges = !current.customization.showNavigationBadges))
                         }
                     }
                     ThemeSettingSegment {
-                        AppearanceSlider("顶栏模糊半径", current.customization.topBlur, 32,
-                            { current = current.copy(customization = current.customization.copy(topBlur = it)) },
-                            { current = current.copy(customization = current.customization.copy(topBlur = it)) })
-                    }
-                    ThemeSettingSegment {
-                        AppearanceSlider("玻璃厚度", current.opacity, 100, { current = current.copy(opacity = it) }, { current = current.copy(opacity = it) })
+                        AppearanceSlider(AppI18n.s(R.string.i18n_main_0061), current.customization.topBlur.coerceIn(8, 32) - 8, 24,
+                            { current = current.copy(customization = current.customization.copy(topBlur = (it + 8).coerceIn(8, 32))) },
+                            { current = current.copy(customization = current.customization.copy(topBlur = (it + 8).coerceIn(8, 32))) },
+                            displayValue = { (it + 8).coerceIn(8, 32).toString() })
                     }
                     ThemeSettingSegment {
                         val pagerModes = com.muyao.wanzaihyperos.data.PagerGestureMode.entries
-                        val pagerLabels = listOf("标准跟手", "防误触横滑", "轻快跟手")
+                        val pagerLabels = listOf(AppI18n.s(R.string.i18n_main_0062), AppI18n.s(R.string.i18n_main_0063), AppI18n.s(R.string.i18n_main_0064))
                         ThemePagerMenu(pagerLabels.getOrNull(current.customization.pagerGestureMode.ordinal)
-                            ?.takeIf { current.customization.swipePages } ?: "关闭", !busy, pagerLabels + "关闭") { index ->
+                            ?.takeIf { current.customization.swipePages } ?: AppI18n.s(R.string.action_close), !busy, pagerLabels + AppI18n.s(R.string.action_close)) { index ->
                             val mode = pagerModes.getOrNull(index)
                             current = current.copy(customization = current.customization.copy(
                                 swipePages = mode != null, pagerGestureMode = mode ?: current.customization.pagerGestureMode,
@@ -466,38 +629,88 @@ fun AppearancePage(
                         }
                     }
                     ThemeSettingSegment {
-                        Text("页面横滑切换首页、课表、消息等主页面。标准跟手随拖动移动；防误触横滑避让边缘与纵向滚动，松手后切换；轻快跟手用较短拖动距离切换、回弹更快。关闭后仍可点底栏。", fontSize = 12.sp, lineHeight = 18.sp)
-                    }
-                    ThemeSettingSegment {
-                        AppearanceToggle("预测性返回", "系统返回手势随手指预览主题页退出", current.customization.predictiveBack, !busy) {
+                        AppearanceToggle(AppI18n.s(R.string.i18n_main_0065), AppI18n.s(R.string.i18n_main_0066), current.customization.predictiveBack, !busy) {
                             current = current.copy(customization = current.customization.copy(predictiveBack = !current.customization.predictiveBack))
                         }
                     }
                     ThemeSettingSegment {
-                        AppearanceToggle("滑动关闭", "从页面左侧边缘向右滑动返回", current.customization.swipeDismiss, !busy) {
-                            current = current.copy(customization = current.customization.copy(swipeDismiss = !current.customization.swipeDismiss))
-                        }
+                        AppearanceToggle(AppI18n.s(R.string.i18n_data_0039), AppI18n.s(R.string.i18n_main_0069), current.reduceMotion, !busy) { current = current.copy(reduceMotion = !current.reduceMotion) }
                     }
                     ThemeSettingSegment {
-                        AppearanceToggle("减少动态", "保留状态变化，关闭位移和弹性", current.reduceMotion, !busy) { current = current.copy(reduceMotion = !current.reduceMotion) }
-                    }
-                    ThemeSettingSegment {
-                        AppearanceToggle("高对比显示", "增强文字对比，不关闭液态玻璃", current.highContrast, !busy) { current = current.copy(highContrast = !current.highContrast) }
-                    }
-                    ThemeSettingSegment {
-                        AppearanceToggle("减弱透明度", "使用实色承载层，保留所选材质", current.reduceTransparency, !busy) { current = current.copy(reduceTransparency = !current.reduceTransparency) }
+                        AppearanceToggle(AppI18n.s(R.string.i18n_data_0040), AppI18n.s(R.string.i18n_main_0072), current.reduceTransparency, !busy) { current = current.copy(reduceTransparency = !current.reduceTransparency) }
                     }
                     ThemeSettingSegment(last = true) {
-                        WanzaiTextButton("系统动画与无障碍设置", enabled = !busy, onClick = {
+                        WanzaiTextButton(AppI18n.s(R.string.i18n_main_0073), enabled = !busy, onClick = {
                             runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                                .onFailure { note = "系统设置暂时无法打开" }
+                                .onFailure { note = AppI18n.s(R.string.i18n_main_0074) }
                         })
                     }
 
                 }
             }
+            item(key = "glass-quality") {
+                LiquidGlassIntensityControl(
+                    selectedKey = current.customization.glassQuality,
+                    reduceTransparency = current.reduceTransparency,
+                    enabled = !busy,
+                    onSelect = { quality ->
+                        current = current.copy(
+                            glass = if (quality.isLiquidEnabled) "liquid" else "off",
+                            opacity = quality.defaultOpacity,
+                            customization = current.customization.copy(
+                                glassQuality = quality.key,
+                                topBlur = current.customization.topBlur.coerceAtLeast(14),
+                                navigationBlur = true,
+                            ),
+                        )
+                    },
+                )
+            }
             item(key = "restore-default") {
-                WanzaiTextButton("恢复默认主题", enabled = !busy, onClick = { confirmReset = true })
+                WanzaiTextButton(AppI18n.s(R.string.i18n_main_0075), enabled = !busy, onClick = { confirmReset = true })
+            }
+        }
+    }
+    }
+    if (isHeroFlying && previewReady) {
+        val origin = heroOriginBounds!!
+        val target = phoneBoundsInWindow!!
+        val host = hostWindowOffset!!
+        val targetWidthDp = with(density) { target.width.toDp() }
+        val targetHeightDp = with(density) { target.height.toDp() }
+        val phoneW = with(density) { themePreviewWidth(targetWidthDp.value).dp.toPx() }.coerceAtLeast(1f)
+        val phoneH = target.height.coerceAtLeast(1f)
+        val offsetX = with(density) { (target.left - host.x).toDp() }
+        val offsetY = with(density) { (target.top - host.y).toDp() }
+        val phoneFrameWidthDp = themePreviewWidth(targetWidthDp.value).dp
+        Box(
+            Modifier
+                .offset(x = offsetX, y = offsetY)
+                .size(targetWidthDp, targetHeightDp)
+                .graphicsLayer {
+                    val p = (heroScene?.progress?.invoke() ?: 1f).coerceIn(0f, 1f)
+                    scaleX = lerp(origin.width / phoneW, 1f, p)
+                    scaleY = lerp(origin.height / phoneH, 1f, p)
+                    translationX = ((origin.left + origin.width / 2f) - (target.left + target.width / 2f)) * (1f - p)
+                    translationY = ((origin.top + origin.height / 2f) - (target.top + target.height / 2f)) * (1f - p)
+                    alpha = if (closingHero) (p / 0.15f).coerceIn(0f, 1f) else 1f
+                },
+        ) {
+            PhoneThemePreview(elevated = false) { Preview() }
+            if (!closingHero) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(phoneFrameWidthDp, targetHeightDp)
+                        .graphicsLayer {
+                            val p = (heroScene?.progress?.invoke() ?: 1f).coerceIn(0f, 1f)
+                            alpha = (1f - p * 2.6f).coerceIn(0f, 1f)
+                        }
+                        .background(colors.surface, RoundedCornerShape(Dims.cardCorner)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BodyMark(MarkIcon.Appearance, tint = colors.onSurface, size = 34.dp)
+                }
             }
         }
     }
@@ -510,18 +723,26 @@ fun AppearancePage(
     androidx.compose.animation.AnimatedVisibility(
         visibleState = layoutVisibility,
         enter = if (motion.canMove) androidx.compose.animation.slideInHorizontally(
-            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 450f),
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = LAYOUT_SPRING_DAMPING, stiffness = LAYOUT_SPRING_STIFFNESS),
             initialOffsetX = { it },
         ) else androidx.compose.animation.EnterTransition.None,
-        exit = if (motion.canMove) androidx.compose.animation.slideOutHorizontally(
-            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 450f),
+        exit = if (motion.canMove && !skipLayoutExit) androidx.compose.animation.slideOutHorizontally(
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = LAYOUT_SPRING_DAMPING, stiffness = LAYOUT_SPRING_STIFFNESS),
             targetOffsetX = { it },
         ) else androidx.compose.animation.ExitTransition.None,
         modifier = Modifier.fillMaxSize(),
     ) {
-        Box(Modifier.fillMaxSize().background(colors.background)
+        Box(Modifier.fillMaxSize()
             .then(if (!layoutEditing) Modifier.semantics { hideFromAccessibility() } else Modifier)) {
-            HomeLayoutPage(onClose = { layoutEditing = false }, graph = graph)
+            HomeLayoutPage(
+                onClose = { layoutEditing = false },
+                onPredictiveClose = {
+                    skipLayoutExit = true
+                    layoutEditing = false
+                },
+                graph = graph,
+                enterSettled = layoutVisibility.currentState,
+            )
             if (!layoutEditing) {
                 // During exit the outgoing page must not take taps; the shield belongs above
                 // that page, never on AnimatedVisibility's stable/entering modifier.
@@ -531,50 +752,59 @@ fun AppearancePage(
             }
         }
     }
-    }
+    // The overlay keeps the original LazyColumn mounted and prevents source scrolling.
+    if (editing) Box(Modifier.matchParentSize().pointerInput(Unit) {
+        awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+    }.semantics { hideFromAccessibility() })
     if (editing) {
         val pending = editorEntry
-        val initial = if (pending == null) current else current.copy(sky = "album", container = "designed",
-            panX = pending.panX, panY = pending.panY, zoom = pending.zoom,
-            customization = current.customization.copy(cardImage = null, wallpaperRotation = 0))
+        val initial = if (pending == null) current else wallpaperEntryAppearance(current, pending)
         val preview = if (pending == null) editorImage ?: loaded else editorImage
-        if (pending == null || preview != null) WallpaperEditor(initial, preview, originBounds = editorOrigin,
-            sourceIsValid = { editorSource?.isValid() == true },
-            onCancel = { editing = false; editorEntry = null; editorImage = null; editorSource = null; editorOrigin = null },
+        if (pending == null || preview != null) WallpaperEditor(initial, preview,
+            transition = editorTransition,
+            onVisibilityChange = { editorVisible = it },
+            onReturnAppearance = { editorReturnAppearance.value = it },
+            sharedTransitionActive = { sharedScope.isTransitionActive },
+            previewModifier = if (editorSharedAllowed) with(sharedScope) {
+                Modifier.sharedElementWithCallerManagedVisibility(
+                    sharedContentState = rememberSharedContentState("wallpaper:$editorSharedKey"),
+                    visible = editorVisible,
+                    boundsTransform = BoundsTransform { _, _ -> GlasmioMotion.spring() },
+                    zIndexInOverlay = 2f,
+                )
+            } else Modifier,
+            onCancel = ::clearEditor,
             onDone = { edited ->
-                editing = false
-                editorSource = null
-                editorOrigin = null
-                editorEntry = null
-                editorImage = null
-                if (pending == null) {
-                    current = edited
-                    crop = crop.copy(panX = edited.panX, panY = edited.panY, zoom = edited.zoom)
-                } else {
-                    busy = true
-                    scope.launch {
-                        try {
-                            val applied = pending.copy(panX = edited.panX, panY = edited.panY, zoom = edited.zoom)
-                            library.apply(applied)
-                            selected = applied; crop = applied
+                val selectedEntry = selected
+                closeEditorForSave()
+                busy = true
+                scope.launch {
+                    try {
+                        commitWallpaperEdit(pending, selectedEntry, edited, persistEntry = { library.apply(it) }) { applied ->
+                            if (applied != null) {
+                                selected = applied; crop = applied
+                                entries = entries.map { if (it.id == applied.id) applied else it }
+                            } else crop = crop.copy(panX = edited.panX, panY = edited.panY, zoom = edited.zoom)
                             current = edited
-                            entries = library.entries()
-                            note = "已应用首页壁纸"
-                        } catch (cancel: CancellationException) { throw cancel }
-                        catch (_: Exception) { note = "应用失败，原壁纸与设置保留" }
-                        finally { busy = false }
-                    }
+                            clearEditorReturnState()
+                            if (applied != null) note = AppI18n.s(R.string.i18n_main_0076)
+                        }
+                    } catch (cancel: CancellationException) { throw cancel }
+                    catch (_: Exception) { note = AppI18n.s(R.string.i18n_main_0077) }
+                    finally { clearEditorReturnState(); busy = false }
                 }
             })
+    }
+    }
     }
     WanzaiOverlayDialog(
         show = pendingRemoval != null,
         onDismissRequest = { if (!busy) pendingRemoval = null },
-        title = "删除这张壁纸？",
-        summary = "仅删除本应用图库中的副本，不删除相册原图；已应用的首页壁纸仍然保留。",
+        title = AppI18n.s(R.string.i18n_main_0078),
+        summary = AppI18n.s(R.string.i18n_main_0079),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WanzaiTextButton("取消", onClick = { pendingRemoval = null }, enabled = !busy, modifier = Modifier.weight(1f))
+            WanzaiTextButton(AppI18n.s(R.string.action_cancel), onClick = { pendingRemoval = null }, enabled = !busy, modifier = Modifier.weight(1f))
             WanzaiButton(onClick = {
                 val entry = pendingRemoval ?: return@WanzaiButton
                 if (busy) return@WanzaiButton
@@ -582,15 +812,15 @@ fun AppearancePage(
                 scope.launch {
                     try {
                         entries = library.remove(entry)
-                        if (selected?.id == entry.id) selected = null
                         wallpaperSources.remove(entry.id)
+                        if (selected?.id == entry.id) selected = null
                         pendingRemoval = null
-                        note = "已从壁纸库删除，当前首页壁纸保留"
+                        note = AppI18n.s(R.string.i18n_main_0080)
                     } catch (cancel: CancellationException) { throw cancel }
-                    catch (_: Exception) { note = "删除失败，请重试" }
+                    catch (_: Exception) { note = AppI18n.s(R.string.i18n_main_0081) }
                     finally { busy = false }
                 }
-            }, enabled = !busy, prominent = true, modifier = Modifier.weight(1f)) { Text("删除") }
+            }, enabled = !busy, prominent = true, modifier = Modifier.weight(1f)) { Text(AppI18n.s(R.string.i18n_main_0082)) }
         }
     }
     // 原来是 material3 的 AlertDialog + TextButton：白底、直角、Material 蓝字，在这套
@@ -601,41 +831,93 @@ fun AppearancePage(
     WanzaiOverlayDialog(
         show = confirmReset,
         onDismissRequest = { confirmReset = false },
-        title = "恢复默认外观？",
-        summary = "立即恢复默认外观。图库、账号和学习数据保留。",
+        title = AppI18n.s(R.string.i18n_main_0083),
+        summary = AppI18n.s(R.string.i18n_main_0084),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // 危险操作不能和「取消」长一个样：两个都是灰字按钮时，读者要靠读文字才分得清
             // 哪个是确认，误触代价是整份外观设置被清掉。确认键走实心主色（prominent）。
-            WanzaiTextButton(text = "取消", onClick = { confirmReset = false },
+            WanzaiTextButton(text = AppI18n.s(R.string.action_cancel), onClick = { confirmReset = false },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp))
-            WanzaiButton(
+            WanzaiTextButton(
+                text = AppI18n.s(R.string.i18n_main_0085), tonal = true,
                 onClick = {
                     current = AppearanceSettings(); selected = null; crop = WallpaperEntry("preview", 0f, 0f, 1f)
                     confirmReset = false
                 },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                prominent = true,
-            ) { Text("恢复默认") }
+            )
         }
     }
 }
 
 @Composable
 private fun VisualChoice(label: String, detail: String, selected: Boolean, enabled: Boolean, modifier: Modifier,
-    sample: @Composable BoxScope.() -> Unit, sampleModifier: Modifier = Modifier, onClick: () -> Unit) {
+    sampleHeight: androidx.compose.ui.unit.Dp = 64.dp, sample: @Composable BoxScope.() -> Unit, sampleModifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    WanzaiButton(onClick = onClick, enabled = enabled,
-        modifier = modifier.semantics { this.selected = selected; role = Role.RadioButton }) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(Dims.wallpaperTileCorner)).then(sampleModifier), content = sample)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dims.chipCorner))
-                .background(if (selected) colors.primaryContainer else Color.Transparent).padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(label + if (selected) " ✓" else "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (selected) colors.onPrimaryContainer else colors.onSurface)
-                Text(detail, fontSize = Type.caption, lineHeight = 15.sp, color = colors.onSurfaceVariantSummary)
-            }
+    val shape = RoundedCornerShape(Dims.cardCorner)
+    Column(
+        modifier = modifier.clip(shape).background(colors.surface, shape)
+            .border(1.dp, if (selected) colors.primary else colors.dividerLine, shape)
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(sampleHeight).then(sampleModifier).clip(RoundedCornerShape(Dims.wallpaperTileCorner)), content = sample)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dims.chipCorner))
+            .background(if (selected) colors.primaryContainer else Color.Transparent).padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label + if (selected) " ✓" else "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = if (selected) colors.onPrimaryContainer else colors.onSurface)
+            if (detail.isNotBlank()) Text(detail, fontSize = Type.caption, lineHeight = 15.sp, color = colors.onSurfaceVariantSummary)
+        }
+    }
+}
+
+/**
+ * 概览里的壁纸入口收成一行：左边 44dp 迷你缩略图，中间标题 + 一句说明，行尾一枚指向右的箭头。
+ *
+ * VisualChoice 是给「可勾选的壁纸/主题选项」用的，它的图区固定 64dp 满宽，摆进概览就成了
+ * 第二张和上面真机预览重复的大图（业主复审意见 2）。这里只是通往编辑器的入口，不是选项，
+ * 所以不画选中态；[thumbnailModifier] 仍然挂着 overview-wallpaper 的共享转场源，
+ * 点开时照样能从小图长成编辑器大图。
+ */
+@Composable
+private fun WallpaperEntryRow(
+    label: String,
+    detail: String,
+    enabled: Boolean,
+    thumbnail: @Composable BoxScope.() -> Unit,
+    thumbnailModifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(Dims.cardCorner)
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(shape).background(colors.surface, shape)
+            .border(1.dp, colors.dividerLine, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(44.dp).then(thumbnailModifier).clip(RoundedCornerShape(Dims.wallpaperTileCorner)),
+            content = thumbnail,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariantSummary)
+            if (detail.isNotBlank()) Text(detail, fontSize = Type.caption, lineHeight = 15.sp, color = colors.onSurfaceVariantSummary)
+        }
+        Canvas(Modifier.size(16.dp).graphicsLayer { alpha = if (enabled) 1f else .38f }) {
+            val tint = colors.onSurfaceVariantSummary
+            val width = 1.6.dp.toPx()
+            drawLine(tint, Offset(size.width * .34f, size.height * .22f), Offset(size.width * .66f, size.height * .5f),
+                width, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(tint, Offset(size.width * .66f, size.height * .5f), Offset(size.width * .34f, size.height * .78f),
+                width, androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
@@ -709,7 +991,7 @@ internal fun AppearanceSectionHeader(
         title = title,
         subtitle = summary,
         modifier = Modifier.clip(shape).background(colors.surface).semantics {
-            stateDescription = if (expanded) "已展开" else "已折叠"
+            stateDescription = if (expanded) AppI18n.s(R.string.i18n_main_0086) else AppI18n.s(R.string.i18n_main_0087)
         },
         onClick = toggle.takeIf { enabled },
         // 箭头是固定 20dp 的图标尾件：mini 屏 347dp + 1.15 倍字号会把它挤到副标题下面，
@@ -763,9 +1045,12 @@ private fun AppearanceSection(title: String, last: Boolean = true, content: @Com
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun WallpaperThumbnail(library: WallpaperLibrary, entry: WallpaperEntry, selected: Boolean, enabled: Boolean,
-    managing: Boolean = false, modifier: Modifier = Modifier, onLongPress: () -> Unit = {}, onClick: () -> Unit) {
+    managing: Boolean = false, enterSettled: Boolean = true, appearance: AppearanceSettings, returnAppearance: State<AppearanceSettings?>? = null,
+    modifier: Modifier = Modifier,
+    imageModifier: Modifier = Modifier, onLongPress: () -> Unit = {}, onClick: () -> Unit) {
     var image by remember(library, entry.id) { mutableStateOf<LoadedWallpaper?>(null) }
-    LaunchedEffect(library, entry.id) {
+    LaunchedEffect(enterSettled, library, entry.id) {
+        if (!enterSettled) return@LaunchedEffect
         try {
             val decoded = loadWallpaper(library.file(entry), 180, 240, WallpaperBudget(80_000, 320_000))
             currentCoroutineContext().ensureActive()
@@ -811,15 +1096,19 @@ private fun WallpaperThumbnail(library: WallpaperLibrary, entry: WallpaperEntry,
                 }
             })
         .pressSpring(interaction)) {
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Dims.cardCorner))) {
-            image?.let { Image(it.bitmap, "壁纸", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(imageModifier).clip(RoundedCornerShape(Dims.wallpaperTileCorner))) {
+                image?.let { loaded ->
+                    WallpaperSourceCanvas(appearance, loaded, returnAppearance, Modifier.fillMaxSize())
+                }
+            }
             if (selected) Text("✓", color = colors.primary, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(colors.surface, RoundedCornerShape(Dims.chipCorner)).padding(4.dp))
             if (managing) {
                 val removeInteraction = remember(entry.id) { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(Modifier.align(Alignment.TopStart).padding(6.dp)
                     .background(colors.error, RoundedCornerShape(Dims.chipCorner))
                     .clickable(interactionSource = removeInteraction, indication = null, role = Role.Button, onClick = onClick)
-                    .pressSpring(removeInteraction).semantics { contentDescription = "删除壁纸 ${entry.id}" }
+                    .pressSpring(removeInteraction).semantics { contentDescription = AppI18n.f(R.string.i18n_main_0088, entry.id) }
                     .padding(horizontal = 7.dp, vertical = 2.dp)) {
                     Text("−", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -829,8 +1118,8 @@ private fun WallpaperThumbnail(library: WallpaperLibrary, entry: WallpaperEntry,
 }
 
 @Composable
-private fun AppearanceSlider(label: String, value: Int, max: Int, onChange: (Int) -> Unit, onPreview: (Int) -> Unit = {}) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(label, fontSize = 13.sp); ValueSlider(value, max, true, onChange) }
+private fun AppearanceSlider(label: String, value: Int, max: Int, onChange: (Int) -> Unit, onPreview: (Int) -> Unit = {}, displayValue: ((Int) -> String)? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(label, fontSize = 13.sp); ValueSlider(value, max, false, onChange, onPreview, formatValue = displayValue) }
 }
 
 /**
@@ -846,7 +1135,7 @@ private fun AppearanceSlider(label: String, value: Int, max: Int, onChange: (Int
  * 现在会保留最后拖动到的值。这个差异只在这类边界手势下出现，且用户看得见数值本身。
  */
 @Composable
-internal fun ValueSlider(value: Int, max: Int, percent: Boolean = false, onChange: (Int) -> Unit, onPreview: (Int) -> Unit = {}) {
+internal fun ValueSlider(value: Int, max: Int, percent: Boolean = false, onChange: (Int) -> Unit, onPreview: (Int) -> Unit = {}, enabled: Boolean = true, formatValue: ((Int) -> String)? = null) {
     val latestChange by rememberUpdatedState(onChange)
     val latestPreview by rememberUpdatedState(onPreview)
     // vendor 滑杆自己维护拖动中的临时值，这里只记最后一次，松手时落盘。
@@ -858,8 +1147,9 @@ internal fun ValueSlider(value: Int, max: Int, percent: Boolean = false, onChang
             max = max,
             onValueChange = { next -> latest = next; latestPreview(next) },
             onValueChangeFinished = { latestChange(latest) },
+            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
-        Text(if (percent) "$latest%" else latest.toString(), modifier = Modifier.width(42.dp), fontSize = 12.sp)
+        Text(formatValue?.invoke(latest) ?: if (percent) "$latest%" else latest.toString(), modifier = Modifier.width(42.dp), fontSize = 12.sp)
     }
 }

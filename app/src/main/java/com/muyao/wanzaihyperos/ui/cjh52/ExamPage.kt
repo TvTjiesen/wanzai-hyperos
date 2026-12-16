@@ -27,6 +27,8 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 我的考試（B3）。
@@ -81,21 +83,24 @@ fun ExamPage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "我的考试",
+        title = AppI18n.s(R.string.i18n_demo_0009),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "exam-hero") {
                     CjhHero(
-                        eyebrow = "CJH52 / 学生服务",
-                        title = "我的考试",
-                        sub = "独立于教务与学在城院的原生阅读入口。",
+                        eyebrow = AppI18n.s(R.string.i18n_cjh_0011),
+                        title = AppI18n.s(R.string.i18n_demo_0009),
+                        sub = AppI18n.s(R.string.i18n_cjh_0012),
                     )
                 }
                 item(key = "exam-stale") { CjhStaleNotice(pageState) }
@@ -105,8 +110,8 @@ fun ExamPage(
                     // 這裡的值必須是「讀不到」而不是「沒有」——
                     // 空表 + 未核實欄位，最誠實的說法就是「尚未公布」。
                     item(key = "exam-pending") {
-                        CjhKvRow(label = "原始项目", value = "—")
-                        CjhKvRow(label = "原始状态", value = "尚未公布")
+                        CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0023), value = "—")
+                        CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0024), value = AppI18n.s(R.string.i18n_data_tron_0093))
                     }
                     item(key = "exam-state") {
                         StatePlaceholder(
@@ -114,22 +119,22 @@ fun ExamPage(
                             // 失敗/離線/過期由占位自己講，這裡不搶話；
                             // 只有真空（接口確實回了一張空表）才補一句話。
                             detail = if (pageState == PageState.Empty) {
-                                "接口这次没有返回考试记录，也没有可确认的字段。"
+                                AppI18n.s(R.string.i18n_cjh_0025)
                             } else {
                                 null
                             },
                             onAction = onFallbackToWeb,
-                            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+                            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
                         )
                     }
                 } else {
                     item(key = "exam-heading") {
                         MarkedHeading(
-                            text = "考试安排",
+                            text = AppI18n.s(R.string.i18n_demo_0010),
                             icon = MarkIcon.Clock,
                             trailing = {
                                 Text(
-                                    text = "共 ${exams.size} 场",
+                                    text = AppI18n.f(R.string.i18n_cjh_0026, exams.size),
                                     // 会变的计数走等宽数字，数字宽度一变整行会左右跳（#41）。
                                     style = TextStyle(fontFeatureSettings = Type.tabular),
                                     fontSize = Type.caption,
@@ -142,23 +147,19 @@ fun ExamPage(
                 }
 
                 item(key = "exam-note") {
-                    // ★ 誠實標註：這一頁的欄位還沒核實過。稿 `cjhExams.png` 的說明條逐字照抄。
-                    //   「指路」那句 2026-11-08 修過：原文寫「請點右上『改用網頁版』」，
-                    //   而右上從來只有一顆刷新鈕 —— 指路指到一個不存在的按鈕，比不指路更糟。
                     CjhNotice(
-                        text = "当前已读证据未核实全部考试字段。这里不杜撰时间、考场、座位；" +
-                            "完整原始字段请进入原站。",
+                        text = AppI18n.s(R.string.i18n_cjh_0027),
                     )
                 }
                 item(key = "exam-origin") {
                     CjhOriginSection(
-                        webLabel = "我的考试完整网页版",
+                        webLabel = AppI18n.s(R.string.i18n_cjh_0028),
                         onOpenWeb = onFallbackToWeb,
                         onRefresh = refresh,
                         onOpenDirectory = onOpenDirectory,
                     )
                 }
-                item(key = "exam-source") { CjhSourceCaption("CJH52 接口") }
+                item(key = "exam-source") { CjhSourceCaption(AppI18n.s(R.string.i18n_cjh_0015)) }
             }
         }
     }
@@ -174,12 +175,12 @@ fun ExamPage(
 @Composable
 private fun ExamRow(exam: Cjh52Exam) {
     CjhRowItem(
-        title = exam.title ?: "（无法显示的考试条目）",
+        title = exam.title ?: AppI18n.s(R.string.i18n_cjh_0029),
         icon = MarkIcon.Clock,
         meta = if (exam.raw.isEmpty()) {
-            "服务端没有给出任何栏位"
+            AppI18n.s(R.string.i18n_cjh_0030)
         } else {
-            "服务端栏位：" + exam.raw.keys.joinToString(", ")
+            AppI18n.s(R.string.i18n_cjh_0031) + exam.raw.keys.joinToString(", ")
         },
         bodyMaxLines = 3,
     )

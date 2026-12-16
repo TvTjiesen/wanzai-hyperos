@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /** Shared, request-scoped toast state. It deliberately never reports success: BusyTracker only
  * knows that tracked work ended, not whether any response was successful or useful. */
@@ -27,7 +29,7 @@ class RefreshToastController(
                     delay(showDelayMs)
                     if (busy.value > 0) {
                         lastShownAt = nowMs()
-                        _message.value = "正在更新 · 保留已有内容"
+                        _message.value = AppI18n.s(R.string.i18n_app_0025)
                     }
                 } else if (!active && _message.value != null) {
                     delay(hideDelayMs)

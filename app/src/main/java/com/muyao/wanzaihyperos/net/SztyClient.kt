@@ -21,6 +21,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **数智体育**（`ty.hzcu.edu.cn`）的只读客户端。
@@ -118,7 +120,7 @@ class SztyClient(
                 statusCode = raw.statusCode,
                 requestUri = raw.requestUri,
                 summary = if (raw.statusCode == 500) {
-                    "$context：服务端把这当成服务器错误回了 500（实测=这次请求少参数）"
+                    AppI18n.f(R.string.i18n_net_0037, context)
                 } else {
                     Redaction.responseSummary(raw.body)
                 },
@@ -127,7 +129,7 @@ class SztyClient(
 
         val root = runCatching { Json.parseToJsonElement(raw.body) }.getOrNull() as? JsonObject
             ?: throw HzcuException.Parse(
-                "$context：服务端回的不是 JSON",
+                AppI18n.f(R.string.i18n_net_0038, context),
                 Redaction.responseSummary(raw.body),
             )
 
@@ -136,13 +138,13 @@ class SztyClient(
 
         if (code == CODE_TOKEN_EXPIRED || code == CODE_KICKED) {
             throw HzcuException.LoginExpired(
-                "$context：token 已经不能用了" + if (message == null) "" else "（$message）",
+                AppI18n.f(R.string.i18n_net_0039, context) + if (message == null) "" else "（$message）",
             )
         }
         if (code != CODE_OK) {
             throw HzcuException.Api(
                 code = code ?: raw.statusCode,
-                message = message ?: "$context：服务端没说话",
+                message = message ?: AppI18n.f(R.string.i18n_net_0040, context),
             )
         }
         return root["obj"]
@@ -185,7 +187,7 @@ class SztyClient(
             } catch (error: HzcuException) {
                 throw error
             } catch (error: java.io.IOException) {
-                throw HzcuException.Transport("$context：连不上数智体育", cause = error)
+                throw HzcuException.Transport(AppI18n.f(R.string.i18n_net_0041, context), cause = error)
             }
         }
     }
@@ -200,15 +202,15 @@ class SztyClient(
 
     /** 体测成绩（按学年倒序）。 */
     suspend fun fitness(token: String, userId: Int): JsonElement? =
-        query(token, "/tyapi/mobile/health/getMyGrade", buildJsonObject { put("userId", userId) }, "体测")
+        query(token, "/tyapi/mobile/health/getMyGrade", buildJsonObject { put("userId", userId) }, AppI18n.s(R.string.i18n_net_0042))
 
     /** 校园跑 + 课外锻炼的学期汇总（服务端这一条不认 userId，靠 token 就行）。 */
     suspend fun runSummary(token: String): JsonElement? =
-        query(token, "/tyapi/mobile/exerciseRecord/getSemesterExerciseList", buildJsonObject { }, "校园跑")
+        query(token, "/tyapi/mobile/exerciseRecord/getSemesterExerciseList", buildJsonObject { }, AppI18n.s(R.string.i18n_data_0061))
 
     /** 学期清单，取 termId 最大的那个当当前学期。 */
     suspend fun currentTermId(token: String, userId: Int): JsonElement? =
-        query(token, "/tyapi/mobile/exerciseRecord/getAssessmentYears", buildJsonObject { put("userId", userId) }, "学期")
+        query(token, "/tyapi/mobile/exerciseRecord/getAssessmentYears", buildJsonObject { put("userId", userId) }, AppI18n.s(R.string.i18n_data_0146))
 
     /** 体育课班级。 */
     suspend fun peClass(token: String, userId: Int, termId: Int): JsonElement? =
@@ -219,7 +221,7 @@ class SztyClient(
                 put("termId", termId)
                 put("userId", userId)
             },
-            "体育课",
+            AppI18n.s(R.string.i18n_data_0147),
         )
 
     /** 逐次课的签到记录。 */
@@ -231,7 +233,7 @@ class SztyClient(
                 put("userId", userId)
                 put("eduClassId", eduClassId)
             },
-            "签到记录",
+            AppI18n.s(R.string.i18n_data_0148),
         )
 
     /** 签到汇总（已签到 / 迟到 / 请假 / 旷课）。 */
@@ -243,6 +245,6 @@ class SztyClient(
                 put("userId", userId)
                 put("eduClassId", eduClassId)
             },
-            "签到汇总",
+            AppI18n.s(R.string.i18n_data_0149),
         )
 }

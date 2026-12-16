@@ -1,10 +1,14 @@
 package com.muyao.wanzaihyperos.ui.design.ai
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,6 +48,51 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal val LocalAiBallTipBounds = staticCompositionLocalOf<Rect?> { null }
+
+/**
+ * A page-owned handoff for the status panel that takes over the ball's long press.
+ *
+ * Null (the default everywhere except Home) keeps the ball's own lightweight [AiBallStatusTooltip]
+ * and its `Popup`. When Home can afford the liquid morph it passes this object and the ball only
+ * reports the facts the native surface needs: the real screen bounds, whether the hold is still
+ * down, and the sentence the page would otherwise have shown.
+ *
+ * The setters are module-internal on purpose: the ball is the single writer, the page the single
+ * reader. Writing from the page would make "is the hold still down" ambiguous and could leave the
+ * glass panel hanging after the finger has already lifted.
+ */
+@Stable
+class AiBallStatusTipHost {
+    var isHeld by mutableStateOf(false)
+        internal set
+    var screenBounds by mutableStateOf<Rect?>(null)
+        internal set
+    var description by mutableStateOf("")
+        internal set
+
+    /** Called when the host is switched off mid-gesture (glass mode / motion switched off). */
+    internal fun reset() {
+        isHeld = false
+        screenBounds = null
+    }
+}
+
+/** The ball's visual rect in screen coordinates; the liquid source lobe is built from it. */
+internal fun aiBallSourceScreenBounds(view: View, coordinates: LayoutCoordinates?): Rect? {
+    if (coordinates == null || !coordinates.isAttached || !view.isAttachedToWindow) return null
+    return runCatching {
+        val screen = IntArray(2)
+        val window = IntArray(2)
+        view.getLocationOnScreen(screen)
+        view.getLocationInWindow(window)
+        coordinates.boundsInWindow().translate(
+            Offset((screen[0] - window[0]).toFloat(), (screen[1] - window[1]).toFloat()),
+        )
+    }.getOrNull()?.takeIf { bounds ->
+        bounds.width > 0f && bounds.height > 0f &&
+            listOf(bounds.left, bounds.top, bounds.right, bounds.bottom).all { it.isFinite() }
+    }
+}
 
 internal object AiBallDrag {
     const val HOLD_MS = 450L
@@ -86,7 +135,7 @@ internal class AiBallTipPosition(
 }
 
 @Composable
-internal fun AiBallStatusTooltip(text: String, alpha: Float) {
+internal fun AiBallStatusTooltip(text: String, progress: () -> Float) {
     val density = LocalDensity.current
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
     val window = LocalWindowInfo.current.containerSize
@@ -94,14 +143,12 @@ internal fun AiBallStatusTooltip(text: String, alpha: Float) {
     val initialWindow = remember { window }
     val initialOrientation = remember { configuration.orientation }
     val initialFontScale = remember { configuration.fontScale }
-    var sourceInvalid by remember { mutableStateOf(false) }
     val viewport = Rect(0f, 0f, window.width.toFloat(), window.height.toFloat())
     val ball = LocalAiBallTipBounds.current?.takeIf { motionSourceVisible(it, viewport) }
-    val usable = !sourceInvalid && ball != null && configuration.fontScale == initialFontScale &&
+    val configurationMatches = configuration.fontScale == initialFontScale &&
         motionWindowMatches(initialWindow, window, initialOrientation, configuration.orientation)
-    LaunchedEffect(usable) { if (!usable) sourceInvalid = true }
+    val usable = configurationMatches && ball != null
     val morphing = motion.canMove && !motion.highContrast && usable
-    val progress = if (morphing) alpha.coerceIn(0f, 1f) else 1f
     // This small local window includes the source cap; it never allocates a screen-sized layer.
     val gutter = if (morphing) with(density) { ceil(ball!!.height + 8.dp.toPx()).toInt() + 1 } else 0
     var origin by remember { mutableStateOf<IntOffset?>(null) }
@@ -114,15 +161,17 @@ internal fun AiBallStatusTooltip(text: String, alpha: Float) {
     val gutterDp = with(density) { gutter.toDp() }
     Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false, clippingEnabled = true)) {
         Box(Modifier.widthIn(max = 240.dp).drawWithContent {
+            val alpha = progress().coerceIn(0f, 1f)
+            val frameProgress = if (morphing) alpha else 1f
             val target = AiTipRect(0f, gutter.toFloat(), size.width, size.height - gutter)
             val localBall = origin?.let { at -> ball?.let {
                 AiTipRect(it.left - at.x, it.top - at.y, it.right - at.x, it.bottom - at.y)
             } }?.takeIf { it.left >= 0f && it.top >= 0f && it.right <= size.width && it.bottom <= size.height }
-            val body = if (morphing && localBall != null) aiTipBody(localBall, target, progress) ?: target else target
+            val body = if (morphing && localBall != null) aiTipBody(localBall, target, frameProgress) ?: target else target
             val radius = min(24.dp.toPx(), min(body.width, body.height) / 2f)
-            val opacity = alpha.coerceIn(0f, 1f)
+            val opacity = alpha
             if (morphing && localBall != null) {
-                aiTipNeck(localBall, body, progress, radius)?.let { neck ->
+                aiTipNeck(localBall, body, frameProgress, radius)?.let { neck ->
                     neckPath.rewind()
                     neckPath.moveTo(neck.sourceLeft.x, neck.sourceLeft.y)
                     neckPath.cubicTo(neck.sourceLeftControl.x, neck.sourceLeftControl.y,
@@ -143,7 +192,8 @@ internal fun AiBallStatusTooltip(text: String, alpha: Float) {
             drawContent()
         }.padding(vertical = gutterDp)) {
             Box(Modifier.graphicsLayer {
-                this.alpha = if (morphing) ((progress - .6f) / .4f).coerceIn(0f, 1f) else alpha.coerceIn(0f, 1f)
+                val frameProgress = progress().coerceIn(0f, 1f)
+                this.alpha = if (morphing) ((frameProgress - .6f) / .4f).coerceIn(0f, 1f) else frameProgress
             }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(text = text, color = colors.onSurface, style = MiuixTheme.textStyles.footnote1,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

@@ -62,7 +62,8 @@ class WallpaperTileGuardTest {
     @Test
     fun `相册格画出存过的那张，而不是只在选中时画`() {
         val body = bodyOf(code(), "private fun WallpaperThumbnail(")
-        assertTrue("缩略图必须把图字节画出来", "image?.let { Image(it.bitmap" in body)
+        assertTrue("缩略图必须画出已解码图片", "image?.let { loaded ->" in body)
+        assertTrue("共享转场两端必须复用同一壁纸渲染器", "WallpaperSourceCanvas(appearance, loaded, returnAppearance, Modifier.fillMaxSize())" in body)
         assertFalse(
             "缩略图不能要求「并且被选中」才画，非选中档会退化成空框",
             Regex("""image\s*!=\s*null\s*&&\s*selected""").containsMatchIn(body),

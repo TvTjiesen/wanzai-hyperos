@@ -141,7 +141,6 @@ class HomePreviewActivity : ComponentActivity() {
                 slots.isEmpty() -> JwVerdict.SETTLED_EMPTY
                 else -> JwVerdict.HAS_SLOTS
             },
-            tronSlots = emptyList(),
         )
         val todaySlots = slotPick.slots
             .filter { it.dayOfWeek == now.dayOfWeek.value && it.activeIn(week) }

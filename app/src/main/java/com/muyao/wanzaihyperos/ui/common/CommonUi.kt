@@ -35,6 +35,7 @@ import com.muyao.wanzaihyperos.data.PortalApp
 import com.muyao.wanzaihyperos.ui.design.AppCard
 import com.muyao.wanzaihyperos.ui.design.DelayedLoading
 import com.muyao.wanzaihyperos.ui.design.Dims
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「展示用数据」显式标注条。
@@ -45,7 +46,7 @@ import com.muyao.wanzaihyperos.ui.design.Dims
  */
 @Composable
 fun DemoBanner(
-    text: String = "A1 展示版：以下内容为示例数据，尚未接入学校接口",
+    text: String = AppI18n.s(R.string.i18n_ui_0027),
     modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -269,21 +270,19 @@ private fun detailFor(state: PageState): String {
 }
 
 fun listStateDescription(subject: String, state: com.muyao.wanzaihyperos.data.ListState<*>): String = when (state) {
-    is com.muyao.wanzaihyperos.data.ListState.FirstLoad -> "$subject 结果未取得，不代表没有记录。"
-    is com.muyao.wanzaihyperos.data.ListState.SessionExpired -> "$subject 登录失效，需重新登录；不是空结果。"
-    is com.muyao.wanzaihyperos.data.ListState.Failed -> "$subject 读取失败，结果未知，请重试。"
+    is com.muyao.wanzaihyperos.data.ListState.FirstLoad -> AppI18n.f(R.string.i18n_ui_0028, subject)
+    is com.muyao.wanzaihyperos.data.ListState.SessionExpired -> AppI18n.f(R.string.i18n_ui_0029, subject)
+    is com.muyao.wanzaihyperos.data.ListState.Failed -> AppI18n.f(R.string.i18n_ui_0030, subject)
     is com.muyao.wanzaihyperos.data.ListState.Empty -> when {
-        state.meta.refreshing -> "$subject 上次为空，正在刷新；新结果未确认。"
-        state.meta.lastRefreshError != null -> "$subject 刷新失败，保留上次空结果。"
-        state.meta.stale -> "$subject 保留上次空结果，新鲜度未确认。"
-        else -> "$subject 已确认空结果，不是读取失败。"
+        state.meta.refreshing -> AppI18n.f(R.string.i18n_ui_0031, subject)
+        state.meta.lastRefreshError != null -> AppI18n.f(R.string.i18n_ui_0032, subject)
+        else -> AppI18n.f(R.string.i18n_ui_0033, subject)
     }
     is com.muyao.wanzaihyperos.data.ListState.Content -> when {
-        state.meta.refreshing -> "$subject 正在刷新，仍显示已有内容。"
-        state.meta.lastRefreshError != null -> "$subject 刷新失败，仍保留旧内容。"
-        state.meta.stale -> "$subject 显示旧内容，新鲜度未确认。"
-        state.meta.loadingMore -> "$subject 正在读取下一页，清单未完整。"
-        else -> "$subject 已有可显示内容。"
+        state.meta.refreshing -> AppI18n.f(R.string.i18n_ui_0031, subject)
+        state.meta.lastRefreshError != null -> AppI18n.f(R.string.i18n_ui_0032, subject)
+        state.meta.loadingMore -> AppI18n.s(R.string.i18n_ui_0034)
+        else -> AppI18n.f(R.string.i18n_ui_0035, subject)
     }
 }
 
@@ -344,7 +343,7 @@ fun AppRow(
             }
             if (app.needsCampusNetwork) {
                 Text(
-                    text = "校园网",
+                    text = AppI18n.s(R.string.i18n_ui_0036),
                     style = MiuixTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariantActions,
                     fontWeight = FontWeight.Normal,

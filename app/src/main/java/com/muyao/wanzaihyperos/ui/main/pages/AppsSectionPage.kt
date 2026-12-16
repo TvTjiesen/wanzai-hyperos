@@ -10,6 +10,7 @@ import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.muyao.wanzaihyperos.ui.design.pressScaleFeedback
 import com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance
 import com.muyao.wanzaihyperos.ui.design.springListEntrance
 import androidx.compose.runtime.Composable
@@ -66,6 +68,8 @@ import com.muyao.wanzaihyperos.data.portal.PortalParsers
 import com.muyao.wanzaihyperos.data.portal.toUiApp
 import com.muyao.wanzaihyperos.net.HzcuEndpoints
 import com.muyao.wanzaihyperos.ui.design.AppCard
+import com.muyao.wanzaihyperos.nav.HomeMorphState
+import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.ui.design.BodyMark
 import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.Mark
@@ -78,6 +82,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **应用板块**：把「原生应用」与「网页服务」分开放。
@@ -101,13 +106,8 @@ fun AppsSectionPage(
     onOpenSearch: () -> Unit,
     /** 全局扫一扫：搜索行右边那颗方形钮。扫到网址开网页，扫到签到码带去签到页。 */
     onOpenScan: () -> Unit = {},
-    // 「整理」全页只有一颗，在「常用」区块行的行尾（见 [AppsTidyButton]）。
-    //
-    // 2026-11-08 改判：原来这里写着「板上它是顶栏那颗（`.topbar .meta .tidybtn`），由壳画」
-    // —— 那是把板面读错了。v2.1 的 `screens/apps.png` 里顶栏只有「应用 + 搜索钮」，
-    // 「整理」在「常用」标题行的右侧。照旧注释做，真机上就出现了两颗「整理」。
-    // 现在壳里那颗已经删掉，改由本页的区块行动作承担。
     modifier: Modifier = Modifier,
+    morphState: HomeMorphState? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -165,14 +165,7 @@ fun AppsSectionPage(
     // ── 英雄区副行（设计稿 v2.1：「79 个来源入口 · 原生与网页分开」）──────────
     // 数字全部来自真实清单，一条都不编。清单还没到就是空串，
     // [LargeTitle] 会走 `subtitle.isEmpty()` 分支把副行整行省掉。
-    val heroApps = (catalogState as? ListState.Content)
-        ?.items.orEmpty().flatMap { it.apps }.distinctBy { it.id }.map { it.toUiApp() }
-    val heroNative = heroApps.count { isNativeApp(it) }
-    val heroSubtitle = if (heroApps.isEmpty()) {
-        ""
-    } else {
-        "${heroApps.size} 个来源入口 · 原生 $heroNative / 网页 ${heroApps.size - heroNative}"
-    }
+    val heroSubtitle = ""
 
     LazyColumn(
         state = pilot.listState,
@@ -193,11 +186,10 @@ fun AppsSectionPage(
             pilot = pilot,
             leading = { AiBall(
                 state = ballState, diameter = AiBall.DIAMETER_PAGE, hitSlop = AiBall.INLINE_SLOP, announceArrival = true,
-                stateDescription = com.muyao.wanzaihyperos.ui.common.listStateDescription("应用清单", catalogState) +
-                    if (heroSubtitle.isNotEmpty()) "\n$heroSubtitle；入口可见不等于业务系统在线。" else "",
+                stateDescription = com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_main_0089), catalogState),
             ) },
-            kicker = "校园服务",
-            heroTitle = "校园集合",
+            kicker = "",
+            heroTitle = AppI18n.s(R.string.i18n_main_0090),
             subtitle = heroSubtitle,
             divider = true,
         )
@@ -210,14 +202,16 @@ fun AppsSectionPage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SearchEntry(onClick = onOpenSearch, modifier = Modifier.weight(1f))
                 Spacer(Modifier.size(8.dp))
-                ScanEntry(onClick = onOpenScan)
+                Box(Modifier.homeMorphSource("apps-scan", morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(10.6f))) {
+                    ScanEntry(onClick = onOpenScan)
+                }
             }
         }
 
         when (val s = catalogState) {
             is ListState.FirstLoad -> item(key = "loading") {
                 Text(
-                    "正在加载应用清单…",
+                    AppI18n.s(R.string.i18n_main_0091),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                     modifier = Modifier.padding(Dims.cardPadding),
@@ -227,7 +221,7 @@ fun AppsSectionPage(
             is ListState.Failed -> item(key = "failed") {
                 AppCard {
                     Column(Modifier.padding(Dims.cardPadding)) {
-                        Text("应用清单加载失败", fontSize = Type.body, color = colors.error)
+                        Text(AppI18n.s(R.string.i18n_main_0092), fontSize = Type.body, color = colors.error)
                         Spacer(Modifier.height(Dims.tight))
                         Text(
                             s.error.userText,
@@ -258,7 +252,7 @@ fun AppsSectionPage(
 
                 if (native.isEmpty() && web.isEmpty()) {
                     // 空分组不画空标题：两个分组都没内容时只留一句提示。
-                    item(key = "empty-content") { SmallHint("还没有应用清单。") }
+                    item(key = "empty-content") { SmallHint(AppI18n.s(R.string.i18n_main_0093)) }
                 } else {
                     // v3 #7：常用**恒 ≤4 格**，默认算法自动匹配 + 可手动钉/撤。
                     // 每一档用的是哪份真数据，写在 `data/apps/CommonApps.kt` 的档头注释里。
@@ -300,7 +294,7 @@ fun AppsSectionPage(
                     if (common.isNotEmpty()) {
                         item(key = "common-header") {
                             SectionLabel(
-                                title = "常用",
+                                title = AppI18n.s(R.string.i18n_main_0094),
                                 subtitle = "",
                                 icon = MarkIcon.Pin,
                                 // ★ 原来这里写死「最近使用」，可这一页从来没记过一次打开 ——
@@ -323,20 +317,24 @@ fun AppsSectionPage(
                                 ) {
                                     Text(
                                         text = if (pinnedOnScreen >= COMMON_LIMIT)
-                                            "已钉满 ${COMMON_LIMIT} 个，再点别的会先撤掉最早钉的那个"
-                                        else "点格子 = 钉住 / 撤下",
+                                            AppI18n.f(R.string.i18n_main_0095, COMMON_LIMIT)
+                                        else AppI18n.s(R.string.i18n_main_0096),
                                         fontSize = Type.caption,
                                         color = colors.onSurfaceVariantSummary,
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (pinnedIds.isNotEmpty() || openCounts.isNotEmpty()) {
                                         Text(
-                                            text = "恢复默认",
+                                            text = AppI18n.s(R.string.i18n_main_0085),
                                             fontSize = Type.caption,
                                             color = colors.error,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable(onClickLabel = "恢复默认的常用") {
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClickLabel = AppI18n.s(R.string.i18n_main_0097),
+                                                ) {
                                                     UiPrefs.clearCommonOverrides()
                                                 }
                                                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -362,7 +360,8 @@ fun AppsSectionPage(
                                         AppGridCell(
                                             app = app,
                                             modifier = Modifier
-                                                .weight(1f),
+                                                .weight(1f)
+                                                .homeMorphSource("app-common-${app.id}", if (tidy) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(14f)),
                                             web = !isNativeApp(app),
                                             featured = true,
                                             // 整理模式下把"已钉住"画成板上那种薄荷主格；
@@ -387,7 +386,7 @@ fun AppsSectionPage(
                     if (tidy) {
                         item(key = "tidy-hint") {
                             Text(
-                                text = "整理中：下面这些点一下也是钉住 / 撤下，不会打开应用。",
+                                text = AppI18n.s(R.string.i18n_main_0098),
                                 fontSize = Type.caption,
                                 color = colors.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
@@ -401,9 +400,9 @@ fun AppsSectionPage(
                     if (restNative.isNotEmpty()) {
                         item(key = "native-header") {
                             // 板 `.sec-head .count{12 · 打开即用}` —— 数字直接打头，没有量词「个」。
-                            SectionLabel(title = "原生应用", subtitle = "", count = restNative.size,
+                            SectionLabel(title = AppI18n.s(R.string.i18n_main_0099), subtitle = "", count = restNative.size,
                                 icon = MarkIcon.App,
-                                note = native.size.toString() + " 项")
+                                note = native.size.toString() + AppI18n.s(R.string.i18n_main_0100))
                         }
                         restNative.chunked(gridColumns).forEachIndexed { rowIndex, rowApps ->
                             val rowKey = "n-$rowIndex-" + rowApps.joinToString("-") { it.id.toString() }
@@ -416,7 +415,8 @@ fun AppsSectionPage(
                                         AppGridCell(
                                             app = app,
                                             modifier = Modifier
-                                                .weight(1f),
+                                                .weight(1f)
+                                                .homeMorphSource("app-native-${app.id}", if (tidy) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(14f)),
                                             onClick = {
                                                 // ★ 独立审计（v3 #7 第 2 轮）抓到：整理模式下
                                                 //   这些非常用格子**照旧 recordAppOpen + 打开**，
@@ -445,7 +445,7 @@ fun AppsSectionPage(
                             // 原来多写的一句「在学校网页里打开 · 加载受网络影响」是解释性文字，
                             // 板面没有它，而且它把右侧的 count 挤到了第二行高度上。
                             SectionLabel(
-                                title = "网页服务",
+                                title = AppI18n.s(R.string.i18n_main_0101),
                                 subtitle = "",
                                 count = restWeb.size,
                                 icon = MarkIcon.Web,
@@ -462,7 +462,7 @@ fun AppsSectionPage(
                         shownWeb.forEachIndexed { index, app ->
                             val rowKey = "web-$index-${app.id}"
                             item(key = rowKey) {
-                                Column(Modifier.springListEntrance(entrance, rowKey)) {
+                                Column(Modifier.springListEntrance(entrance, rowKey).homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) {
                                     WebRow(app) {
                                         if (tidy) UiPrefs.toggleCommonPinned(app.id)
                                         else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) }
@@ -472,7 +472,7 @@ fun AppsSectionPage(
                             }
                         }
                         if (restWeb.size > 1) item(key = "web-expand") {
-                            AppearanceChoice(if (webCollapsed) "展开 ${restWeb.size} 个网页服务" else "收起网页服务", false) {
+                            AppearanceChoice(if (webCollapsed) AppI18n.f(R.string.i18n_main_0102, restWeb.size) else AppI18n.s(R.string.i18n_main_0103), false) {
                                 UiPrefs.saveAppsWebCollapsed(!webCollapsed)
                             }
                         }
@@ -481,11 +481,11 @@ fun AppsSectionPage(
             }
 
             is ListState.Empty -> item(key = "empty") {
-                SmallHint("学校门户暂时没有返回应用。")
+                SmallHint(AppI18n.s(R.string.i18n_main_0104))
             }
 
             is ListState.SessionExpired -> item(key = "expired") {
-                SmallHint("登录已失效，请重新登录后再试。")
+                SmallHint(AppI18n.s(R.string.i18n_main_0105))
             }
         }
 
@@ -497,7 +497,7 @@ fun AppsSectionPage(
             val portalHome = remember {
                 PortalApp(
                     id = 0,
-                    name = "校园门户",
+                    name = AppI18n.s(R.string.i18n_main_0106),
                     url = HzcuEndpoints.PORTAL_BASE_URL,
                     system = PortalSystem.STANDALONE,
                 )
@@ -507,14 +507,19 @@ fun AppsSectionPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(shape)
+                    .pressScaleFeedback()
                     .border(1.dp, colors.onSurfaceVariantSummary.copy(alpha = 0.22f), shape)
-                    .clickable(onClickLabel = "打开校园门户入口目录") { onOpenApp(portalHome) }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.s(R.string.i18n_main_0107),
+                    ) { onOpenApp(portalHome) }
                     .padding(vertical = 13.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "校园地图与更多入口",
+                    text = AppI18n.s(R.string.i18n_main_0108),
                     fontSize = Type.bodyEmphasis,
                     fontWeight = Type.weightBody,
                     color = colors.primary,
@@ -558,13 +563,18 @@ val shape = RoundedCornerShape(50)
     // 它现在是全页唯一的整理开关（页内那颗撤了），所以字必须跟着状态走 ——
     // 否则整理中它仍写「整理」，按下去却退出整理，标签在替自己撒谎。
     Text(
-        text = if (tidy) "完成" else "整理",
+        text = if (tidy) AppI18n.s(R.string.i18n_main_0034) else AppI18n.s(R.string.i18n_main_0109),
         fontSize = Type.summary,
         fontWeight = Type.weightBody,
         color = colors.primary,
         modifier = Modifier
             .clip(shape)
-            .clickable(onClickLabel = if (tidy) "完成整理" else "整理应用") { onClick() }
+            .pressScaleFeedback()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = if (tidy) AppI18n.s(R.string.i18n_main_0110) else AppI18n.s(R.string.i18n_main_0111),
+            ) { onClick() }
             .padding(horizontal = 9.7.dp, vertical = 6.2.dp),
     )
 }
@@ -584,8 +594,13 @@ private fun SearchEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(30.dp)
             .clip(RoundedCornerShape(10.6.dp))
+            .pressScaleFeedback()
             .background(colors.onBackground.copy(alpha = 0.045f))
-            .clickable(onClickLabel = "搜索应用与网页服务") { onClick() }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.s(R.string.i18n_main_0112),
+            ) { onClick() }
             .padding(horizontal = 9.7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -597,7 +612,7 @@ private fun SearchEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.size(7.dp))
             Text(
-                text = "搜索应用与网页服务",
+                text = AppI18n.s(R.string.i18n_main_0112),
                 fontSize = Type.summary,
                 color = colors.onSurfaceVariantSummary,
                 maxLines = 1,
@@ -620,8 +635,13 @@ private fun ScanEntry(onClick: () -> Unit) {
         modifier = Modifier
             .size(30.dp)
             .clip(RoundedCornerShape(10.6.dp))
+            .pressScaleFeedback()
             .background(colors.onBackground.copy(alpha = 0.045f))
-            .clickable(onClickLabel = "扫一扫") { onClick() },
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.s(R.string.i18n_data_0071),
+            ) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -629,7 +649,7 @@ private fun ScanEntry(onClick: () -> Unit) {
             // 必须给名字：这颗钮里只有一张图标，没有文字也没有子节点，
             // contentDescription 留空的话 uiautomator 里它是 NAF="true"（无名称），
             // 读屏用户听到的只是一声「按钮」（真机实测过）。
-            contentDescription = "扫一扫",
+            contentDescription = AppI18n.s(R.string.i18n_data_0071),
             tint = colors.onSurfaceVariantSummary.copy(alpha = 0.85f),
             modifier = Modifier.size(14.4.dp),
         )
@@ -713,12 +733,14 @@ private fun CollapseToggle(collapsed: Boolean, onToggle: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     Text(
         // A-2：板 `.text-button` 的原文是「展开全部 ›」/「收起 ›」。
-        text = if (collapsed) "展开全部 ›" else "收起 ›",
+        text = if (collapsed) AppI18n.s(R.string.i18n_main_0113) else AppI18n.s(R.string.i18n_main_0114),
         fontSize = Type.caption,
         color = colors.primary,
         modifier = Modifier
             .clickable(
-                onClickLabel = if (collapsed) "展开网页服务" else "收起网页服务",
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = if (collapsed) AppI18n.s(R.string.i18n_main_0115) else AppI18n.s(R.string.i18n_main_0103),
             ) { onToggle() }
             // padding 在 clickable 之内：把小字按钮的命中区撑到接近 44dp。
             .padding(horizontal = Dims.normal, vertical = Dims.cardPadding),
@@ -819,7 +841,12 @@ private fun AppGridCell(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = "打开${app.name}") { onClick() }
+            .pressScaleFeedback()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.f(R.string.i18n_home_0048, app.name),
+            ) { onClick() }
             // 板 `.appgrid{gap:12px 8px}` ⇒ 行距 10.6dp。原来上下各 5dp 再加图标座外面
             // 那圈余量，两行之间空出近 30dp，整页被拉得很散。
             .padding(vertical = 2.dp),
@@ -868,7 +895,7 @@ private fun AppGridCell(
                 // —— 它是**浮在格子右上角的一枚小牌**（有纸色底、有描边），
                 // 不是名字下面多出来的一行字。原来写在下面，等于把一格挤成两行。
                 Text(
-                    text = "网页",
+                    text = AppI18n.s(R.string.i18n_main_0116),
                     fontSize = Type.micro,
                     fontWeight = Type.weightTitle,
                     color = colors.onSurfaceVariantSummary,
@@ -933,12 +960,16 @@ private fun WebCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClickLabel = "收起网页服务") { onCollapse() }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = AppI18n.s(R.string.i18n_main_0103),
+                        ) { onCollapse() }
                         .padding(horizontal = Dims.cardPadding, vertical = Dims.screenV),
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = "共 ${apps.size} 个网页服务 · 收起",
+                        text = AppI18n.f(R.string.i18n_main_0117, apps.size),
                         style = TextStyle(fontFeatureSettings = Type.tabular),
                         fontSize = Type.summary,
                         color = colors.primary,
@@ -961,7 +992,11 @@ private fun WebRow(app: PortalApp, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = "打开${app.name}") { onClick() }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.f(R.string.i18n_home_0048, app.name),
+            ) { onClick() }
             .padding(horizontal = 10.6.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -992,36 +1027,17 @@ private fun WebRow(app: PortalApp, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = portalSourceBadge(app),
-                fontSize = Type.micro,
-                color = colors.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.size(6.dp))
-        // 板 `.webrow .wtag{font-size:7.5px;font-weight:650;color:var(--faint);
-        // border:1px solid var(--line-strong);border-radius:999px;padding:2px 5px}` ⇒ 6.6sp。
-        // ★ 板上那两枚字是「需登录 / 仅校园网」—— 那是**门户没告诉我们的限制**，
-        //   我们不知道就不能编（工程红线）。这里只写一个**事实**：它是网页服务。
-        Text(
-            text = "网页",
-            fontSize = Type.micro,
-            fontWeight = Type.weightBody,
-            color = colors.onSurfaceVariantSummary,
-            maxLines = 1,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .border(
-                    1.dp,
-                    if (colors.background.luminance() < 0.5f)
-                        Color(0xFFFFFFFF).copy(alpha = 0.18f)
-                    else Color(0xFF1A1917).copy(alpha = 0.16f),
-                    RoundedCornerShape(50),
+            val badge = portalSourceBadge(app)
+            if (badge.isNotEmpty()) {
+                Text(
+                    text = badge,
+                    fontSize = Type.micro,
+                    color = colors.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                .padding(horizontal = 4.4.dp, vertical = 1.8.dp),
-        )
+            }
+        }
         Spacer(Modifier.size(6.dp))
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_board_chev),
@@ -1051,13 +1067,17 @@ private fun ExpandRow(onExpand: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "查看其余网页服务（完整目录）") { onExpand() }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.s(R.string.i18n_main_0118),
+            ) { onExpand() }
             .padding(horizontal = Dims.cardPadding, vertical = Dims.screenV),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "查看其余网页服务（完整目录）",
+            text = AppI18n.s(R.string.i18n_main_0118),
             style = TextStyle(fontFeatureSettings = Type.tabular),
             fontSize = Type.summary,
             color = colors.primary,
@@ -1088,13 +1108,5 @@ private fun SmallHint(text: String) {
  * 属于哪个子系统（[PortalSystem]），以及它是不是字面内网地址（[PortalApp.needsCampusNetwork]）。
  * 徽标只报这两件事实，再带上门户自己的 ID —— 它是用户能拿去对账的唯一编号。
  */
-internal fun portalSourceBadge(app: PortalApp): String {
-    val group = when (app.system) {
-        PortalSystem.CJH52 -> "S1"
-        PortalSystem.JSP -> "S2"
-        PortalSystem.STANDALONE -> "S3"
-        PortalSystem.CAMPUS_ONLY -> "S4"
-    }
-    val network = if (app.needsCampusNetwork) "需校园网 / WebVPN" else "原站服务"
-    return "$group · $network · ID ${app.id}"
-}
+internal fun portalSourceBadge(app: PortalApp): String =
+    if (app.needsCampusNetwork) AppI18n.s(R.string.i18n_main_0119) else ""

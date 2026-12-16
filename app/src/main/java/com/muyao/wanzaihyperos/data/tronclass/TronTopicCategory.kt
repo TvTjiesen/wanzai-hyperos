@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 課程**討論區**（`/api/courses/{id}/topic-categories`）。只讀。
@@ -68,7 +70,7 @@ data class TronTopicCategory(
      * 這個端點沒有「我發過帖沒有」的信息（那在逐條 topic 裡），
      * 所以**不顯示「已參與」這種話**。
      */
-    val statusLabel: String get() = if (closed) "已结束" else "进行中"
+    val statusLabel: String get() = if (closed) AppI18n.s(R.string.i18n_data_tron_0096) else AppI18n.s(R.string.i18n_data_tron_0039)
 
     /**
      * **可讀的說明**：把 [description] 的 HTML 處理掉。

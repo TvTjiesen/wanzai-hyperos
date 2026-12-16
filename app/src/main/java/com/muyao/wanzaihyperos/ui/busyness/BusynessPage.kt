@@ -63,6 +63,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「门户我的事务」原生页（B3）—— 待办 / 我的申请 / 我的已办。
@@ -120,8 +122,8 @@ fun BusynessPage(
     val refresh = { scope.launch { runCatching { repository.refresh() } } }
 
     SecondaryScaffold(
-        title = "门户我的事务",
-        subtitle = "待办、我的申请与我的已办，各自完整保留。",
+        title = AppI18n.s(R.string.i18n_ui_0007),
+        subtitle = AppI18n.s(R.string.i18n_ui_0008),
         onBack = onExit,
         scrollProgress = veilProgress,
         onRefresh = { refresh() },
@@ -129,15 +131,18 @@ fun BusynessPage(
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "bz-hero") {
                     SecHero(
-                        eyebrow = "PORTAL / 我的事务",
-                        title = "把事情办妥",
-                        sub = "待办、我的申请与我的已办，各自完整保留。",
+                        eyebrow = AppI18n.s(R.string.i18n_ui_0009),
+                        title = AppI18n.s(R.string.i18n_ui_0010),
+                        sub = AppI18n.s(R.string.i18n_ui_0008),
                     )
                 }
                 item(key = "bz-tabs") {
@@ -151,17 +156,13 @@ fun BusynessPage(
                         },
                     )
                 }
-                item(key = "bz-notice") {
-                    SecNotice("事务搜索与办理入口按文档保留；现有 App 原生接线未证齐全。")
-                }
-
                 // 只有内容态才给搜索框：加载中/失败时空列表上摆一个搜索框，
                 // 用户会以为是「搜不到」而不是「没取到」。
                 if (pageState == PageState.Content || pageState == PageState.Stale) {
                     item(key = "bz-search") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = "搜索当前事务桶",
+                                text = AppI18n.s(R.string.i18n_ui_0011),
                                 fontSize = Type.caption,
                                 lineHeight = Type.lineCaption,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -170,7 +171,7 @@ fun BusynessPage(
                             TextField(
                                 value = draft,
                                 onValueChange = { draft = it },
-                                label = "名称或状态",
+                                label = AppI18n.s(R.string.i18n_ui_0012),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 modifier = Modifier.fillMaxWidth(),
@@ -180,9 +181,9 @@ fun BusynessPage(
                                 Button(
                                     onClick = { query = draft.trim() },
                                     modifier = Modifier.weight(1f),
-                                ) { Text("搜索") }
+                                ) { Text(AppI18n.s(R.string.action_search)) }
                                 TextButton(
-                                    text = "清空搜索",
+                                    text = AppI18n.s(R.string.i18n_ui_0013),
                                     onClick = {
                                         draft = ""
                                         query = ""
@@ -190,7 +191,6 @@ fun BusynessPage(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            HintText("搜索只筛已经取到的这几条；接口没有关键词参数，所以它不等于全库搜索。")
                         }
                     }
                 }
@@ -201,11 +201,11 @@ fun BusynessPage(
                     item(key = "bz-empty") {
                         when {
                             pageState == PageState.Content || pageState == PageState.Stale ->
-                                HintText("当前桶没有匹配事务。换个关键词，或切换其他事务桶。")
+                                HintText(AppI18n.s(R.string.i18n_ui_0014))
                             else -> StatePlaceholder(
                                 state = pageState,
                                 modifier = Modifier.fillMaxWidth(),
-                                detail = if (pageState == PageState.Empty) "“${bucketLabel(bucket)}”目前没有记录" else null,
+                                detail = if (pageState == PageState.Empty) AppI18n.f(R.string.i18n_ui_0015, bucketLabel(bucket)) else null,
                                 onRetry = { refresh() },
                             )
                         }
@@ -213,10 +213,10 @@ fun BusynessPage(
                 } else {
                     item(key = "bz-section") {
                         SecSectionHead(
-                            title = if (query.isNotBlank()) "搜索结果" else "事务记录",
+                            title = if (query.isNotBlank()) AppI18n.s(R.string.i18n_ui_0016) else AppI18n.s(R.string.i18n_ui_0017),
                             // 稿上的口径：「共 N 条（还有更多）」—— N 是**已经取到的**条数，
                             // 还有更多时如实加一句，不把「取到几条」说成「一共几条」。
-                            meta = "共 ${shown.size} 条" + if (meta?.hasMore == true) "（还有更多）" else "",
+                            meta = AppI18n.f(R.string.i18n_ui_0018, shown.size) + if (meta?.hasMore == true) AppI18n.s(R.string.i18n_ui_0019) else "",
                         )
                     }
                     items(shown, key = { it.id }) { bill ->
@@ -233,12 +233,6 @@ fun BusynessPage(
                     }
                 }
 
-                item(key = "bz-tail") {
-                    HintText(
-                        "说明：这里只读门户的事务清单，办理与详情仍回门户原站完成；" +
-                            "清单里的详情地址可能带一次性凭据，所以本页不显示、不点击。",
-                    )
-                }
             }
 
         }
@@ -254,7 +248,7 @@ private fun filterBills(bills: List<PortalBill>, query: String, bucket: PortalBi
         bill.name.contains(q, ignoreCase = true) ||
             bill.description.contains(q, ignoreCase = true) ||
             status.contains(q, ignoreCase = true) ||
-            (bill.isRejected && "已驳回".contains(q, ignoreCase = true))
+            (bill.isRejected && AppI18n.s(R.string.i18n_ui_0020).contains(q, ignoreCase = true))
     }
 }
 
@@ -266,9 +260,9 @@ private fun filterBills(bills: List<PortalBill>, query: String, bucket: PortalBi
  * 这里按稿显示，但**不改数据层的 label**：它还用在别处，改它就等于改全工程口径。
  */
 private fun bucketLabel(bucket: PortalBillBucket): String = when (bucket) {
-    PortalBillBucket.TODO -> "待办"
-    PortalBillBucket.APPLIED -> "我的申请"
-    PortalBillBucket.FINISHED -> "我的已办"
+    PortalBillBucket.TODO -> AppI18n.s(R.string.i18n_data_0060)
+    PortalBillBucket.APPLIED -> AppI18n.s(R.string.i18n_data_portal_0002)
+    PortalBillBucket.FINISHED -> AppI18n.s(R.string.i18n_data_portal_0003)
 }
 
 /**
@@ -367,7 +361,7 @@ private fun BillCard(bill: PortalBill, bucket: PortalBillBucket) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = bill.name.ifBlank { "（无标题）" },
+                    text = bill.name.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                     fontSize = Type.body,
                     fontWeight = Type.weightTitle,
                     color = colors.onSurface,
@@ -377,7 +371,7 @@ private fun BillCard(bill: PortalBill, bucket: PortalBillBucket) {
                 )
                 Text(
                     // 待办是「要你动手」，申请/已办是「看结果」—— 动词不同。
-                    text = if (bucket == PortalBillBucket.TODO) "办理 ›" else "详情 ›",
+                    text = if (bucket == PortalBillBucket.TODO) AppI18n.s(R.string.i18n_ui_0022) else AppI18n.s(R.string.i18n_ui_0023),
                     fontSize = Type.caption,
                     lineHeight = Type.lineCaption,
                     color = colors.primary,
@@ -400,9 +394,9 @@ private fun BillCard(bill: PortalBill, bucket: PortalBillBucket) {
             val lines = buildList {
                 if (bill.createdAt.isNotBlank()) add(bill.createdAt)
                 add(bucketLabel(bucket))
-                if (bill.isRejected) add("已驳回")
-                if (bill.ownerName.isNotBlank()) add("发起人：${bill.ownerName}")
-                bill.handledAt?.takeIf { it.isNotBlank() }?.let { add("处理：$it") }
+                if (bill.isRejected) add(AppI18n.s(R.string.i18n_ui_0020))
+                if (bill.ownerName.isNotBlank()) add(AppI18n.f(R.string.i18n_ui_0024, bill.ownerName))
+                bill.handledAt?.takeIf { it.isNotBlank() }?.let { add(AppI18n.f(R.string.i18n_ui_0025, it)) }
             }
             Text(
                 text = lines.joinToString(" · "),
@@ -431,13 +425,13 @@ private fun LoadMoreRow(loading: Boolean, onClick: () -> Unit) {
     ) {
         if (loading) {
             Text(
-                text = "正在加载…",
+                text = AppI18n.s(R.string.state_loading),
                 fontSize = Type.caption,
                 color = colors.onSurfaceVariantSummary,
             )
         } else {
             TextButton(
-                text = "加载更多",
+                text = AppI18n.s(R.string.i18n_ui_0026),
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth(),
             )

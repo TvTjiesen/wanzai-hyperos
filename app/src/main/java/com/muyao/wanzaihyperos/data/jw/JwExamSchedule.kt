@@ -1,6 +1,8 @@
 package com.muyao.wanzaihyperos.data.jw
 
 import java.time.LocalDate
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 最近一场考试 —— 考试页原本只有一条条列表，11 月 14 日那场得自己数日子。
@@ -72,8 +74,8 @@ object JwExamSchedule {
 
     /** 「还有 14 天」/「就是今天」/「明天」。 */
     fun awayText(days: Long): String = when (days) {
-        0L -> "就是今天"
-        1L -> "明天"
-        else -> "还有 " + days + " 天"
+        0L -> AppI18n.s(R.string.i18n_data_jw_0003)
+        1L -> AppI18n.s(R.string.i18n_data_jw_0004)
+        else -> AppI18n.f(R.string.i18n_data_jw_0005, days)
     }
 }

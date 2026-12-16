@@ -21,7 +21,7 @@ class PullToRefreshWiringTest {
     private val home = File(repo, "app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt")
     private val rollcall = File(repo, "app/src/main/java/com/muyao/wanzaihyperos/ui/tronclass/RollcallStationPage.kt")
 
-    private fun text(file: File): String = file.readText()
+    private fun text(file: File): String = TestI18nSource.resolveZhCn(file.readText())
 
     @Test
     fun `消息页两个列表都能下拉刷新`() {
@@ -57,7 +57,7 @@ class PullToRefreshWiringTest {
     }
 
     @Test
-    fun `首页也能下拉刷新，四份数据都要重取`() {
+    fun `首页下拉刷新当前三份数据且不刷新已废弃未读`() {
         val s = text(home)
         val content = s.indexOf("val homeContent: @Composable () -> Unit = {")
         val list = s.indexOf("LazyColumn(", content.coerceAtLeast(0))
@@ -71,10 +71,11 @@ class PullToRefreshWiringTest {
         val block = s.substring(start, render)
         val refresh = block.substringAfter("onRefresh = {").substringBefore("pullToRefreshState =")
         assertTrue("下拉回调仍须阻止 preview 意外触发刷新", refresh.contains("if (previewOnly) return@PullToRefresh"))
-        listOf("schedule", "todoBoard", "rollcall").forEach { source ->
+        listOf("todoBoard", "rollcall", "jwTimetable").forEach { source ->
             assertTrue("下拉没独立刷新 $source", refresh.contains("catchingActive { graph.$source.refresh() }"))
         }
-        assertTrue("下拉没独立刷新未读", refresh.contains("catchingActive { graph.unread.refresh(force = true) }"))
+        assertFalse("首页下拉不得再刷新学在城院课表", refresh.contains("graph.schedule"))
+        assertFalse("已废弃未读功能不应从首页下拉触发", refresh.contains("graph.unread.refresh"))
         assertTrue("刷新完成或失败都必须复位指示器", refresh.contains("finally {") && refresh.contains("refreshing = false"))
         assertFalse("首页下拉不能把已有内容清成 FirstLoad", refresh.contains("ListState.FirstLoad"))
         assertTrue("下拉刷新没换掉英文气泡文案", block.contains("下拉刷新"))
@@ -109,8 +110,10 @@ class PullToRefreshWiringTest {
     }
 
     @Test
-    fun `刷新完要重取未读数而不是本地减一`() {
+    fun `消息页下拉只刷新当前列表而不再请求未读数`() {
         val s = text(page)
-        assertTrue("刷新没重取未读总数", s.contains("graph.unread.refresh(force = true)"))
+        assertFalse("未读功能已废弃，消息页不得请求 unread", s.contains("graph.unread.refresh"))
+        val refresh = s.substringAfter("fun refreshCurrent() {").substringBefore("\n    }")
+        assertTrue("下拉应通过当前筛选刷新对应列表", refresh.contains("when (filter)") && refresh.contains("graph.broadcasts.refresh()"))
     }
 }

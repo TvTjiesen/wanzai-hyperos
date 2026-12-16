@@ -22,7 +22,6 @@ import java.io.File
  *   所以本文件另外钉了一条源码扫描（最后那条测试），管住"新页面绕过 [pickSlots]"。
  */
 class SlotSourceTest {
-
     private fun slot(id: Int) = TronScheduleSlot(
         courseId = id,
         courseName = "测试课$id",
@@ -36,67 +35,42 @@ class SlotSourceTest {
 
     @Test
     fun `教务有货就用教务，哪怕还在爬（快照播种态）`() {
-        assertEquals(
-            SlotSource.JIAOWU,
-            pickSlots(listOf(slot(1)), JwVerdict.IN_FLIGHT, listOf(slot(9))).source,
-        )
+        assertEquals(SlotSource.JIAOWU, pickSlots(listOf(slot(1)), JwVerdict.IN_FLIGHT).source)
     }
 
     @Test
-    fun `教务还在爬时两份都不画 —— 这就是那个闪`() {
-        assertEquals(
-            SlotSource.WAIT,
-            pickSlots(emptyList(), JwVerdict.IN_FLIGHT, listOf(slot(9))).source,
-        )
+    fun `教务还在爬时不画未经核实的课`() {
+        val result = pickSlots(emptyList(), JwVerdict.IN_FLIGHT)
+        assertEquals(SlotSource.WAIT, result.source)
+        assertTrue(result.slots.isEmpty())
+        assertTrue(result.isWaiting)
     }
 
     @Test
-    fun `教务确认无课不被旧学在城院课程覆盖`() {
-        assertEquals(
-            SlotSource.JIAOWU,
-            pickSlots(emptyList(), JwVerdict.SETTLED_EMPTY, listOf(slot(9))).source,
-        )
+    fun `只有教务的课表能进入课程选择`() {
+        val jw = listOf(slot(1), slot(2))
+        assertEquals(jw, pickSlots(jw, JwVerdict.HAS_SLOTS).slots)
+        assertEquals(SlotSource.JIAOWU, pickSlots(emptyList(), JwVerdict.SETTLED_EMPTY).source)
+        assertTrue(pickSlots(emptyList(), JwVerdict.NOT_STARTED).slots.isEmpty())
+        assertTrue(pickSlots(emptyList(), JwVerdict.NO_CONCLUSION).slots.isEmpty())
     }
+
 
     @Test
     fun `两份都没有`() {
-        assertEquals(
-            SlotSource.NONE,
-            pickSlots(emptyList(), JwVerdict.NO_CONCLUSION, emptyList()).source,
-        )
+        assertEquals(SlotSource.NONE, pickSlots(emptyList(), JwVerdict.NO_CONCLUSION).source)
     }
 
     @Test
     fun `WAIT 与 NONE 不给任何格子，界面因此不能把它们当没课`() {
-        val tron = listOf(slot(7))
-        val waiting = pickSlots(
-            emptyList<TronScheduleSlot>(),
-            jwVerdict = JwVerdict.IN_FLIGHT,
-            tronSlots = tron,
-        )
+        val waiting = pickSlots(emptyList<TronScheduleSlot>(), jwVerdict = JwVerdict.IN_FLIGHT)
         assertEquals(SlotSource.WAIT, waiting.source)
         assertTrue("WAIT 时手里必须没格子", waiting.slots.isEmpty())
         assertTrue("WAIT 不许被当成教务那份", !waiting.fromJiaowu)
-        assertTrue("WAIT 更不许被当成学在城院那份", !waiting.fromTronclass)
 
-        val none = pickSlots(
-            emptyList<TronScheduleSlot>(),
-            jwVerdict = JwVerdict.NOT_STARTED,
-            tronSlots = emptyList(),
-        )
+        val none = pickSlots(emptyList<TronScheduleSlot>(), jwVerdict = JwVerdict.NOT_STARTED)
         assertEquals(SlotSource.NONE, none.source)
         assertTrue(none.slots.isEmpty())
-    }
-
-    @Test
-    fun `pickSlots 只在有货的那一支把格子交出去`() {
-        val jw = listOf(slot(1), slot(2))
-        val tron = listOf(slot(7))
-        assertEquals(jw, pickSlots(jw, JwVerdict.HAS_SLOTS, tron).slots)
-        // 教务**从没取过**时允许退学在城院 —— 但界面必须照实说是哪一份（见下面那两条措辞测试）。
-        assertEquals(tron, pickSlots(emptyList(), JwVerdict.NOT_STARTED, tron).slots)
-        assertTrue(pickSlots(jw, JwVerdict.HAS_SLOTS, tron).fromJiaowu)
-        assertTrue(pickSlots(emptyList(), JwVerdict.NO_CONCLUSION, tron).fromTronclass)
     }
 
     @Test

@@ -20,6 +20,8 @@ import com.muyao.wanzaihyperos.net.HzcuException
 import com.muyao.wanzaihyperos.net.PortalApi
 import com.muyao.wanzaihyperos.net.isAuthFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 门户数据的**真实仓库**。每个方法走 [PortalApi]，解析走 [PortalParsers]。
@@ -286,10 +290,12 @@ interface PortalNewsRepository {
      * selectGroup 会先把列表清成 FirstLoad，界面一闪成「正在取得新闻…」再冒出来。
      */
     suspend fun refreshKeepingContent()
+    suspend fun refreshKeepingContent(silent: Boolean) = refreshKeepingContent()
+    suspend fun refresh(silent: Boolean) = refreshKeepingContent(silent)
 }
 
 /**
- * 新闻。
+ * 新闻.
  *
  * ★ 分页用 **`start`/`end` 1 基闭区间行号**（页大小 8），
  * 参数是 **`cataid`**（取自分组的 `dataid`）——**不是** page/pageSize，
@@ -356,8 +362,8 @@ class LivePortalNewsRepository(
         groupSnapshots[groupKey(group)] = GroupSnapshot(state, reachedEnd, group)
     }
 
-    private fun persistSnapshot() {
-        val owner = epoch.token()
+    private suspend fun persistSnapshot(owner: Long) = withContext(Dispatchers.IO) {
+        if (!epoch.isDataCurrent(owner)) return@withContext
         val entries = groupSnapshots.filterKeys { it.ownerGeneration == owner }.values.mapNotNull { snapshot ->
             when (snapshot.state) {
                 is ListState.Content, is ListState.Empty -> if (snapshot.state.metaOrNull?.updatedAtMillis != null) {
@@ -366,7 +372,7 @@ class LivePortalNewsRepository(
                 else -> null
             }
         }
-        diskSnapshot?.write(owner, _selected.value, entries)
+        if (epoch.isDataCurrent(owner)) diskSnapshot?.write(owner, _selected.value, entries)
     }
 
     private fun settledFlags(state: ListState<PortalNewsItem>): ListState<PortalNewsItem> = when (state) {
@@ -445,17 +451,20 @@ class LivePortalNewsRepository(
         refreshWindow(requestToken ?: return)
     }
 
-    override suspend fun refreshKeepingContent() {
+    override suspend fun refreshKeepingContent() = refreshKeepingContent(silent = false)
+
+    override suspend fun refreshKeepingContent(silent: Boolean) {
         seedSnapshot()
         var requestToken: Long? = null
         if (!guard.publish(guard.current) {
             if (_selected.value?.dataId == null || activeReadToken == guard.current) return@publish
             requestToken = guard.begin()
         }) return
-        refreshWindow(requestToken ?: return)
+        refreshWindow(requestToken ?: return, silent)
     }
 
-    private suspend fun refreshWindow(token: Long) {
+    private suspend fun refreshWindow(token: Long, silent: Boolean = false) {
+        val requestOwner = epoch.token()
         var cataId: Int? = null
         var pages = 1
         if (!guard.publish(token) {
@@ -463,7 +472,7 @@ class LivePortalNewsRepository(
             pages = (_news.value.metaOrNull?.page ?: 1).coerceAtLeast(1)
             activeReadToken = token
             _news.value = settledFlags(_news.value)
-            _news.value = _news.value.startRefresh()
+            if (!silent) _news.value = _news.value.startRefresh()
         }) return
         val category = cataId ?: return
         try {
@@ -487,13 +496,13 @@ class LivePortalNewsRepository(
             guard.publish(token) {
                 val state = result.fold(
                     onSuccess = { it },
-                    onFailure = { failed(_news.value, it) },
+                    onFailure = { if (silent && it.asPortalException() !is HzcuException.LoginExpired) settledFlags(_news.value) else failed(_news.value, it) },
                 )
                 reachedEnd = state.metaOrNull?.hasMore != true
                 _news.value = state
                 rememberSelected()
-                if (result.isSuccess) persistSnapshot()
             }
+            if (result.isSuccess) persistSnapshot(requestOwner)
         } catch (cancelled: CancellationException) {
             guard.publish(token) {
                 _news.value = settledFlags(_news.value)
@@ -511,9 +520,11 @@ class LivePortalNewsRepository(
             var snapshot: ListState.Content<PortalNewsItem>? = null
             var cataId: Int? = null
             var requestToken: Long? = null
+            var requestOwner: Long? = null
             if (!guard.publish(guard.current) {
                 val content = _news.value as? ListState.Content ?: return@publish
                 if (!content.meta.hasMore || content.meta.refreshing || content.meta.loadingMore || reachedEnd) return@publish
+                requestOwner = epoch.token()
                 cataId = _selected.value?.dataId ?: return@publish
                 snapshot = content
                 requestToken = guard.begin()
@@ -536,8 +547,8 @@ class LivePortalNewsRepository(
                         onFailure = { failed(content, it) },
                     )
                     rememberSelected()
-                    if (result.isSuccess) persistSnapshot()
                 }
+                if (result.isSuccess) requestOwner?.let { persistSnapshot(it) }
             } catch (cancelled: CancellationException) {
                 guard.publish(token) {
                     _news.value = settledFlags(content)
@@ -993,6 +1004,6 @@ class LivePortalSearchRepository(
 /** 把任意异常收敛成 [HzcuException]。**未知异常绝不被当成登录失效。** */
 internal fun Throwable.asPortalException(): HzcuException =
     this as? HzcuException ?: HzcuException.Transport(
-        details = "异常类型：${this.javaClass.simpleName}",
+        details = AppI18n.f(R.string.i18n_data_portal_0009, this.javaClass.simpleName),
         cause = this,
     )

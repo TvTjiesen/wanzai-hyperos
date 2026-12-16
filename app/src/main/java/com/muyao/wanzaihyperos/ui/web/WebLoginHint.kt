@@ -1,5 +1,8 @@
 package com.muyao.wanzaihyperos.ui.web
 
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
+
 /**
  * B4-05 的「一句实话」到底什么时候说、说什么。
  *
@@ -29,12 +32,12 @@ internal object WebLoginHint {
     private const val CAS_TICKET_COOKIE = "CASTGC"
 
     /** 还没登过：原句，业主 2026-10-23 定的口径。 */
-    const val TEXT_NEVER =
-        "这台手机还没登录过这个网站：在网页里登录一次，之后免登录。（App 不替你输入账号密码）"
+    val TEXT_NEVER: String
+        get() = AppI18n.s(R.string.i18n_ui_0061)
 
     /** 登过但学校那边过期了：不能沿用原句，否则是假话。 */
-    const val TEXT_AGAIN =
-        "学校那边的登录过期了：在网页里重新登录一次就好。（App 不替你输入账号密码）"
+    val TEXT_AGAIN: String
+        get() = AppI18n.s(R.string.i18n_ui_0062)
 
     fun hostOf(url: String): String =
         runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")

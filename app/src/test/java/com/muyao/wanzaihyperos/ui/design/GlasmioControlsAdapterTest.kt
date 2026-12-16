@@ -17,8 +17,18 @@ class GlasmioControlsAdapterTest {
         assertTrue("Keep the existing regular default", "prominent: Boolean = false" in button)
         assertEquals("Both native and reduced-motion slots bridge their actual foreground", 2,
             Regex("LocalContentColor provides LocalContentColor.current").findAll(button).count())
-        assertTrue("Forward enabled to both control paths", Regex("enabled = enabled").findAll(button).count() == 3)
-        assertTrue("Text actions stay regular", "enabled = enabled, prominent = false" in controls)
+        assertEquals("Forward enabled to both button paths", 2, Regex("(?m)^\\s*enabled = enabled,").findAll(button).count())
+        val native = button.substringAfter("GlasmioButton(").substringBefore("        )")
+        val fallback = button.substringAfter("} else {").substringBefore("\n    }\n}")
+        assertTrue("Native Glass button receives its callback and enabled state", native.contains("onClick = onClick") && native.contains("enabled = enabled"))
+        assertTrue("Reduced-motion GlassSurface remains clickable and enabled-aware", fallback.contains("GlassSurface(") && fallback.contains(".clickable(enabled = enabled, role = Role.Button, onClick = onClick)") && fallback.contains("enabled = enabled"))
+        val textButton = controls.substringAfter("fun WanzaiTextButton(").substringBefore("fun WanzaiPaperPrimaryButton(")
+        assertTrue("Text actions are paper-style, not glass", ".background(" in textButton && ".clickable(" in textButton)
+        assertFalse("Text actions must not use GlassSurface", "GlassSurface(" in textButton || "GlasmioButton(" in textButton)
+        assertTrue("Text actions stay enabled-aware", "enabled = enabled" in textButton)
+        val paperPrimary = controls.substringAfter("fun WanzaiPaperPrimaryButton(").substringBefore("fun <T> WanzaiSegmentedControl(")
+        assertTrue("Primary paper action retains enabled and click behavior", "enabled = enabled" in paperPrimary && "onClick = onClick" in paperPrimary)
+        assertFalse("Primary paper action must not route through Glass", "GlassSurface(" in paperPrimary || "GlasmioButton(" in paperPrimary)
     }
 
     @Test

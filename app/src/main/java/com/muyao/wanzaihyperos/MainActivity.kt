@@ -61,11 +61,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // ★ 必须在任何可能触发 UiPrefs / HomeStudio 等类初始化之前绑定 Resources，
+        //   否则 Android 真机上若任意路径读到 AppI18n，jvmDefaultStrings 为空会直接抛出
+        //   IllegalStateException 并导致后续 NoClassDefFoundError。
+        com.muyao.wanzaihyperos.data.AppI18n.bind(this)
         // ★ 偏好必须在**第一帧之前**读进来（`UiPrefs.load` 幂等，WanzaiRoot 里那次照旧无害）。
         //   放在 `LaunchedEffect` 里等于"第一帧用默认值，第二帧才用他的值"——
         //   真机量过：課表那一屏冷启动第一帧会闪一句「还没取到教学周」，
         //   因为周次锚点还躺在盘里没读出来。他要的是"进来就是那张课表"，不是闪一下。
         com.muyao.wanzaihyperos.data.UiPrefs.load(this)
+        // ★ 冷启动语言同步：`applyAppLanguage` 只在设置页点选的那一刻写 `LocaleManager`。
+        //   系统那份若被清掉（跨机迁移/系统重置/从备份恢复），冷启动就会变成
+        //   「设置里写着 English、界面还是中文」。这里按盘里的选择补回去一次。
+        syncApplicationLanguage()
+        com.muyao.wanzaihyperos.data.AppI18n.bind(this)
         // ★ 独立审计（v3 #12 第 2 轮 P2#6）：把**运行期那两份**也在这里一起推平。
         //   以前放在 `WanzaiRoot` 的 `LaunchedEffect(app)` 里 ⇒ 回填**晚于第一帧**：
         //   存的是 frost/off 时，冷启动一定先按默认 LIQUID 画一帧、下一帧才跳材质，
@@ -87,6 +96,36 @@ class MainActivity : ComponentActivity() {
                 debugSection = debugSection.value,
             )
         }
+    }
+
+    /**
+     * 冷启动把盘里的语言选择补回系统（Android 13+ 的 per-app language）。
+     *
+     * ## 为什么必须有这一步
+     *
+     * `applyAppLanguage` 只在用户在设置页点选时写 `LocaleManager`；系统那份一旦被清掉
+     * （跨机迁移、系统重置、从备份恢复），App 自己的偏好还写着 `English`，界面却是中文 ——
+     * 用户看到的是「我明明选了英文」。
+     *
+     * ## 为什么先比再写
+     *
+     * `setApplicationLocales` 会让 Activity 重建。若无条件每帧都写，就是
+     * 「重建 → onCreate 又写 → 再重建」的死循环。所以只在
+     * **系统那份是空的** 或 **语言标签与偏好对不上** 时才写；写完之后
+     * 下一次 onCreate 读到的就是同一个标签，自然停下。
+     *
+     * `system` 档**不碰**：那表示「跟随系统」，正确的做法就是让 `applicationLocales` 保持空。
+     */
+    private fun syncApplicationLanguage() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val manager = getSystemService(android.app.LocaleManager::class.java) ?: return
+        val current = manager.applicationLocales
+        val currentTag = if (current.isEmpty) null else current[0]?.toLanguageTag()
+        val toApply = com.muyao.wanzaihyperos.data.AppLocalePolicy.resolveStartupLocaleTagToApply(
+            savedPrefId = com.muyao.wanzaihyperos.data.UiPrefs.appLanguage,
+            systemAppLocaleTag = currentTag,
+        ) ?: return
+        manager.applicationLocales = android.os.LocaleList.forLanguageTags(toApply)
     }
 
     /**

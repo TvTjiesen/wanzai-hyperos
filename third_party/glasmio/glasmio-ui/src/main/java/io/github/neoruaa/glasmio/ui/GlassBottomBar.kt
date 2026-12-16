@@ -262,6 +262,8 @@ fun <T> GlasmioNavigationBar(
     onExpand: () -> Unit,
     compactProgress: State<Float>,
     compactSize: Dp,
+    /** Disable only the velocity-driven stretch; selection and press feedback remain intact. */
+    elasticityEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalGlassBackdrop.current,
     onItemBoundsChanged: ((T, Rect) -> Unit)? = null,
@@ -381,7 +383,7 @@ fun <T> GlasmioNavigationBar(
                     ExpandedNavigationIconSize.toPx() / 2f + NavigationItemIconClearance.toPx()
                 },
                 nativeShortItemWidthPx = if (nativeShortItems) {
-                    nativeShortTabWidth(fullWidthPx / density.density, tabItems.size) * density.density
+                    nativeShortTabWidth(fullWidthPx / density.density, tabItems.size) * density.density * 1.06f
                 } else null,
             )
         }
@@ -787,11 +789,13 @@ fun <T> GlasmioNavigationBar(
             innerGlassVisibilityState,
             selectionFeedbackEnabled,
             panelPressScale,
+            elasticityEnabled,
         ) {
             {
                 val velocity = if (selectionFeedbackEnabled.value) dragAnimation.velocity / 10f else 0f
-                scaleX = panelPressScale.value / (1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f))
-                scaleY = panelPressScale.value * (1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f))
+                val stretch = if (elasticityEnabled) velocity else 0f
+                scaleX = panelPressScale.value / (1f - (stretch * 0.75f).fastCoerceIn(-0.2f, 0.2f))
+                scaleY = panelPressScale.value * (1f - (stretch * 0.25f).fastCoerceIn(-0.2f, 0.2f))
                 // drawBackdrop installs this block on the backdrop layer itself. Keep the
                 // complete refractive surface, highlight and shadows on the same alpha curve.
                 alpha = innerGlassVisibilityState.value

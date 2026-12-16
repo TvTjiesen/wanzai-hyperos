@@ -16,7 +16,7 @@ import java.io.File
 class ScanWiringTest {
 
     private fun src(path: String): String =
-        File("src/main/java/com/muyao/wanzaihyperos/$path").readText(Charsets.UTF_8)
+        TestI18nSource.resolveZhCn(File("src/main/java/com/muyao/wanzaihyperos/$path").readText(Charsets.UTF_8))
 
     @Test
     fun `应用页的扫一扫真的有入口`() {

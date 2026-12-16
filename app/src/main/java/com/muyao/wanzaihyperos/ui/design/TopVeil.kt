@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.muyao.wanzaihyperos.ui.design.liquid.GlassTuning
@@ -31,18 +32,23 @@ fun TopVeil(
     source: Backdrop?,
     modifier: Modifier = Modifier,
     heightDp: Dp = Dims.barHeight + VEIL_TAIL,
+    applyDeadZone: Boolean = false,
 ) {
     val settled = rememberSampleSettled(source)
-    val radius = LocalThemeCustomization.current.topBlur.toFloat() * .55f
-    val alpha = AppColors.veilAlpha(progress)
+    val rawBlur = LocalThemeCustomization.current.topBlur
+    val radius = (if (rawBlur <= 0) 14 else rawBlur).toFloat() * .55f
+    val alpha = if (applyDeadZone) AppColors.veilAlpha(progress) else progress.coerceIn(0f, 1f)
     if (radius <= 0f || alpha <= 0f || !settled) return
     if (source == null || !backdropIsLive(source)) return
     Box(modifier.fillMaxWidth().height(heightDp)
         .progressiveBlurBackdrop(source, alpha, radius.coerceIn(0f, 32f).dp))
 }
 
-/** Short feather below the toolbar; content farther down remains sharp. */
-private val VEIL_TAIL = 4.dp
+/** Progressive blur feather below the toolbar matching Glasmio's native top-bar profile. */
+private val VEIL_TAIL = 28.dp
+
+/** Scroll distance over which secondary top-bar progressive blur ramps from 0 to 1. */
+internal val TOP_VEIL_SCROLL_RANGE = 48.dp
 
 /**
  * 把 [androidx.compose.foundation.lazy.LazyListState] 的滾動位置換成
@@ -69,10 +75,10 @@ private val VEIL_TAIL = 4.dp
 fun rememberScrollProgress(
     state: androidx.compose.foundation.lazy.LazyListState,
 ): State<Float> {
-    return remember(state) { derivedStateOf {
+    val rangePx = with(LocalDensity.current) { TOP_VEIL_SCROLL_RANGE.toPx() }.coerceAtLeast(1f)
+    return remember(state, rangePx) { derivedStateOf {
         if (state.firstVisibleItemIndex > 0) return@derivedStateOf 1f
-        val viewport = state.layoutInfo.viewportEndOffset.coerceAtLeast(1)
-        (state.firstVisibleItemScrollOffset.toFloat() / viewport).coerceIn(0f, 1f)
+        (state.firstVisibleItemScrollOffset.toFloat() / rangePx).coerceIn(0f, 1f)
     } }
 }
 
@@ -90,8 +96,8 @@ fun rememberScrollProgress(
 fun rememberScrollProgress(
     state: androidx.compose.foundation.ScrollState,
 ): State<Float> {
-    return derivedStateOf {
-        val viewport = state.viewportSize.coerceAtLeast(1)
-        (state.value.toFloat() / viewport).coerceIn(0f, 1f)
-    }
+    val rangePx = with(LocalDensity.current) { TOP_VEIL_SCROLL_RANGE.toPx() }.coerceAtLeast(1f)
+    return remember(state, rangePx) { derivedStateOf {
+        (state.value.toFloat() / rangePx).coerceIn(0f, 1f)
+    } }
 }

@@ -1,5 +1,17 @@
 package com.muyao.wanzaihyperos.ui.tronclass
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -25,6 +40,7 @@ import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.Mark
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.Type
+import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -161,5 +177,68 @@ internal fun TronNotice(text: String, error: Boolean = false) {
                 vertical = Dims.loose,
             ),
         )
+    }
+}
+
+/**
+ * 學在城院內頁的**輕柔可中斷過渡**（課程分段 / 公告子頁 / 討論子頁共用）。
+ *
+ * 判據與 `ui/main/pages/TimetableModeContentTransition.kt` 一致：
+ * - `rememberMotion().canMove == false` 時**只做尺寸 snap、不位移**（尊重減動效）；
+ * - 進場/退場都是可中斷的 spring 交叉淡入 + 輕微水平位移；
+ * - 過渡途中用 `clearAndSetSemantics` 讓讀屏只認一個頁面、並蓋一層
+ *   `PointerEventPass.Initial` 觸控盾，避免「兩頁同時可點」。
+ *
+ * 放在本目錄而不是設計層：這是學在城院內頁專用的節奏，設計層（`AppLayout`）是
+ * Lead 獨佔的，本輪不動全域轉場。
+ */
+@Composable
+internal fun <T> TronContentTransition(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable (T) -> Unit,
+) {
+    val motion = rememberMotion()
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = contentAlignment,
+        transitionSpec = {
+            if (!motion.canMove) {
+                (EnterTransition.None togetherWith ExitTransition.None)
+                    .using(SizeTransform(sizeAnimationSpec = { _, _ -> snap() }))
+            } else {
+                (slideInHorizontally(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                ) { it / 12 } + fadeIn(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                )) togetherWith (slideOutHorizontally(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                ) { -it / 12 } + fadeOut(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                ))
+            }
+        },
+        label = "tron-content-transition",
+    ) { target ->
+        Box(Modifier.fillMaxWidth()) {
+            val changing = transition.currentState != transition.targetState
+            Box(if (changing) Modifier.clearAndSetSemantics { } else Modifier) { content(target) }
+            if (changing) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        },
+                )
+            }
+        }
     }
 }

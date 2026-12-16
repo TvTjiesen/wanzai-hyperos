@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -233,6 +234,56 @@ class CreditsTest {
     }
 
     /**
+     * HarmonyOS Sans 的合规条目（2026-12-15 补）：官方发行版**未修改**随包分发，
+     * 版权行与协议名必须照原文写；而「登记了一条许可」与「许可原文真的随包」是两件事，
+     * 这条把后者一并钉住（字体资产与许可原文都得在仓库里真存在）。
+     */
+    @Test
+    fun `HarmonyOS Sans 条目带官方版权与协议名，且字体与许可原文都随包`() {
+        val root = repoRoot
+        val harmony = Credits.fonts.single {
+            it.coordinate == "app/src/main/res/font/harmonyos_sans_sc_*.ttf"
+        }
+        assertTrue("缺协议名", "HarmonyOS Sans Fonts License Agreement" in harmony.license)
+        assertTrue("缺版权行", "Copyright 2021 Huawei Device Co., Ltd." in harmony.license)
+        assertTrue(
+            "条目没写出随包的许可原文路径",
+            "app/src/main/assets/licenses/HarmonyOS_Sans_LICENSE.txt" in harmony.license,
+        )
+        val bundledFonts = listOf(
+            "app/src/main/res/font/harmonyos_sans_sc_regular.ttf",
+            "app/src/main/res/font/harmonyos_sans_sc_medium.ttf",
+            "app/src/main/res/font/harmonyos_sans_sc_bold.ttf",
+            "app/src/main/res/font/harmonyos_sans_sc_black.ttf",
+        )
+        bundledFonts.forEach { path ->
+            val fontFile = File(root, path)
+            assertTrue("字体资产没随包：$path", fontFile.isFile && fontFile.length() > 0)
+        }
+        assertFalse(
+            "旧版单文件可变体 harmonyos_sans_sc.ttf 应已移除",
+            File(root, "app/src/main/res/font/harmonyos_sans_sc.ttf").exists(),
+        )
+        val license = File(root, "app/src/main/assets/licenses/HarmonyOS_Sans_LICENSE.txt")
+        assertTrue("许可原文没随包", license.isFile && license.length() > 0)
+        val text = decodeLicenseText(license)
+        assertTrue("随包许可原文里没有协议名（放错文件了？）", "HarmonyOS Sans Fonts License Agreement" in text)
+        assertTrue("随包许可原文里没有官方版权行", "Copyright 2021 Huawei Device Co., Ltd." in text)
+    }
+
+    /**
+     * 许可原文是从官方发行包里原样取出的，编码不保证是 UTF-8（可能是带 BOM 的 UTF-16）。
+     * 逐个编码试一次，取**能读出协议名**的那一种 —— 只处理编码，绝不改内容。
+     */
+    private fun decodeLicenseText(file: File): String {
+        val bytes = file.readBytes()
+        val candidates = listOf(Charsets.UTF_8, Charsets.UTF_16, Charsets.UTF_16LE, Charsets.UTF_16BE)
+        return candidates.map { String(bytes, it) }
+            .firstOrNull { "HarmonyOS Sans Fonts License Agreement" in it }
+            ?: error("许可原文解码不出协议名（编码未知，字节数 ${bytes.size}）")
+    }
+
+    /**
      * 逐条期望值（工单第 17 轮）：上一版只判"像不像个许可证名"，而且那条正则里
      * 两个 `` 落成了**字面退格字节**（0x08）⇒ 恒不匹配、恒通过，**从没检查过任何东西**。
      * 现在钉死几条关键项的**确切值**（都是评审逐条核过 POM 的结论，别改）。
@@ -248,9 +299,12 @@ class CreditsTest {
             // MIT 要求随分发保留）。所以这里按 coordinate 取，不能用 `single()`。
             Credits.derived.single { it.coordinate == "github.com/Kyant0/AndroidLiquidGlass" }.license,
         )
+        // 2026-12-15：`fonts` 从 1 条变成 2 条（补了官方 HarmonyOS Sans 那一条），
+        // 所以这里按 coordinate 取，不能再用 `single()`。
+        val misans = Credits.fonts.single { it.coordinate == "app/src/main/res/font/misans_*.ttf" }
         assertTrue(
-            "随包字体的授权文本未随包存放，这一条必须照实写（不许代答）",
-            "未随包存放" in Credits.fonts.single().license,
+            "MiSans 随包字体的授权文本仍未随包存放，这一条必须照实写（不许代答）",
+            "未随包存放" in misans.license,
         )
         val byCoord = Credits.dependencies.associateBy { it.coordinate }
         listOf(

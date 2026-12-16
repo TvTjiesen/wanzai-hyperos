@@ -190,6 +190,16 @@ class TronTeachingWeekTest {
     }
 
     @Test
+    fun `学校样例学期边界仅覆盖第1至18周日期区间`() {
+        val weeks = TronTeachingWeekParser.parse(obj(real))
+        assertEquals(1, currentTeachingWeek(weeks, LocalDate.of(2026, 9, 14)))
+        assertEquals(18, currentTeachingWeek(weeks, LocalDate.of(2027, 1, 17)))
+        assertNull(currentTeachingWeek(weeks, LocalDate.of(2027, 1, 18)))
+        assertEquals(LocalDate.of(2026, 9, 14), weeks.first().startDate)
+        assertEquals(LocalDate.of(2027, 1, 17), weeks.last().endDate)
+    }
+
+    @Test
     fun `缺 sequence 或日期的條目丟掉`() {
         val weeks = TronTeachingWeekParser.parse(
             obj(

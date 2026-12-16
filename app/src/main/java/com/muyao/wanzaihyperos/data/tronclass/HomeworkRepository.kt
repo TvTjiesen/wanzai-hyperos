@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 某門課的作業清單 **＋ 我的提交狀態**。
@@ -167,7 +169,7 @@ class LiveHomeworkRepository(
                             _state.value = _state.value.settleFirstPage(list, clock()) { h -> h.homework.id }
                         },
                         onFailure = {
-                            failRead(if (it is HzcuException) it else HzcuException.Parse("作业数据解析失败", cause = it))
+                            failRead(if (it is HzcuException) it else HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0020), cause = it))
                         },
                     )
                     rememberSelected()

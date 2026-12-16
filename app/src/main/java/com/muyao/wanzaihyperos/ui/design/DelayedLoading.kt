@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **延遲出現的載入指示器**。
@@ -82,7 +84,7 @@ fun DelayedLoading(
         if (!label.isNullOrBlank() || !rememberMotion().canMove) {
             Spacer(Modifier.height(2.dp))
             Text(
-                text = label?.takeIf { it.isNotBlank() } ?: "正在加载…",
+                text = label?.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.state_loading),
                 style = MiuixTheme.textStyles.footnote1,
                 color = if (rememberMotion().highContrast) colors.onSurface else colors.onSurfaceVariantSummary,
                 lineHeight = MiuixTheme.textStyles.footnote1.fontSize * 1.45f,

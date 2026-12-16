@@ -1,5 +1,7 @@
 package com.muyao.wanzaihyperos.ui.login
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -10,14 +12,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,13 +30,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muyao.wanzaihyperos.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
@@ -48,6 +63,7 @@ import top.yukonga.miuix.kmp.icon.extended.Lock
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.muyao.wanzaihyperos.ui.common.DemoBanner
 import com.muyao.wanzaihyperos.ui.design.AppCard
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /** 登录表单的显式状态。不把「空」和「还没提交过」混成一个 boolean。 */
 private sealed interface LoginFormState {
@@ -82,12 +98,17 @@ fun LoginPage(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
     onAuthenticate: (suspend (account: String, password: String) -> String?)? = null,
+    onEnterDemo: () -> Unit = onSkip,
+    onShowOnboarding: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val passwordFocus = remember { FocusRequester() }
 
     var account by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf<LoginFormState>(LoginFormState.Idle) }
 
     // ★ 别让系统密码管理器把学号/密码收进它的库。
@@ -116,6 +137,38 @@ fun LoginPage(
 
     val errorColor = colors.error
 
+    fun submitLogin() {
+        keyboard?.hide()
+        val trimmed = account.trim()
+        when {
+            trimmed.isEmpty() -> state = LoginFormState.AccountError(AppI18n.s(R.string.i18n_auth_0001))
+            trimmed.length < 4 -> state = LoginFormState.AccountError(AppI18n.s(R.string.i18n_auth_0002))
+            password.isEmpty() -> state = LoginFormState.PasswordError(AppI18n.s(R.string.i18n_auth_0003))
+            password.length < 6 -> state = LoginFormState.PasswordError(AppI18n.s(R.string.i18n_auth_0004))
+            else -> {
+                state = LoginFormState.Submitting
+                val authenticate = onAuthenticate
+                scope.launch {
+                    if (authenticate == null) {
+                        delay(900)
+                        if (trimmed == "0000") {
+                            state = LoginFormState.Failed(AppI18n.s(R.string.i18n_auth_0005))
+                        } else {
+                            onLoggedIn(trimmed)
+                        }
+                    } else {
+                        val message = authenticate(trimmed, password)
+                        if (message == null) {
+                            onLoggedIn(trimmed)
+                        } else {
+                            state = LoginFormState.Failed(message)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -126,46 +179,73 @@ fun LoginPage(
                     colors.background.luminance() < 0.5f,
                 ),
             )
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        // 品牌区
-        Column(
+        // 品牌区 + 引导重温入口
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = "柒合院",
-                style = MiuixTheme.textStyles.title2,
-                color = colors.onBackground,
-            )
-            Text(
-                // 稿 v2.1 `login.png`：「浙大城市学院校园聚合入口课表、消息、事务与生活，
-                // 在这里相遇。」—— 稿上那几个词之间没有标点（是排版断行），
-                // 这里补一个间隔号，否则读起来是两个词粘在一起。
-                text = "浙大城市学院校园聚合入口 · 课表、消息、事务与生活，在这里相遇",
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.onBackgroundVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_brand),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = AppI18n.s(R.string.app_name),
+                        style = MiuixTheme.textStyles.title2,
+                        color = colors.onBackground,
+                    )
+                    Text(
+                        text = AppI18n.s(R.string.i18n_auth_0006),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colors.onBackgroundVariant,
+                    )
+                }
+            }
+            if (onShowOnboarding != null) {
+                Text(
+                    text = AppI18n.s(R.string.i18n_auth_0007),
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF2E6B64),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(enabled = !submitting, onClick = onShowOnboarding)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         DemoBanner(
             text = if (onAuthenticate == null) {
-                "A1 展示版：登录不会真正连接学校服务器"
+                AppI18n.s(R.string.i18n_auth_0008)
             } else {
-                "将连接学校统一身份认证；密码只存在内存与加密存储，不落盘、不进日志"
+                AppI18n.s(R.string.i18n_auth_0009)
             },
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        SmallTitle(text = "统一身份认证")
+        SmallTitle(text = AppI18n.s(R.string.i18n_auth_0010))
 
         AppCard(modifier = Modifier.padding(horizontal = 12.dp)) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -175,7 +255,7 @@ fun LoginPage(
                         account = it
                         if (state is LoginFormState.AccountError) state = LoginFormState.Idle
                     },
-                    label = "学号 / 工号",
+                    label = AppI18n.s(R.string.i18n_jw_0007),
                     useLabelAsPlaceholder = true,
                     enabled = !submitting,
                     singleLine = true,
@@ -183,6 +263,21 @@ fun LoginPage(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Next,
                     ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { passwordFocus.requestFocus() },
+                    ),
+                    trailingIcon = {
+                        if (account.isNotEmpty() && !submitting) {
+                            Text(
+                                text = AppI18n.s(R.string.i18n_ui_0013),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colors.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .clickable { account = "" }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    },
                     colors = if (accountError != null) {
                         TextFieldDefaults.textFieldColors(borderColor = errorColor, labelColor = errorColor)
                     } else {
@@ -204,21 +299,40 @@ fun LoginPage(
                         password = it
                         if (state is LoginFormState.PasswordError) state = LoginFormState.Idle
                     },
-                    label = "密码",
+                    label = AppI18n.s(R.string.i18n_jw_0008),
                     useLabelAsPlaceholder = true,
                     enabled = !submitting,
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (!submitting) submitLogin()
+                        },
+                    ),
+                    trailingIcon = {
+                        if (!submitting) {
+                            Text(
+                                text = if (passwordVisible) AppI18n.s(R.string.i18n_home_0008) else AppI18n.s(R.string.i18n_auth_0011),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colors.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .clickable { passwordVisible = !passwordVisible }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    },
                     colors = if (passwordError != null) {
                         TextFieldDefaults.textFieldColors(borderColor = errorColor, labelColor = errorColor)
                     } else {
                         TextFieldDefaults.textFieldColors()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(passwordFocus),
                 )
                 if (passwordError != null) {
                     Text(
@@ -236,37 +350,7 @@ fun LoginPage(
             onClick = {
                 // 防重复提交：提交中直接忽略。
                 if (submitting) return@Button
-                val trimmed = account.trim()
-                when {
-                    trimmed.isEmpty() -> state = LoginFormState.AccountError("请输入学号 / 工号")
-                    trimmed.length < 4 -> state = LoginFormState.AccountError("学号看起来不对（至少 4 位）")
-                    password.isEmpty() -> state = LoginFormState.PasswordError("请输入密码")
-                    password.length < 6 -> state = LoginFormState.PasswordError("密码至少 6 位")
-                    else -> {
-                        state = LoginFormState.Submitting
-                        val authenticate = onAuthenticate
-                        scope.launch {
-                            if (authenticate == null) {
-                                // 展示分支（没有注入真实认证器）：只模拟一次往返，
-                                // 让「提交中」与「失败」两个状态可以被走查看到。
-                                delay(900)
-                                if (trimmed == "0000") {
-                                    state = LoginFormState.Failed("认证未通过：学号或密码不正确")
-                                } else {
-                                    onLoggedIn(trimmed)
-                                }
-                            } else {
-                                // 真实认证。密码只作为参数穿过，绝不进日志/存储。
-                                val message = authenticate(trimmed, password)
-                                if (message == null) {
-                                    onLoggedIn(trimmed)
-                                } else {
-                                    state = LoginFormState.Failed(message)
-                                }
-                            }
-                        }
-                    }
-                }
+                submitLogin()
             },
             enabled = !submitting,
             prominent = true,
@@ -291,7 +375,7 @@ fun LoginPage(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(text = if (submitting) "正在认证…" else "登录")
+                Text(text = if (submitting) AppI18n.s(R.string.i18n_auth_0012) else AppI18n.s(R.string.i18n_data_0108))
             }
         }
 
@@ -315,7 +399,7 @@ fun LoginPage(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "可重试；若一直失败，请检查学号与密码后重新输入。",
+                            text = AppI18n.s(R.string.i18n_auth_0013),
                             style = MiuixTheme.textStyles.footnote2,
                             color = colors.onSurfaceVariantSummary,
                         )
@@ -324,11 +408,46 @@ fun LoginPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // A1 展示版允许跳过登录直接看界面 —— 这样 UI 走查不必先有真账号。
+        AppCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !submitting, onClick = onEnterDemo)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = AppI18n.s(R.string.i18n_auth_0014),
+                        style = MiuixTheme.textStyles.headline2,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF2E6B64),
+                    )
+                    Text(
+                        text = AppI18n.s(R.string.i18n_auth_0015),
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF2E6B64),
+                    )
+                }
+                Text(
+                    text = AppI18n.s(R.string.i18n_auth_0016),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colors.onSurfaceVariantSummary,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         TextButton(
-            text = "先看看界面（不登录）",
+            text = AppI18n.s(R.string.i18n_auth_0017),
             onClick = onSkip,
             enabled = !submitting,
             modifier = Modifier

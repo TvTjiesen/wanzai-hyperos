@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 data class TronHome(
     val courses: List<TronCourse>,
@@ -30,7 +32,7 @@ interface TronHomeRepository {
 }
 
 internal fun Throwable.tronPartFailure(): HzcuException =
-    this as? HzcuException ?: HzcuException.Parse("学在城院部分数据未返回")
+    this as? HzcuException ?: HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0042))
 
 class LiveTronHomeRepository(
     private val client: TronclassClient,

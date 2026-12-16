@@ -39,6 +39,8 @@ import com.muyao.wanzaihyperos.ui.design.rememberScrollProgress
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 我的成長（B3）。
@@ -101,21 +103,24 @@ fun GrowthPage(
 
     SecondaryScaffold(
         scrollProgress = veilProgress,
-        title = "我的成长",
+        title = AppI18n.s(R.string.i18n_demo_0012),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "growth-hero") {
                     CjhHero(
-                        eyebrow = "CJH52 / 学生服务",
-                        title = "我的成长",
-                        sub = "独立于教务与学在城院的原生阅读入口。",
+                        eyebrow = AppI18n.s(R.string.i18n_cjh_0011),
+                        title = AppI18n.s(R.string.i18n_demo_0012),
+                        sub = AppI18n.s(R.string.i18n_cjh_0012),
                     )
                 }
                 item(key = "growth-stale") { CjhStaleNotice(pageState) }
@@ -125,7 +130,7 @@ fun GrowthPage(
                         StatePlaceholder(
                             state = pageState,
                             onAction = onFallbackToWeb,
-                            actionLabel = if (onFallbackToWeb != null) "改用网页版" else null,
+                            actionLabel = if (onFallbackToWeb != null) AppI18n.s(R.string.i18n_cjh_0013) else null,
                         )
                     }
                 } else {
@@ -135,20 +140,20 @@ fun GrowthPage(
                     item(key = "growth-activity") { ActivitySection(snapshot.activityMonths) }
                     item(key = "growth-note") {
                         CjhNotice(
-                            text = "维度和进度仅演示信息组织，不冒充学校评价规则。",
+                            text = AppI18n.s(R.string.i18n_cjh_0032),
                         )
                     }
                 }
 
                 item(key = "growth-origin") {
                     CjhOriginSection(
-                        webLabel = "我的成长完整网页版",
+                        webLabel = AppI18n.s(R.string.i18n_cjh_0033),
                         onOpenWeb = onFallbackToWeb,
                         onRefresh = refresh,
                         onOpenDirectory = onOpenDirectory,
                     )
                 }
-                item(key = "growth-source") { CjhSourceCaption("CJH52 接口") }
+                item(key = "growth-source") { CjhSourceCaption(AppI18n.s(R.string.i18n_cjh_0015)) }
             }
         }
     }
@@ -163,8 +168,8 @@ fun GrowthPage(
 @Composable
 private fun KqaSection(kqa: Cjh52KqaScore?) {
     CjhKvRow(
-        label = "评分维度",
-        value = if (kqa == null || kqa.isEmpty) "—" else "品德 / 学业 / 身心 / 实践",
+        label = AppI18n.s(R.string.i18n_cjh_0034),
+        value = if (kqa == null || kqa.isEmpty) "—" else AppI18n.s(R.string.i18n_cjh_0035),
     )
     if (kqa != null && !kqa.isEmpty) {
         Row(
@@ -178,7 +183,7 @@ private fun KqaSection(kqa: Cjh52KqaScore?) {
     }
     // ★ 這句必須留著：Q/GY/K 是學校系統裡的代號，我們沒有可靠釋義，
     //   所以原樣顯示。寫清楚「原樣」比讓使用者猜「Q 是不是期中考」要好。
-    CjhNotice(text = "Q / GY / K 是学校系统里的维度代号，原样显示以免译错。")
+    CjhNotice(text = AppI18n.s(R.string.i18n_cjh_0036))
 }
 
 /**
@@ -192,12 +197,12 @@ private fun CreditSection(credits: Cjh52CreditProgress?) {
     val colors = MiuixTheme.colorScheme
     val ratio = credits?.compulsoryRatio
     CjhKvRow(
-        label = "学分进度",
+        label = AppI18n.s(R.string.i18n_cjh_0037),
         value = if (credits == null) {
             "—"
         } else {
-            "已获取 " + (credits.compulsoryCredits?.let(::formatScore) ?: "—") +
-                " / 要求 " + (credits.compulsoryRequirements?.let(::formatScore) ?: "—")
+            AppI18n.s(R.string.i18n_cjh_0038) + (credits.compulsoryCredits?.let(::formatScore) ?: "—") +
+                AppI18n.s(R.string.i18n_cjh_0039) + (credits.compulsoryRequirements?.let(::formatScore) ?: "—")
         },
     )
     if (ratio != null) {
@@ -218,12 +223,12 @@ private fun CreditSection(credits: Cjh52CreditProgress?) {
                 )
             }
             Text(
-                text = "必修课完成 ${(ratio * 100).toInt()}%" +
+                text = AppI18n.f(R.string.i18n_cjh_0040, (ratio * 100).toInt()) +
                     (
                         credits?.let { c ->
                             val done = c.compulsoryCourseNumber
                             val total = c.compulsoryCourseTotal
-                            if (done != null && total != null) "（$done / $total 门）" else ""
+                            if (done != null && total != null) AppI18n.f(R.string.i18n_cjh_0041, done, total) else ""
                         }.orEmpty()
                         ),
                 fontSize = Type.caption,
@@ -234,7 +239,7 @@ private fun CreditSection(credits: Cjh52CreditProgress?) {
             )
         }
     } else if (credits != null && credits.totalCredits == null && credits.avgScore == null) {
-        CjhNotice(text = "服务端没有回传学分数字。")
+        CjhNotice(text = AppI18n.s(R.string.i18n_cjh_0042))
     }
 }
 
@@ -247,12 +252,12 @@ private fun CreditSection(credits: Cjh52CreditProgress?) {
 @Composable
 private fun PhysiqueSection(scores: List<Cjh52PhysiqueScore>) {
     if (scores.isEmpty()) {
-        CjhKvRow(label = "体测", value = "尚未获取，不是 0 分")
+        CjhKvRow(label = AppI18n.s(R.string.i18n_net_0042), value = AppI18n.s(R.string.i18n_cjh_0043))
         return
     }
     scores.forEach { item ->
         CjhKvRow(
-            label = item.schoolYear.ifBlank { item.name.ifBlank { "体测" } },
+            label = item.schoolYear.ifBlank { item.name.ifBlank { AppI18n.s(R.string.i18n_net_0042) } },
             value = item.score?.let(::formatScore) ?: "—",
         )
     }
@@ -273,20 +278,20 @@ private fun ActivitySection(months: List<Cjh52ActivityMonth>) {
         .filter { month -> month.count?.let { it > 0 } ?: true }
         .sortedByDescending { month -> month.count ?: -1 }
     if (active.isEmpty()) {
-        CjhKvRow(label = "活动月份", value = "这段时间没有行为记录")
+        CjhKvRow(label = AppI18n.s(R.string.i18n_cjh_0044), value = AppI18n.s(R.string.i18n_cjh_0045))
         return
     }
     active.take(12).forEach { month ->
         CjhKvRow(
-            label = "${month.year} 年 ${month.month} 月",
+            label = AppI18n.f(R.string.i18n_cjh_0046, month.year, month.month),
             value = buildString {
-                append(month.count?.let { "$it 次" } ?: "— 次")
-                month.totalScore?.let { append(" · 得分 ${formatScore(it)}") }
+                append(month.count?.let { AppI18n.f(R.string.i18n_cjh_0047, it) } ?: AppI18n.s(R.string.i18n_cjh_0048))
+                month.totalScore?.let { append(AppI18n.f(R.string.i18n_cjh_0049, formatScore(it))) }
             },
         )
     }
     if (active.size > 12) {
-        CjhNotice(text = "只显示记录最多的 12 个月，完整记录请进入原站。")
+        CjhNotice(text = AppI18n.s(R.string.i18n_cjh_0050))
     }
 }
 

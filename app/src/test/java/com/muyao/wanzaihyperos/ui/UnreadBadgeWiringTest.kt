@@ -19,33 +19,18 @@ class UnreadBadgeWiringTest {
     private fun text(rel: String): String = File(root, rel).readText()
 
     @Test
-    fun `底栏消息那颗 tab 上的角标真的接到了未读数`() {
+    fun `底栏 badge 恒为 0`() {
         val shell = text("ui/main/WanzaiMainShell.kt")
-        assertTrue(
-            "WanzaiMainShell 没有 unreadCount 这个形参 —— 未读数传不进底栏",
-            Regex("""unreadCount\s*:\s*Int\s*=""").containsMatchIn(shell),
-        )
-        assertTrue(
-            "底栏没有把 unreadCount 挂到 MainSection.Notify 上",
-            Regex("""badge\s*=\s*if\s*\(\s*it\s*==\s*MainSection\.Notify\s*&&\s*UiPrefs\.themeCustomization\.showNavigationBadges\s*\)\s*unreadCount\s+else\s+0""")
-                .containsMatchIn(shell),
-        )
+        assertTrue(Regex("""badge\s*=\s*0""").containsMatchIn(shell))
+        assertTrue("兼容参数仍保留", Regex("""unreadCount\s*:\s*Int\s*=""").containsMatchIn(shell))
     }
 
     @Test
-    fun `根导航把未读数交给了主壳`() {
+    fun `根导航不刷新 unread 且向主壳传 0`() {
         val rootText = text("WanzaiRoot.kt")
-        assertTrue(
-            "WanzaiRoot 没有把 unreadCount 传给 WanzaiMainShell —— 算了不用，底栏永远是空的",
-            Regex("""unreadCount\s*=\s*unreadCount\s*\?:\s*0""").containsMatchIn(rootText),
-        )
-    }
-
-    @Test
-    fun staleUnreadDoesNotKeepAFalseFreshBadge() {
-        val source = text("WanzaiRoot.kt")
-        assertTrue(source.contains("if (unreadState.stale) null"))
-        assertTrue(source.contains("takeIf { it >= 0 }"))
+        assertTrue(Regex("""unreadCount\s*=\s*0""").containsMatchIn(rootText))
+        assertTrue("Root 不得触发 unread 刷新", !rootText.contains("app.unread.refresh"))
+        assertTrue("Root 不得收集 unread 状态", !rootText.contains("app.unread.state"))
     }
 
     @Test

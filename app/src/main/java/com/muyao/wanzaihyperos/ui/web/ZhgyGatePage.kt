@@ -44,6 +44,8 @@ import com.muyao.wanzaihyperos.ui.components.WanzaiButton as Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **智慧公寓的入口闸门**：有凭据就开页面，没有就请使用者贴一次链接。
@@ -121,7 +123,7 @@ fun ZhgyGatePage(
                 ?.getItemAt(0)?.coerceToText(context)?.toString()
         }.getOrNull()
         if (text.isNullOrBlank()) {
-            error = "剪贴板是空的。请先在别处复制智慧公寓的网址。"
+            error = AppI18n.s(R.string.i18n_ui_0085)
             return
         }
         input = text
@@ -131,7 +133,7 @@ fun ZhgyGatePage(
     val url = remember(hasCode) { if (hasCode) session.entryUrl() else null }
     if (url != null) {
         WebShellPage(
-            title = "智慧公寓",
+            title = AppI18n.s(R.string.i18n_demo_0027),
             url = url,
             onExit = onExit,
             modifier = modifier,
@@ -149,24 +151,26 @@ fun ZhgyGatePage(
     //   不要自己拼 —— 真机上第一版就是因为自己拼而透出下面的首页，
     //   且返回键被状态栏盖住。同一个坑在 B16 也踩过，所以它已抽到设计层。
     SecondaryScaffold(
-        title = "智慧公寓",
-        subtitle = "从你的入口开始 · 需要一次性的入口链接",
+        title = AppI18n.s(R.string.i18n_demo_0027),
+        subtitle = AppI18n.s(R.string.i18n_ui_0086),
         onBack = onExit,
         modifier = modifier,
     ) { innerPadding ->
-        AppList(modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
+        AppList(
+            modifier = Modifier.fillMaxSize(),
+            topInset = innerPadding.calculateTopPadding(),
+        ) {
             item(key = "zhgy-hero") {
                 SecHero(
-                    eyebrow = "APARTMENT / 智慧公寓",
-                    title = "从你的入口开始",
-                    sub = "接入只保存这一次的凭据，不后台读取剪贴板。",
+                    eyebrow = AppI18n.s(R.string.i18n_ui_0087),
+                    title = AppI18n.s(R.string.i18n_ui_0088),
+                    sub = AppI18n.s(R.string.i18n_ui_0089),
                 )
             }
 
             item(key = "zhgy-notice") {
                 SecNotice(
-                    "真实链接里的 code 属于敏感凭据，等于一次登录态，不要放到聊天记录或截图里。" +
-                        "本页只在你主动点按时读剪贴板，读完只留 code 那一段。",
+                    AppI18n.s(R.string.i18n_ui_0090),
                 )
             }
 
@@ -176,7 +180,7 @@ fun ZhgyGatePage(
 
             item(key = "zhgy-field-label") {
                 Text(
-                    text = "完整接入链接（含 code=）",
+                    text = AppI18n.s(R.string.i18n_ui_0091),
                     fontSize = Type.caption,
                     lineHeight = Type.lineCaption,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -188,7 +192,7 @@ fun ZhgyGatePage(
                 TextField(
                     value = input,
                     onValueChange = { input = it; error = null },
-                    label = "粘贴智慧公寓的网址（含 code=）",
+                    label = AppI18n.s(R.string.i18n_ui_0092),
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -201,7 +205,7 @@ fun ZhgyGatePage(
                 Button(
                     onClick = { pasteFromClipboard() },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("从剪贴板粘贴") }
+                ) { Text(AppI18n.s(R.string.i18n_ui_0093)) }
             }
 
             item(key = "zhgy-save") {
@@ -209,7 +213,7 @@ fun ZhgyGatePage(
                     onClick = {
                         val code = ZhgySession.extractCode(input)
                         if (code.isNullOrBlank()) {
-                            error = "没认出 code。请粘贴完整网址（里面要有 code=… 那一段）。"
+                            error = AppI18n.s(R.string.i18n_ui_0094)
                         } else {
                             session.save(code, System.currentTimeMillis())
                             // 输入框要清掉 —— 画面上不该继续留着凭据。
@@ -220,7 +224,7 @@ fun ZhgyGatePage(
                     },
                     enabled = input.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("校验并使用此入口") }
+                ) { Text(AppI18n.s(R.string.i18n_ui_0095)) }
             }
 
             // 三条说明原先各占一个 HintText，行间松散；并成一块，每条前一枚图标。
@@ -229,19 +233,16 @@ fun ZhgyGatePage(
                     Column(modifier = Modifier.padding(Dims.cardPadding)) {
                         SecHintRow(
                             icon = MarkIcon.Account,
-                            text = "这个系统的登录由“钉钉”签发授权码，本 App 拿不到。" +
-                                "在能正常打开智慧公寓的地方复制网址（含 code= 的那一串），回到这里粘贴。",
+                            text = AppI18n.s(R.string.i18n_ui_0096),
                         )
                         SecHintRow(
                             icon = MarkIcon.Data,
-                            text = "说明：只会从你粘贴的网址里抽出 code 那一段，存在手机的加密存储里；" +
-                                "其余参数不会保留。这个码可以重复使用，设置一次即可 —— 重装 App 才会清掉。",
+                            text = AppI18n.s(R.string.i18n_ui_0097),
                             modifier = Modifier.padding(top = Dims.loose),
                         )
                         SecHintRow(
                             icon = MarkIcon.Warn,
-                            text = "为什么不能自动登录：该入口需要钉钉容器签发的授权码，网页环境取不到；" +
-                                "门户给的那条路径在没有钉钉时必定显示“授权码已过期”。",
+                            text = AppI18n.s(R.string.i18n_ui_0098),
                             modifier = Modifier.padding(top = Dims.loose),
                         )
                     }
@@ -249,7 +250,7 @@ fun ZhgyGatePage(
             }
             item(key = "zhgy-origin") {
                 HintText(
-                    "报修、内务分、缴费等仍由智慧公寓原站承载；本 App 不凭业务名称伪造学校表单。",
+                    AppI18n.s(R.string.i18n_ui_0099),
                 )
             }
         }

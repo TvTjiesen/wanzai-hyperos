@@ -60,7 +60,7 @@ class TodayPlanTest {
     fun `全部上完就说上完了，不把已下课的再列一遍`() {
         val p = TodayPlan.of(wed, 6, at("2026-10-21", "18:00"), emptyList())
         assertEquals("今天的课上完了", p.headline)
-        assertEquals("共 2 节，都上完了 · 第 6 周", p.detail)
+        assertEquals("第 6 周", p.detail)
         assertTrue(p.remaining.isEmpty())
     }
 

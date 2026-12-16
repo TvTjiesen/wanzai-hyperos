@@ -185,10 +185,7 @@ class RetrievalGlowTest {
             "流光的判据里没有 JwVerdict.IN_FLIGHT —— 教务那趟的在途就认不出来",
             "JwVerdict.IN_FLIGHT" in def,
         )
-        assertTrue(
-            "流光的判据里没有 metaOrNull?.refreshing —— 学在城院那一发在路上时卡沿不亮",
-            "metaOrNull?.refreshing" in def,
-        )
+        assertFalse("此刻卡流光不再依赖学在城院课表", "scheduleState" in def)
         assertFalse(
             "拿 loading 当流光判据了：它包含「取不到」与「压根没发起过」，那两种情况下" +
                 "转圈是在说数据证明不了的话",

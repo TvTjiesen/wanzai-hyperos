@@ -1,5 +1,6 @@
 package com.muyao.wanzaihyperos.ui.web
 
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -160,7 +161,7 @@ class WebPermissionPolicyTest {
     fun `page wires confirmation real origin cancellation lifecycle and preserves file upload without insecure bypass`() {
         val run = File(System.getProperty("user.dir"))
         val root = if (File(run.parentFile, "app/src/main/java").isDirectory) run.parentFile else run
-        val source = File(root, "app/src/main/java/com/muyao/wanzaihyperos/ui/web/WebShellPage.kt").readText()
+        val source = TestI18nSource.resolveZhCn(File(root, "app/src/main/java/com/muyao/wanzaihyperos/ui/web/WebShellPage.kt").readText())
         val handler = source.substringAfter("override fun onPermissionRequest(request:")
             .substringBefore("override fun onPermissionRequestCanceled")
         assertTrue(handler.contains("request.origin.toString(), webView?.url.orEmpty()"))

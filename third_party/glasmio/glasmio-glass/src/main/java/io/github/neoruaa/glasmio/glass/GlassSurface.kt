@@ -556,13 +556,14 @@ fun Modifier.navigationLensSourceBackground(
         blur(lerp(8f, 2f, blurProgress).dp.toPx())
         val contactShape = shape() as? LiquidContactShape
         if (contactShape != null && opticalCenter != null) {
-            navigationContainerLens(contactShape, opticalCenter(), 24.dp.toPx() * press, 28.dp.toPx() * press)
+            navigationContainerLens(contactShape, opticalCenter(), 24.dp.toPx() * press, 28.dp.toPx() * press,
+                chromaticAberration = appearance.quality.chromaticAberration)
         } else {
             lens(
                 24.dp.toPx() * press,
                 28.dp.toPx() * press,
                 depthEffect = press > 0.01f,
-                chromaticAberration = true,
+                chromaticAberration = appearance.quality.chromaticAberration,
             )
         }
         if (innerShadows != null && Build.VERSION.SDK_INT < 36) {
@@ -682,6 +683,16 @@ fun Modifier.navigationGlassBackground(
     )
 }
 
+/** Bound effect textures by quality while keeping material edges and foreground at device resolution. */
+internal fun glassSurfaceSamplingScale(outline: Shape, minimumDimension: Float, quality: GlassQuality): Float = when {
+    outline is LiquidContactShape || outline is ToolbarActionShape -> quality.contactScale
+    quality == GlassQuality.Max -> 1f
+    outline is RoundedRectangularShape || outline is CornerBasedShape || outline === RectangleShape ->
+        minOf(navigationGlassCaptureScale(minimumDimension) * (quality.surfaceScale / GlassQuality.Default.surfaceScale),
+            quality.surfaceScale).coerceIn(0.35f, 1f)
+    else -> 1f
+}
+
 internal fun Modifier.navigationGlassBackgroundResolved(
     backdrop: Backdrop,
     shape: () -> Shape,
@@ -730,11 +741,10 @@ internal fun Modifier.navigationGlassBackgroundResolved(
         alpha = (highlightAlphaMultiplier.coerceIn(0f, 1f) + opticalHighlightBoost).coerceIn(0f, 1f),
         style = HighlightStyle.Default(angle = highlightAngle, clear = material == NavigationGlassMaterial.Clear),
     )
+    val quality = appearance.quality
+    // GlassSurface's remembered modifier includes appearance; animation frames keep this lambda stable.
     val samplingScale: (Size, Density) -> Float = { size, density ->
-        val outline = shape()
-        if (outline !is LiquidContactShape && outline !is ToolbarActionShape &&
-            (outline is RoundedRectangularShape || outline is CornerBasedShape || outline === RectangleShape))
-            navigationGlassCaptureScale(size.minDimension / density.density) else 1f
+        glassSurfaceSamplingScale(shape(), size.minDimension / density.density, quality)
     }
     val sampledPressRenderer = if (Build.VERSION.SDK_INT < 36 && sampledPressHighlight != null) PressHighlightRenderer() else null
     // Only the shared bottom base opts in: it has no child content before its press overlay.
@@ -815,8 +825,9 @@ internal fun Modifier.navigationGlassBackgroundResolved(
                         if (appearance.usesRefraction && height > 0f && amount > 0f) {
                             if (contactShape != null && opticalCenter != null) {
                                 navigationContainerLens(contactShape, opticalCenter(), height, amount,
-                                    chromaticAberration = true)
-                            } else lens(height, amount, depthEffect = true, chromaticAberration = true)
+                                    chromaticAberration = appearance.quality.chromaticAberration)
+                            } else lens(height, amount, depthEffect = true,
+                                chromaticAberration = appearance.quality.chromaticAberration)
                         }
                     }
                     if (completion != null) nativeControlGlassImpl(isDark, materialPaintAlpha,
@@ -928,6 +939,7 @@ fun GlassSurface(
     onVisualBoundsChanged: ((Rect, GlassPressHighlight) -> Unit)? = null,
     pressHighlight: (() -> GlassPressHighlight?)? = null,
     cancelPressFeedback: Boolean = false,
+    pressScaleEnabled: Boolean = true,
     groupSurfaceSeparation: (() -> Float)? = LocalToolbarActionSeparation.current,
     morphProgress: androidx.compose.runtime.State<Float>? = null,
     morphCaptureWidth: Dp? = null,
@@ -993,7 +1005,7 @@ fun GlassSurface(
             visualBounds = { size ->
                 contactTransformScope.reset(density, size)
                 with(contactTransformScope) {
-                    applyGlassDragScale(interactiveHighlight.pressProgress, interactiveHighlight.offset,
+                    if (pressScaleEnabled) applyGlassDragScale(interactiveHighlight.pressProgress, interactiveHighlight.offset,
                         nativeButtonLift = onClick != null, allowPressOvershoot = nativeNavigationFlex)
                     Rect(
                         size.width * (1f - scaleX) / 2f + translationX,
@@ -1060,9 +1072,10 @@ fun GlassSurface(
         }
     }
     val shapeProvider = remember(shape) { { shape } }
-    val dragScaleLayerBlock: GraphicsLayerScope.() -> Unit = remember(interactiveHighlight, toolbarMember, onClick != null, nativeNavigationFlex) {
+    val dragScaleLayerBlock: GraphicsLayerScope.() -> Unit = remember(interactiveHighlight, toolbarMember, onClick != null, nativeNavigationFlex, pressScaleEnabled) {
         {
-            if (toolbarMember != null) toolbarMember.applyPressTransform(this) else applyGlassDragScale(
+            if (toolbarMember != null) toolbarMember.applyPressTransform(this)
+            else if (pressScaleEnabled) applyGlassDragScale(
                 pressProgress = interactiveHighlight.pressProgress,
                 offset = interactiveHighlight.offset,
                 nativeButtonLift = onClick != null,
@@ -1332,4 +1345,3 @@ fun GlassSurface(
         }
     }
 }
-

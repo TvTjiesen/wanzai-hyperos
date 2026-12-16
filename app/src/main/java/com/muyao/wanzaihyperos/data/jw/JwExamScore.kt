@@ -2,6 +2,8 @@ package com.muyao.wanzaihyperos.data.jw
 
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 一筆**考試安排**（`gnmkdm=N358105`）。
@@ -74,7 +76,7 @@ data class JwExam(
 
     /** 本地化的一句狀態。 */
     val restrictionNote: String?
-        get() = if (restricted) "学校尚未开放考试时间与考场查询" else null
+        get() = if (restricted) AppI18n.s(R.string.i18n_data_jw_0006) else null
 
     private companion object {
         const val RESTRICTED_MARK = "未放开"

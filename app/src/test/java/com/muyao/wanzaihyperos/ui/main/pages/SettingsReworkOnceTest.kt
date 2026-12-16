@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,7 +53,7 @@ class SettingsReworkOnceTest {
 
     private fun read(f: File): String {
         assertTrue("找不到 ${f.absolutePath}", f.isFile)
-        return f.readText(Charsets.UTF_8)
+        return TestI18nSource.resolveZhCn(f.readText(Charsets.UTF_8))
     }
 
     @Test
@@ -68,7 +69,7 @@ class SettingsReworkOnceTest {
         assertTrue(notice.contains("尚未开启"))
         assertTrue(notice.contains("还没排上"))
         assertTrue(notice.contains("这七天没有要提醒的课"))
-        assertTrue(notice.contains("只存这台手机"))
+        assertTrue(notice.contains("节课程提醒"))
     }
     @Test
     fun `A5 续：隐私组与三级诊断也用白纸卡，诊断小标题不再是设置页图标路标`() {
@@ -227,24 +228,25 @@ class SettingsReworkOnceTest {
         assertTrue("设置页必须仍能打开外观", "onClick=onOpenAppearance" in settingsCode)
         val settingsEntry = shellText.substringAfter("MainSection.Settings -> SettingsSectionPage(", "")
         val openAppearance = compact(block(settingsEntry, "onOpenAppearance ="))
-        assertEquals("设置入口必须真的打开外观且不关掉其它层", "showAppearance=true", openAppearance)
-        assertTrue("外观必须由同一可见层承载", "visible=showAppearance" in shellCode)
-        assertTrue("关闭外观时才退出外观层", "AppearancePage(onClose={showAppearance=false}," in shellCode)
+        assertTrue("设置入口必须压入外观页栈", "openSecondary(ShellSecondaryPage.Appearance,replaceTop=true)" in openAppearance)
+        assertTrue("外观与其他设置二级页共享 SettingsMotionPage 单一横滑壳", "if(ShellSecondaryPage.AppearanceinsecondaryStack)" in shellCode && "SettingsMotionPage(" in shellCode)
+        assertTrue("关闭外观时才退出外观层", "AppearancePage(onClose=close," in shellCode)
         val appearanceText = SourceScan.stripComments(read(appearance))
         val text = compact(appearanceText)
         val interaction = compact(block(appearanceText, "item(key = \"section-interaction\")"))
         assertTrue("辅助显示必须仍在外观页实际可展开区段内",
             "ThemeExpandableSection(\"动画与显示\"" in interaction && "toggleSection(\"interaction\")" in interaction)
         listOf(
-            "减少动态" to "reduceMotion", "高对比显示" to "highContrast", "减弱透明度" to "reduceTransparency",
+            "减少动态" to "reduceMotion", "减弱透明度" to "reduceTransparency",
         ).forEach { (label, field) ->
             assertTrue("$label 必须仍有实际开关", "AppearanceToggle(\"$label\"" in interaction)
             assertTrue("$label 必须更新真实偏好", "current=current.copy($field=!current.$field)" in interaction)
         }
+        assertTrue("高对比度应迁到字体与字重页", "高对比显示" !in interaction)
         assertTrue("辅助显示开关必须走落盘链",
             "varcurrentbyLiveAppearanceState(onThemeMode)" in text && "UiPrefs.applyAppearance(next)" in text)
         val toggle = compact(block(appearanceText, "fun toggleSection("))
-        listOf("onClose(", "close(", "closePage(", "showAppearance=false", "onOpenAccessibility", "showAccessibility").forEach { token ->
+        listOf("onClose(", "close(", "closePage(", "openSecondary(ShellSecondaryPage.Appearance", "onOpenAccessibility", "showAccessibility").forEach { token ->
             assertTrue("展开/调整辅助显示不许关闭或切走外观层: $token", token !in interaction && token !in toggle)
         }
     }

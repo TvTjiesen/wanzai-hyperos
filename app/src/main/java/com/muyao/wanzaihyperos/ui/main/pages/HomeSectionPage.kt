@@ -5,6 +5,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.ui.home.HomeLayoutEditableBlock
@@ -23,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -32,11 +39,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.muyao.wanzaihyperos.ui.design.OdometerText
+import com.muyao.wanzaihyperos.ui.design.pressScaleFeedback
 import com.muyao.wanzaihyperos.ui.design.retrievalGlow
 import com.muyao.wanzaihyperos.ui.design.springListEntrance
+import com.muyao.wanzaihyperos.ui.design.motion.MotionSceneController
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import com.muyao.wanzaihyperos.ui.home.collectAsVisibleStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -45,8 +55,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.State
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -56,19 +71,46 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import com.muyao.wanzaihyperos.nav.HomeMorphCorners
+import com.muyao.wanzaihyperos.nav.HomeRouteOrigin
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateMapOf
+import com.muyao.wanzaihyperos.nav.homeMorphSource
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -95,19 +137,35 @@ import com.muyao.wanzaihyperos.ui.design.ContainerStyle
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.LocalContainerStyle
+import com.muyao.wanzaihyperos.ui.design.LocalThemeCustomization
+import com.muyao.wanzaihyperos.ui.design.Motion
 import com.muyao.wanzaihyperos.ui.design.rememberMotion
 import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallStates
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallPresentation
+import com.muyao.wanzaihyperos.ui.design.ai.AiBallStatusTipHost
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallWork
 import com.muyao.wanzaihyperos.ui.design.ai.HomeBallFacts
 import com.muyao.wanzaihyperos.ui.design.ai.HomeBallSnapshot
+import com.muyao.wanzaihyperos.ui.design.ai.HomeBallObservation
+import com.muyao.wanzaihyperos.ui.design.ai.HomeFeedbackState
+import com.muyao.wanzaihyperos.ui.design.ai.HomeFeedbackSource
+import com.muyao.wanzaihyperos.ui.design.ai.HomeHeroMotion
+import com.muyao.wanzaihyperos.ui.design.ai.AiBallResponse
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.glass.BarMaterial
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.InteractiveHighlight
+import io.github.neoruaa.glasmio.glass.LiquidMenuMorphMotion
+import io.github.neoruaa.glasmio.glass.LiquidMenuMorphSurface
+import io.github.neoruaa.glasmio.glass.LiquidMenuShaderPrograms
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import com.muyao.wanzaihyperos.ui.design.glass.LocalBarMaterial
 import com.muyao.wanzaihyperos.ui.design.glass.GlassSurfaceColor
 import com.muyao.wanzaihyperos.ui.design.glass.GlassSurfaceStyle
@@ -122,6 +180,8 @@ import com.muyao.wanzaihyperos.ui.design.liquid.statusBarTopPadding
 import com.muyao.wanzaihyperos.ui.home.HomeSky
 import com.muyao.wanzaihyperos.ui.home.redesign.HomeDashboardGroup
 import com.muyao.wanzaihyperos.ui.home.redesign.HomeQuickActions
+import com.muyao.wanzaihyperos.ui.home.redesign.LocalQuickActionOrigins
+import com.muyao.wanzaihyperos.ui.home.redesign.LocalQuickActionOrigins
 import com.muyao.wanzaihyperos.ui.components.WanzaiButton
 import com.muyao.wanzaihyperos.ui.home.SkyLook
 import com.muyao.wanzaihyperos.ui.home.SkyPreset
@@ -133,17 +193,24 @@ import com.muyao.wanzaihyperos.ui.home.LoadedWallpaper
 import com.muyao.wanzaihyperos.ui.home.loadWallpaper
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import com.muyao.wanzaihyperos.ui.home.WallpaperStats
 import com.muyao.wanzaihyperos.ui.home.faceOverSky
 import com.muyao.wanzaihyperos.ui.home.photoBackdrops
 import com.muyao.wanzaihyperos.ui.home.skyLookOf
 import com.muyao.wanzaihyperos.ui.home.wallpaperFile
+import com.muyao.wanzaihyperos.ui.home.cachedWallpaper
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 首頁（v2）：一片**真的天空** + 壓在上面的玻璃「此刻」卡 + 今天的時間線 + 快捷區。
@@ -180,14 +247,20 @@ fun HomeSectionPage(
     morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
     modifier: Modifier = Modifier,
     layoutEditing: com.muyao.wanzaihyperos.ui.home.HomeLayoutEditing? = null,
+    onOpenScan: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenTron: () -> Unit = {},
+    onOpenZhgy: () -> Unit = {},
+    onOpenApps: () -> Unit = {},
+    allowStatusBarIcons: Boolean = true,
 ) {
     val previewOnly = layoutEditing != null
+    val statusTipScene = remember(previewOnly) { if (previewOnly) null else MotionSceneController() }
     val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
 
     val rollcallState by graph.rollcall.state.collectAsVisibleStateWithLifecycle()
     val todoState by graph.todoBoard.state.collectAsVisibleStateWithLifecycle()
-    val scheduleState by graph.schedule.state.collectAsVisibleStateWithLifecycle()
     val jwTimetableState by graph.jwTimetable.state.collectAsVisibleStateWithLifecycle()
     val sztyState by graph.szty.state.collectAsVisibleStateWithLifecycle()
     // 在途取数计数（第 0 期「球场」要它说「正在处理」）。壳里每开一笔 fetch 就 +1。
@@ -199,9 +272,11 @@ fun HomeSectionPage(
         try { action() } finally { homeReads.update { (it - 1).coerceAtLeast(0) } }
     }
 
-    val todoFacts = com.muyao.wanzaihyperos.ui.design.ai.HomeTaskFacts.ofTodos(todoState)
-    val rollcallFacts = com.muyao.wanzaihyperos.ui.design.ai.HomeTaskFacts.ofRollcalls(rollcallState)
-    val allTodos = (todoState as? ListState.Content<TodoBoard>)?.items.orEmpty().flatMap { it.groups }.flatMap { it.items }
+    val todoFacts = remember(todoState) { com.muyao.wanzaihyperos.ui.design.ai.HomeTaskFacts.ofTodos(todoState) }
+    val rollcallFacts = remember(rollcallState) { com.muyao.wanzaihyperos.ui.design.ai.HomeTaskFacts.ofRollcalls(rollcallState) }
+    val allTodos = remember(todoState) {
+        (todoState as? ListState.Content<TodoBoard>)?.items.orEmpty().flatMap { it.groups }.flatMap { it.items }
+    }
 
     // 每分鐘對一次時鐘：FocusCard 的「此刻」與時間線的「現在」都要跟著走。
     // 只是一個整數狀態，成本遠低於讓整頁每秒重組。
@@ -225,18 +300,40 @@ fun HomeSectionPage(
     val desktopImage = com.muyao.wanzaihyperos.ui.home.LocalDesktopWallpaper.current
     val wallpaperRev = UiPrefs.wallpaperRev
     val requestedPreset = SkyPreset.of(UiPrefs.wallpaperPreset)
-    var loadedWallpaper by remember(wallpaperRev, requestedPreset) { mutableStateOf<LoadedWallpaper?>(null) }
-    var wallpaperLoading by remember(wallpaperRev, requestedPreset) { mutableStateOf(requestedPreset == SkyPreset.ALBUM) }
+    val wallpaperFileKey = remember(context, wallpaperRev, requestedPreset) {
+        if (requestedPreset == SkyPreset.ALBUM) wallpaperFile(context) else null
+    }
+    var loadedWallpaper by remember(wallpaperRev, requestedPreset, wallpaperFileKey) {
+        mutableStateOf(wallpaperFileKey?.let { cachedWallpaper(it) })
+    }
+    var wallpaperLoading by remember(wallpaperRev, requestedPreset, wallpaperFileKey) {
+        mutableStateOf(requestedPreset == SkyPreset.ALBUM && loadedWallpaper == null)
+    }
     LaunchedEffect(context, wallpaperRev, requestedPreset, activeHome, desktop) {
-        if (!activeHome || desktop || requestedPreset != SkyPreset.ALBUM) return@LaunchedEffect
+        if (previewOnly || !activeHome || desktop) return@LaunchedEffect
+        if (requestedPreset == SkyPreset.AUTO && !wallpaperFile(context).isFile) {
+            runCatching {
+                com.muyao.wanzaihyperos.ui.home.WallpaperLibrary(context).ensureBundledDefaultReady()
+                UiPrefs.saveWallpaperPreset(SkyPreset.ALBUM.id)
+            }
+            return@LaunchedEffect
+        }
+        if (requestedPreset != SkyPreset.ALBUM) return@LaunchedEffect
+        if (loadedWallpaper != null) {
+            wallpaperLoading = false
+            return@LaunchedEffect
+        }
         try {
+            com.muyao.wanzaihyperos.ui.home.WallpaperLibrary(context).ensureBundledDefaultReady()
             val loaded = loadWallpaper(wallpaperFile(context))
             currentCoroutineContext().ensureActive()
             if (UiPrefs.wallpaperRev != wallpaperRev || SkyPreset.of(UiPrefs.wallpaperPreset) != requestedPreset) return@LaunchedEffect
             loadedWallpaper = loaded
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-        catch (_: Exception) { loadedWallpaper = null }
-        finally { wallpaperLoading = false }
+        catch (_: Exception) {
+            // Keep the last valid bitmap on a transient return/reload failure; replacing it
+            // with AUTO for one frame is the wallpaper flash users see on returning home.
+        } finally { wallpaperLoading = false }
     }
     val wallpaper = if (desktop) desktopImage?.bitmap else loadedWallpaper?.bitmap
     val photoStats = if (desktop) desktopImage?.stats else loadedWallpaper?.stats
@@ -277,7 +374,12 @@ fun HomeSectionPage(
     // 那个实现要量标题高度，这里没有标题可量。折叠度改按**滚动距离**算，
     // 120dp 走完：大日期沉到栏下，顶栏接手「首页」小标题与纱。
     // 只让在场那一页写 progress —— 切换过渡期间离场页还在组合里。
-    val listState = rememberLazyListState()
+    val homeListState = rememberLazyListState()
+    val listState = layoutEditing?.listState ?: homeListState
+    val heroVisible by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } }
+    }
+    val editorGestures = com.muyao.wanzaihyperos.ui.home.homeLayoutEditorGestures(layoutEditing)
     val entrance = com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance(listState)
     // 下拉刷新：首页四份数据（签到 / 待办 / 课表 / 未读）一次重取。
     // 走仓库自己的 refresh —— 它们都是「有内容就原地保留」，不会把卡片闪成骨架。
@@ -288,19 +390,57 @@ fun HomeSectionPage(
     val pullState = rememberPullToRefreshState()
     val chrome = LocalPageChrome.current
     val statusMotion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
-    val animatedCollapse by androidx.compose.animation.core.animateFloatAsState(chrome.progress, label = "homeStatusCollapse")
-    val statusCollapse = if (statusMotion.canMove) animatedCollapse else chrome.progress
-    LightStatusBarIcons(
-        light = com.muyao.wanzaihyperos.ui.home.homeUsesLightStatusIcons(
-            look.lightIcons, chrome.sampledTopLuminance, statusCollapse,
-        ),
-        active = activeHome && !previewOnly,
+    // A+B 第一阶段：只有「液态玻璃开着 + 允许动效」才让主窗顶层接管长按面板。
+    // 关玻璃 / 10U 极致流畅 / 减弱动效一律不进入这条支路 —— 不建 motion、不建 shader、
+    // 不上 LiquidMenuMorphSurface，球的旧实底 Popup 原样保留（零 GPU 重采）。
+    // 多读一道 `LocalBarMaterial`：盘中玻璃档位才是真正的开关（`barMaterialFor("off")`
+    // 可能仍伴随 `reduceTransparency=false`），实底档必须回退轻量提示。
+    val liquidStatusPanel = !previewOnly && statusMotion.glassIsTranslucent && statusMotion.canMove &&
+        LocalBarMaterial.current != BarMaterial.SOLID
+    val ballStatusHost = remember { AiBallStatusTipHost() }
+    // 状态球这一轮交互有多忙：拖动/回弹（由 HomeSkyHeader 回报）+ 长按融球（host 持有）
+    // + 融球展开/收束动画（由 overlay 回报）。三者任一为真都说明这一帧不是一个静止的首页。
+    var ballDragMotion by remember { mutableStateOf(false) }
+    val ballMorphAnimating = remember { mutableStateOf(false) }
+    val ballLiquidInteracting by remember(ballStatusHost, ballMorphAnimating) {
+        derivedStateOf { ballDragMotion || ballStatusHost.isHeld || ballMorphAnimating.value }
+    }
+    // Passed as State so the prewarm result only invalidates the (small) overlay, not this page.
+    val statusLiquidPrograms = remember { mutableStateOf<LiquidMenuShaderPrograms?>(null) }
+    LaunchedEffect(liquidStatusPanel, activeHome) {
+        if (liquidStatusPanel && activeHome && statusLiquidPrograms.value == null) {
+            // 错开首帧：页面稳定后再在 Default 线程把 shader 编好，冷启首次长按不再付
+            // 14% 掉帧的编译账。关玻璃 / 页面离场时协程直接取消 ⇒ 零创建。
+            delay(350)
+            if (!liquidStatusPanel || !activeHome || statusLiquidPrograms.value != null) return@LaunchedEffect
+            // Compile once off the UI thread, like the vendor anchor prewarm, so the first
+            // long press opens at full framerate instead of paying shader construction.
+            statusLiquidPrograms.value = withContext(Dispatchers.Default) { LiquidMenuShaderPrograms() }
+        }
+    }
+    LaunchedEffect(liquidStatusPanel) {
+        // Switching glass/motion off mid-hold must not leave a detached panel behind, and the
+        // compiled shaders should not stay resident for a mode that will never use them.
+        if (!liquidStatusPanel) {
+            ballStatusHost.reset()
+            statusLiquidPrograms.value = null
+        }
+    }
+    HomeStatusBarIcons(
+        chrome = chrome,
+        lightSkyIcons = look.lightIcons,
+        canMove = statusMotion.canMove,
+        active = activeHome && !previewOnly && allowStatusBarIcons,
     )
     val pageActive = LocalPageActive.current
     // ★ 第 9 轮审计必修 4：把"列表正在滚"报给玻璃层（滚动期降采样；见 `PageChrome.scrolling`）。
     //   只报滚动状态、不动进度 —— 进度那支仍然只由在场页写。
     val scrolling = listState.isScrollInProgress
     androidx.compose.runtime.SideEffect { if (!previewOnly) chrome.onScroll(scrolling) }
+    // 状态球融球/拖动时，快捷按钮阵列与「此刻」卡不再逐帧重画整面玻璃：
+    // 把已画好的一帧冻进 GraphicsLayer 复用像素，视觉逐位不变，但每帧不再各采一次全屏 backdrop。
+    // 列表滚动必须立刻解冻（位置在变，缓存帧会滞后）；球静止后自动恢复动态采样。
+    val freezeStaticGlass = liquidStatusPanel && ballLiquidInteracting && !scrolling
     val collapsePx = with(LocalDensity.current) { 120.dp.toPx() }
     LaunchedEffect(listState, pageActive, collapsePx, previewOnly) {
         if (!pageActive || previewOnly) return@LaunchedEffect
@@ -318,7 +458,6 @@ fun HomeSectionPage(
         if (previewOnly) return@refresh
         graph.fetch { readHomeSource { graph.rollcall.refresh() } }
         graph.fetch { readHomeSource { graph.todoBoard.refresh() } }
-        graph.fetch { readHomeSource { if (force) graph.schedule.refresh() else graph.schedule.refreshIfNeeded() } }
         graph.fetch { graph.szty.refresh() }
         if (graph.jwEngine.isAttached && (force || com.muyao.wanzaihyperos.data.schedule.shouldRefreshTimetable(jwTimetableState, System.currentTimeMillis()))) {
             graph.fetch { readHomeSource { graph.jwTimetable.refresh() } }
@@ -328,8 +467,14 @@ fun HomeSectionPage(
     val refreshAll: () -> Unit = { refreshSources(true) }
     val entryGate = com.muyao.wanzaihyperos.ui.main.LocalPageEntryGate.current
     val entryOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
-    LaunchedEffect(pageActive, entryOwner, entryGate, previewOnly) {
-        if (!previewOnly && pageActive && entryGate.claim("home", entryOwner)) refreshSources(false)
+    LaunchedEffect(pageActive, entryOwner, entryGate, previewOnly, graph) {
+        if (!previewOnly && pageActive && entryGate.claim("home", entryOwner)) {
+            refreshSources(false)
+            // 首屏后台预热学在城院校历/课表：只在真实账号已登录时触发，失败隔离于首页教务数据。
+            if (!graph.isDemo && graph.tronclassSession.accessToken() != null) {
+                graph.fetch { runCatching { graph.schedule.refreshIfNeeded() } }
+            }
+        }
     }
 
     // ── 今天要用的那份課表 ────────────────────────────────────────
@@ -338,30 +483,29 @@ fun HomeSectionPage(
     //   而**没有 WAIT 这一支** ⇒ 教务还在爬的那几秒，首页直接把学在城院那份
     //   当成今天的课画出来 —— 业主报了三次的「闪出没的课」就是这个闪。
     //   `SlotSourceTest` 里那条源码扫描钉住这件事不许再退回去。
-    val tron = (scheduleState as? ListState.Content)?.items?.firstOrNull()
-    val jwHas = (jwTimetableState as? ListState.Content)?.items?.firstOrNull()?.slots?.isNotEmpty() == true
+    val jwSlots = (jwTimetableState as? ListState.Content)?.items?.firstOrNull()?.slots.orEmpty()
+    val jwHas = jwSlots.isNotEmpty()
     val slotPick = pickSlots(
-        jwSlots = (jwTimetableState as? ListState.Content)?.items?.firstOrNull()?.slots.orEmpty(),
-        // ★ 首页不是爬取的发起方：只有真在爬才叫 IN_FLIGHT，"从没取过"要另说一句实话（第 3 轮必修 1/2）。
+        jwSlots = jwSlots,
         jwVerdict = jwVerdictOf(
             state = jwTimetableState,
             crawling = graph.jwTimetable.isCrawling.value,
             hasSlots = jwHas,
         ),
-        tronSlots = tron?.slots.orEmpty(),
     )
     val daySlots = slotPick.slots
-    val week = UiPrefs.noteWeek(
-        (tron?.currentWeek as? com.muyao.wanzaihyperos.data.CountValue.Known)?.value,
-        now.toLocalDate().toEpochDay(),
-        persist = !previewOnly,
-    )
+    val week = UiPrefs.noteWeek(null, now.toLocalDate().toEpochDay(), persist = !previewOnly && !graph.isDemo)
+        ?: if (graph.isDemo) {
+            com.muyao.wanzaihyperos.data.demo.DemoCampusData.DEMO_CURRENT_WEEK
+        } else {
+            com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.estimateWeek(now.toLocalDate())
+        }
     val times = UiPrefs.periodTimes
     val confirmedEmpty = slotPick.jwVerdict == JwVerdict.SETTLED_EMPTY
     val plan = if (daySlots.isNotEmpty()) {
         TodayPlan.of(slots = daySlots, week = week, now = now, times = times)
     } else if (confirmedEmpty) {
-        TodayPlan("今天没有课", null, emptyList(), 0, clockKnown = true)
+        TodayPlan(AppI18n.s(R.string.i18n_data_sched_0009), null, emptyList(), 0, clockKnown = true)
     } else null
     val todaySlots = remember(daySlots, week, now.toLocalDate()) {
         if (week == null) {
@@ -376,7 +520,6 @@ fun HomeSectionPage(
         ?.items?.firstOrNull { !it.expired }
     val homeObservation = HomeBallFacts.observe(
         source = slotPick.source,
-        schedule = scheduleState,
         jw = jwTimetableState,
         todos = todoState,
         rollcalls = rollcallState,
@@ -397,31 +540,22 @@ fun HomeSectionPage(
         resultRevision = currentBallSnapshot.resultRevision,
         errorRevision = currentBallSnapshot.errorRevision,
     )
+    // Source naming only: a non-selected schedule may also be part of this Home read.
+    // Card feedback below still follows the complete local HomeBallObservation.
+    val fetchingSchedule = slotPick.jwVerdict == JwVerdict.IN_FLIGHT
+    val homeSources = buildList {
+        add(HomeFeedbackSource.of(AppI18n.s(R.string.i18n_data_0066), jwTimetableState, graph.jwTimetable.isCrawling.value))
+        add(HomeFeedbackSource.of(AppI18n.s(R.string.i18n_data_0059), rollcallState))
+        (todoState as? ListState.Content)?.items.orEmpty().flatMap { it.groups }
+            .filter { it.failed }.forEach { add(HomeFeedbackSource(it.source.label, errorText = it.error)) }
+    }
 
     // 「此刻」卡和時間線共用同一組状态 —— 两处各判一次，迟早一处说「正在取」、
     // 另一处说「今天没有课」，而后者是在替学校服务器撒谎。
-    val loading = !confirmedEmpty && daySlots.isEmpty() &&
-        (slotPick.isWaiting || scheduleState is ListState.FirstLoad)
-    // ★ 卡沿那圈流光只在「真有一笔请求在路上」时亮，而这件事必须是正面证据：
-    //   教务那趟由 jwVerdictOf 认（它已经把 isCrawling 与 meta.refreshing 合起来了），
-    //   学在城院那一发看自己的 meta.refreshing。
-    //   不拿上面那个 loading 当判据 —— 它是「这一屏画不出课」的集合，里面还含「取不到」
-    //   与「压根没人发起过」；把后两者画成「正在取」，就是界面在说数据证明不了的话
-    //   （见 data/schedule/SlotSource.kt 开头那条纪律）。
-    val fetchingSchedule = slotPick.jwVerdict == JwVerdict.IN_FLIGHT ||
-        scheduleState.metaOrNull?.refreshing == true
-    // ★ 第 3 轮审计必修 3：这一句以前只看"哪一份失败了"，不看**这一屏到底有没有画出课**。
-    //   教务 Failed、学在城院有货时，大标题下写「课表没取到，去课表页看看」，
-    //   而同一屏下面的「此刻」卡照样画出他下一节课 —— 自己跟自己矛盾。
-    //   措辞里也点名是哪一份没取到（另一份就在下面画着，不点名就是含糊其辞）。
-    val failure = when (val s = scheduleState) {
-        is ListState.Failed -> "学在城院那份没取到：" + s.error.userText
-        ListState.SessionExpired -> "学在城院的登录已失效，去设置里重新登录一次。"
-        else -> null
-    } ?: when (val s = jwTimetableState) {
-        is ListState.Failed -> "教务那份没取到：" + s.error.userText
-        // 首页不挂教务的隐藏 WebView（见课表页），所以教务登录失效只能提示去那边。
-        ListState.SessionExpired -> "教务登录已失效，去课表页登录一次就会同步。"
+    val loading = !confirmedEmpty && daySlots.isEmpty() && slotPick.isWaiting
+    val failure = when (val state = jwTimetableState) {
+        is ListState.Failed -> AppI18n.f(R.string.i18n_main_0158, state.error.userText)
+        ListState.SessionExpired -> AppI18n.s(R.string.i18n_main_0159)
         else -> null
     }
     // 画得出课就不说"没取到"：同一屏不能一边说没取到、一边画出他下一节课。
@@ -437,6 +571,7 @@ fun HomeSectionPage(
     var depthCardHeight by remember { mutableStateOf(200f) }
     GlasmioBackdropHost(
         modifier = modifier.fillMaxSize(),
+        reuseContent = true,
         sampledContent = {
             com.muyao.wanzaihyperos.ui.home.ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f)
             val skyBaseHeight = homeDepthCanvasHeight(depthCardTop, depthCardHeight, preset == SkyPreset.ALBUM && wallpaper != null).dp
@@ -531,24 +666,42 @@ fun HomeSectionPage(
         val homeContent: @Composable () -> Unit = {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(editorGestures),
                 contentPadding = PaddingValues(
                     start = Dims.screenH,
                     end = Dims.screenH,
                     // 顶栏是悬浮的：大日期从它下面开始，不能压在搜索钮上。
-                    top = if (previewOnly) 8.dp else iosHeaderInset() + 2.dp,
-                    bottom = if (previewOnly) 24.dp else pageBottomInsetDp(LocalNavBarVisible.current) + 24.dp,
+                    top = layoutEditing?.topInset ?: (iosHeaderInset() + 2.dp),
+                    bottom = layoutEditing?.bottomInset ?: (pageBottomInsetDp(LocalNavBarVisible.current) + 24.dp),
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
             ) {
                 val sectionOrder = com.muyao.wanzaihyperos.data.HomeLayoutOrder.normalize(
                     layoutEditing?.settings?.homeOrder ?: UiPrefs.homeLayoutOrder,
                 )
+                if (previewOnly) item(key = "preview-brand") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = com.muyao.wanzaihyperos.ui.design.LocalThemeCustomization.current.homeTitle.ifBlank { AppI18n.s(R.string.app_name) },
+                            fontSize = Type.title,
+                            fontWeight = FontWeight.SemiBold,
+                            color = look.ink,
+                        )
+                        Text(
+                            text = AppI18n.s(R.string.i18n_main_0160),
+                            fontSize = Type.caption,
+                            color = look.ink.copy(alpha = 0.78f),
+                        )
+                    }
+                }
                 sectionOrder.forEach { section ->
+                    // 交错进场错开量：按当前模块在归一化顺序里的位置。不改循环头
+                    // 是因为 GlasmioTwoPageLayoutTest / HomeCopyOnceTest 对源码做字面量扫描。
+                    val sectionIndex = sectionOrder.indexOf(section)
                     when (section) {
                         "hero" -> if (previewOnly || "hero" !in UiPrefs.hiddenHomeSections) item(key = "hero") {
                             HomeLayoutEditableBlock("hero", layoutEditing, listState) {
-                                Box(Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).springListEntrance(entrance, "hero")) {
+                                Box(Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "hero", sectionIndex))) {
                                     HomeSkyHeader(
                                         now = now,
                                         look = look,
@@ -564,7 +717,12 @@ fun HomeSectionPage(
                                         ballState = ballState,
                                         ballPresentation = AiBallPresentation.Home,
                                         ballWork = homeBallWork,
+                                        coordinateMotion = !previewOnly,
+                                        statusTipScene = statusTipScene,
+                                        ballStatusTipHost = if (liquidStatusPanel) ballStatusHost else null,
+                                        morphState = if (previewOnly) null else morphState,
                                         taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
+                                        onBallMotionActive = { ballDragMotion = it },
                                         onCardGeometry = { top, height ->
                                             if (!previewOnly) {
                                                 depthCardTop = depthTopInset.value + top
@@ -572,18 +730,25 @@ fun HomeSectionPage(
                                             }
                                         },
                                         courseEnabled = "courses" in (layoutEditing?.settings?.modules ?: UiPrefs.homeModules),
-                                        showRefreshToast = !previewOnly,
                                         courseContent = { status ->
-                                            FocusGlassCard(
-                                                backdrop = skyBackdrop, compact = compact, plan = plan, focus = focus,
-                                                loading = loading, fetching = fetchingSchedule, shownFailure = shownFailure,
-                                                week = week, now = now, look = look, skyIsPhoto = preset == SkyPreset.ALBUM,
-                                                photoStats = if (preset == SkyPreset.ALBUM) photoStats else null,
-                                                openRollcall = openRollcall, onClick = if (previewOnly) ({}) else onOpenTimetable,
-                                                onOpenRollcall = if (previewOnly) ({}) else onOpenRollcall,
-                                                statusText = status, ballState = ballState,
-                                                taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
-                                            )
+                                            Box(Modifier.fillMaxWidth().homeFreezeWhile(freezeStaticGlass)) {
+                                                FocusGlassCard(
+                                                    backdrop = skyBackdrop, compact = compact, plan = plan, focus = focus,
+                                                    loading = loading, fetching = homeObservation.reading, shownFailure = shownFailure,
+                                                    homeObservation = homeObservation,
+                                                    homeResultRevision = currentBallSnapshot.resultRevision,
+                                                    homeErrorRevision = currentBallSnapshot.errorRevision,
+                                                    homeSources = homeSources,
+                                                    homeFeedbackEnabled = !previewOnly && heroVisible,
+                                                    week = week, now = now, look = look, skyIsPhoto = preset == SkyPreset.ALBUM,
+                                                    photoStats = if (preset == SkyPreset.ALBUM) photoStats else null,
+                                                    openRollcall = openRollcall, onClick = if (previewOnly) ({}) else onOpenTimetable,
+                                                    onOpenRollcall = if (previewOnly) ({}) else onOpenRollcall,
+                                                    statusText = status, ballState = ballState,
+                                                    taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
+                                                    morphState = if (previewOnly) null else morphState,
+                                                )
+                                            }
                                         },
                                     )
                                 }
@@ -591,19 +756,33 @@ fun HomeSectionPage(
                         }
                         "quick-actions" -> if (previewOnly || "quick-actions" !in UiPrefs.hiddenHomeSections) item(key = "quick-actions") {
                             HomeLayoutEditableBlock("quick-actions", layoutEditing, listState) {
+                                val quickMorphKeys = setOf("timetable", "jw", "messages", "appearance")
+                                val quickActionOrigins = remember { mutableStateMapOf<String, HomeRouteOrigin>() }
+                                CompositionLocalProvider(LocalQuickActionOrigins provides quickActionOrigins) {
                                 HomeQuickActions(
                                     backdrop = skyBackdrop, compact = compact,
-                                    modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).springListEntrance(entrance, "quick-actions"),
+                                    actions = (layoutEditing?.settings?.customization?.homeQuickActions ?: LocalThemeCustomization.current.homeQuickActions),
+                                    modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "quick-actions", sectionIndex)).homeFreezeWhile(freezeStaticGlass),
                                     onOpenTimetable = if (previewOnly) ({}) else onOpenTimetable,
                                     onOpenJw = if (previewOnly) ({}) else onOpenJw,
                                     onOpenMessages = if (previewOnly) ({}) else onOpenMessages,
                                     onOpenAppearance = if (previewOnly) ({}) else onOpenAppearance,
+                                    onOpenScan = if (previewOnly) ({}) else onOpenScan,
+                                    onOpenRollcall = if (previewOnly) ({}) else onOpenRollcall,
+                                    onOpenTodos = if (previewOnly) ({}) else onOpenTodos,
+                                    onOpenSzty = if (previewOnly) ({}) else onOpenSzty,
+                                    onOpenSearch = if (previewOnly) ({}) else onOpenSearch,
+                                    onOpenTron = if (previewOnly) ({}) else onOpenTron,
+                                    onOpenZhgy = if (previewOnly) ({}) else onOpenZhgy,
+                                    onOpenApps = if (previewOnly) ({}) else onOpenApps,
+                                     morphState = if (previewOnly) null else morphState,
                                 )
+                                }
                             }
                         }
                         "todos" -> if (previewOnly || ("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) item(key = "todos") {
                             HomeLayoutEditableBlock("todos", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).springListEntrance(entrance, "todos").homeMorphSource("todos", if (previewOnly) null else morphState)) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     TodoSummaryCard(state = todoState,
                                         fetching = todoState is ListState.FirstLoad && inFlight > 0,
                                         onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
@@ -613,7 +792,7 @@ fun HomeSectionPage(
                         }
                         "rollcall" -> if (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections)) item(key = "rollcall") {
                             HomeLayoutEditableBlock("rollcall", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).homeMorphSource("rollcall", if (previewOnly) null else morphState)) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RollcallSection(open = openRollcall,
                                         onOpen = { if (!previewOnly) { morphState?.prepare("rollcall"); onOpenRollcall() } },
                                         narrow = false,
@@ -623,7 +802,7 @@ fun HomeSectionPage(
                         }
                         "szty" -> if (previewOnly || ("szty" in UiPrefs.homeModules && "szty" !in UiPrefs.hiddenHomeSections)) item(key = "szty") {
                             HomeLayoutEditableBlock("szty", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).homeMorphSource("szty", if (previewOnly) null else morphState)) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "szty", sectionIndex)).homeMorphSource("szty", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RunSummaryCard(state = sztyState, fetching = sztyState is ListState.FirstLoad && inFlight > 0,
                                         onClick = { if (!previewOnly) { morphState?.prepare("szty"); onOpenSzty() } }, narrow = false,
                                     )
@@ -632,7 +811,7 @@ fun HomeSectionPage(
                         }
                         "timeline" -> if (previewOnly || ("timeline" !in UiPrefs.hiddenHomeSections && "courses" in UiPrefs.homeModules && !timelineHasNothingToSay)) item(key = "timeline") {
                             HomeLayoutEditableBlock("timeline", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).springListEntrance(entrance, "timeline")) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "timeline", sectionIndex))) {
                                     TodayTimelineCard(slots = todaySlots, week = week, now = now, times = times,
                                         loading = loading, failure = shownFailure,
                                         onOpenTimetable = if (previewOnly) ({}) else onOpenTimetable,
@@ -658,12 +837,10 @@ fun HomeSectionPage(
                         // 教务那份要那只隐藏 WebView 在才发（同首刷的判据）；没挂载就不发，别白失败。
                         readHomeSource {
                             if (graph.jwEngine.isAttached) { com.muyao.wanzaihyperos.data.repo.catchingActive { graph.jwTimetable.refresh() } }
-                            com.muyao.wanzaihyperos.data.repo.catchingActive { graph.schedule.refresh() }
                             com.muyao.wanzaihyperos.data.repo.catchingActive { graph.todoBoard.refresh() }
                             com.muyao.wanzaihyperos.data.repo.catchingActive { graph.rollcall.refresh() }
                         }
                         com.muyao.wanzaihyperos.data.repo.catchingActive { graph.szty.refresh() }
-                        com.muyao.wanzaihyperos.data.repo.catchingActive { graph.unread.refresh(force = true) }
                     } finally {
                         refreshing = false
                     }
@@ -672,57 +849,286 @@ fun HomeSectionPage(
             pullToRefreshState = pullState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = statusBarTopPadding()),
-            refreshTexts = listOf("下拉刷新", "松开手就刷", "正在刷新…", "刷完了"),
+            refreshTexts = listOf(AppI18n.s(R.string.i18n_main_0161), AppI18n.s(R.string.i18n_main_0162), AppI18n.s(R.string.i18n_main_0163), AppI18n.s(R.string.i18n_main_0164)),
         ) {
                 homeContent()
             }
         }
 
-        // 顶栏那一行：左「柒合院」，右「第 N 周」（搜索钮由顶栏自己画在最右）。
-        // 叠在内容之上、顶栏之下；滚动时和顶栏纱一起退场，不会和折叠后的小标题打架。
-        val headerAlpha = (1f - chrome.progress * 2.2f).coerceIn(0f, 1f)
-        if (!previewOnly && headerAlpha > 0.01f) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .padding(start = Dims.screenH, end = 66.dp, top = statusBarTopPadding())
-                    .height(52.dp)
-                    .alpha(headerAlpha),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "柒合院",
-                    fontSize = Type.caption,
-                    color = look.ink.copy(alpha = 0.82f),
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "↻",
-                    fontSize = 25.sp,
-                    color = look.ink,
-                    modifier = Modifier.size(44.dp)
-                        .clickable(enabled = activeHomeReads == 0, onClickLabel = "刷新首页", onClick = refreshAll)
-                        .padding(start = 10.dp, top = 7.dp),
-                )
-                if (week != null) {
-                    Text(
-                        text = "第 $week 周",
-                        style = TextStyle(fontFeatureSettings = Type.tabular),
-                        fontSize = Type.micro,
-                        color = look.ink,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Dims.chipCorner))
-                            .background(look.ink.copy(alpha = 0.10f))
-                            .clickable(onClickLabel = "打开课表") { onOpenTimetable() }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
+        HomeFloatingHeader(
+            chrome = chrome,
+            look = look,
+            week = week,
+            previewOnly = previewOnly,
+            refreshEnabled = activeHomeReads == 0,
+            onRefresh = refreshAll,
+            onOpenTimetable = onOpenTimetable,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+        if (liquidStatusPanel) {
+            // Same window, same glass stack, topmost child: the page owns the panel instead of a
+            // separate Popup window. Everything below is inert unless the ball is actually held.
+            HomeBallStatusMorphOverlay(
+                host = ballStatusHost,
+                backdrop = skyBackdrop,
+                shaderPrograms = statusLiquidPrograms,
+                morphAnimating = ballMorphAnimating,
+            )
         }
         }
         },
     )
+}
+
+@Composable
+private fun HomeFloatingHeader(
+    chrome: com.muyao.wanzaihyperos.ui.design.liquid.PageChrome,
+    look: SkyLook,
+    week: Int?,
+    previewOnly: Boolean,
+    refreshEnabled: Boolean,
+    onRefresh: () -> Unit,
+    onOpenTimetable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 顶栏那一行：左「柒合院」，右「第 N 周」（搜索钮由顶栏自己画在最右）。
+    // 叠在内容之上、顶栏之下；滚动时和顶栏纱一起退场，不会和折叠后的小标题打架。
+    val headerAlpha = (1f - chrome.progress * 2.2f).coerceIn(0f, 1f)
+    if (!previewOnly && headerAlpha > 0.01f) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(start = Dims.screenH, end = 66.dp, top = statusBarTopPadding())
+                .height(52.dp)
+                .alpha(headerAlpha),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = com.muyao.wanzaihyperos.ui.design.LocalThemeCustomization.current.homeTitle.ifBlank { AppI18n.s(R.string.app_name) },
+                fontSize = Type.caption,
+                color = look.ink.copy(alpha = 0.82f),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "↻",
+                fontSize = 25.sp,
+                color = look.ink,
+                modifier = Modifier.size(44.dp)
+                    .pressScaleFeedback(enabled = refreshEnabled)
+                    .clickable(
+                        enabled = refreshEnabled,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.s(R.string.i18n_main_0165),
+                        onClick = onRefresh,
+                    )
+                    .padding(start = 10.dp, top = 7.dp),
+            )
+            if (week != null) {
+                Text(
+                    text = AppI18n.f(R.string.i18n_data_sched_0018, week),
+                    style = TextStyle(fontFeatureSettings = Type.tabular),
+                    fontSize = Type.micro,
+                    color = look.ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Dims.chipCorner))
+                        .background(look.ink.copy(alpha = 0.10f))
+                        .pressScaleFeedback()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = AppI18n.s(R.string.i18n_main_0166),
+                        ) { onOpenTimetable() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+private data class HomeStatusPanelPlacement(
+    val rect: Rect,
+    val opensAbove: Boolean,
+)
+
+/**
+ * 首页状态球长按的液态玻璃反馈面板（A+B 第一阶段）。
+ *
+ * 它由主页面的同一棵组合树、同一份 `skyBackdrop` 承接，不是一个独立 `Popup` 窗口：
+ * 状态球的真实屏幕矩形是 source，量好的面板矩形是 target，`LiquidMenuMorphMotion`
+ * 负责水滴展开/收束，`LiquidMenuMorphSurface` 负责折射、高光与 `contentBlur`。
+ * 松手时把 `host.isHeld` 立刻改回 false，弹簧只换目标值、不清速度 —— 中途松手就是
+ * 同一个液面反向收回去，而不是先播完展开再关。
+ *
+ * 只有 `liquidStatusPanel` 为真时这个组合才会被调用；关闭液态玻璃/10U 流畅模式/
+ * 减弱动效时这里连组合都不会发生，面板完全交还给 [AiBallStatusTooltip]。
+ */
+@Composable
+private fun HomeBallStatusMorphOverlay(
+    host: AiBallStatusTipHost,
+    backdrop: LayerBackdrop,
+    shaderPrograms: State<LiquidMenuShaderPrograms?>,
+    /** 融球展开/收束动画期间为 true：供页面暂停静态玻璃的逐帧 backdrop 采样。 */
+    morphAnimating: MutableState<Boolean>,
+) {
+    val text = host.description
+    val programs = shaderPrograms.value
+    val density = LocalDensity.current
+    val motion = remember { LiquidMenuMorphMotion() }
+    val scope = rememberCoroutineScope()
+    val highlight = remember(scope) { InteractiveHighlight(animationScope = scope) }
+    // The vendor menu fades the whole morph surface while it collapses back into its anchor.
+    // Without that tail the glass lobe would pop off the ball at the last settled frame.
+    val panelAlpha = remember { Animatable(0f) }
+    val textMeasurer = rememberTextMeasurer()
+    val textStyle = MiuixTheme.textStyles.footnote1
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var activeSource by remember { mutableStateOf<Rect?>(null) }
+    var panelAlive by remember { mutableStateOf(false) }
+
+    val rootNow = root
+    val rootOrigin = rootNow?.takeIf { it.isAttached }
+        ?.let { runCatching { it.localToScreen(Offset.Zero) }.getOrNull() }
+    val viewport = if (rootNow != null && rootOrigin != null && rootNow.size.width > 0 && rootNow.size.height > 0) {
+        Rect(rootOrigin, Size(rootNow.size.width.toFloat(), rootNow.size.height.toFloat()))
+    } else null
+    val placement = remember(text, activeSource, viewport, density.density, density.fontScale, textStyle) {
+        val source = activeSource
+        val frame = viewport
+        if (source == null || frame == null) {
+            null
+        } else with(density) {
+            val margin = 12.dp.toPx()
+            val gap = 8.dp.toPx()
+            val width = minOf(240.dp.toPx(), (frame.width - margin * 2f).coerceAtLeast(96.dp.toPx()))
+            val maxHeight = (frame.height - margin * 2f).coerceAtLeast(64.dp.toPx())
+            val textWidth = (width - 52.dp.toPx()).coerceAtLeast(1f).roundToInt()
+            val measured = textMeasurer.measure(
+                text = AnnotatedString(text),
+                style = textStyle,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 4,
+                constraints = Constraints(maxWidth = textWidth),
+            )
+            // 44dp = 面板自身的 10dp 内边距 ×2 + 文字块 12dp ×2；短句自然收窄，不铺空板。
+            val height = (measured.size.height.toFloat() + 44.dp.toPx())
+                .coerceAtLeast(64.dp.toPx())
+                .coerceAtMost(maxHeight)
+            val minLeft = frame.left + margin
+            val maxLeft = (frame.right - margin - width).coerceAtLeast(minLeft)
+            val left = (source.center.x - width / 2f).coerceIn(minLeft, maxLeft)
+            val above = source.top - gap - height
+            val opensAbove = above >= frame.top + margin
+            val minTop = frame.top + margin
+            val maxTop = (frame.bottom - margin - height).coerceAtLeast(minTop)
+            val top = (if (opensAbove) above else source.bottom + gap).coerceIn(minTop, maxTop)
+            HomeStatusPanelPlacement(Rect(left, top, left + width, top + height), opensAbove)
+        }
+    }
+
+    LaunchedEffect(host.isHeld) {
+        if (!host.isHeld) return@LaunchedEffect
+        // Capture the ball once on the rising edge; dragging during the hold must not move the
+        // panel. Reading the bounds inside the coroutine (not as a composition key) keeps the
+        // ball's per-frame screen rect from invalidating this overlay while the list scrolls.
+        if (activeSource == null) {
+            activeSource = host.screenBounds
+                ?: snapshotFlow { host.screenBounds }.filterNotNull().first()
+        }
+    }
+    LaunchedEffect(host.isHeld, placement) {
+        val target = placement?.rect
+        if (host.isHeld) {
+            if (target == null) return@LaunchedEffect
+            val source = activeSource ?: host.screenBounds ?: return@LaunchedEffect
+            val radius = with(density) { 26.dp.toPx() }
+            if (!panelAlive || !motion.initialized) {
+                motion.initialize(source, target, radius, density.density)
+                panelAlive = true
+            } else {
+                motion.updateTarget(target, radius)
+            }
+            morphAnimating.value = true
+            coroutineScope {
+                launch { panelAlpha.animateTo(1f, tween(120)) }
+                launch { motion.animateTo(true) }
+            }
+        } else if (panelAlive) {
+            // Retarget while every spring still carries its live velocity: lifting mid-open
+            // reverses the liquid field instead of finishing it first. The alpha tail matches the
+            // vendor menu so the source lobe fades into the ball instead of popping at the end.
+            coroutineScope {
+                launch { panelAlpha.animateTo(0f, tween(300)) }
+                if (motion.initialized) launch { motion.animateTo(false) }
+            }
+            panelAlive = false
+            activeSource = null
+            morphAnimating.value = false
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { morphAnimating.value = false }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = panelAlpha.value }
+            .onGloballyPositioned { root = it },
+    ) {
+        val current = placement
+        val origin = rootOrigin
+        if (!motion.initialized || current == null || origin == null || !(panelAlive || host.isHeld)) {
+            return@Box
+        }
+        val liquid = LocalBarMaterial.current == BarMaterial.LIQUID
+        val appearance = io.github.neoruaa.glasmio.core.LocalGlassAppearance.current
+        val local = current.rect.topLeft - origin
+        Box(
+            Modifier
+                .offset { IntOffset(local.x.roundToInt(), local.y.roundToInt()) }
+                .size(
+                    width = with(density) { current.rect.width.toDp() },
+                    height = with(density) { current.rect.height.toDp() },
+                ),
+        ) {
+            // Same contract as the focus card: only the liquid face adapts its content colors to
+            // the real sky; frosted keeps the theme's static material colors.
+            androidx.compose.runtime.CompositionLocalProvider(
+                io.github.neoruaa.glasmio.core.LocalGlassAppearance provides appearance.copy(adaptiveColorScheme = liquid),
+            ) {
+                LiquidMenuMorphSurface(
+                    motion = motion,
+                    screenOrigin = current.rect.topLeft,
+                    backdrop = backdrop,
+                    exportChildBackdrop = false,
+                    sourcePortal = null,
+                    shaderPrograms = programs,
+                    menuScale = { 1f },
+                    transformOrigin = TransformOrigin(0.5f, if (current.opensAbove) 1f else 0f),
+                    highlight = highlight,
+                    // The ball is a solid face, not a glass control: one glass lobe fuses the
+                    // droplet with the panel while the live ball stays drawn underneath.
+                    sourceHasGlassBackground = true,
+                    content = { _ ->
+                        Box(
+                            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = text,
+                                style = textStyle,
+                                color = LocalGlassColors.current.content,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -732,6 +1138,33 @@ fun HomeSectionPage(
  * 的天空比深色主題還深 —— 淺色主題下就是「黑圖標壓在黑天空上」。
  * 只在本頁活著時改，離場還原成它進來前的值（通常是主題給的那一份）。
  */
+@Composable
+private fun HomeStatusBarIcons(
+    chrome: com.muyao.wanzaihyperos.ui.design.liquid.PageChrome,
+    lightSkyIcons: Boolean,
+    canMove: Boolean,
+    active: Boolean,
+) {
+    val animatedCollapse by androidx.compose.animation.core.animateFloatAsState(chrome.progress, label = "homeStatusCollapse")
+    val statusCollapse = if (canMove) animatedCollapse else chrome.progress
+    val searchExpanded = com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == true
+    var effectiveActive by remember { mutableStateOf(active && !searchExpanded) }
+    LaunchedEffect(active, searchExpanded, canMove) {
+        val target = active && !searchExpanded
+        if (target) effectiveActive = true
+        else {
+            if (canMove) kotlinx.coroutines.delay(if (searchExpanded) 30L else 95L)
+            effectiveActive = false
+        }
+    }
+    LightStatusBarIcons(
+        light = com.muyao.wanzaihyperos.ui.home.homeUsesLightStatusIcons(
+            lightSkyIcons, chrome.sampledTopLuminance, statusCollapse,
+        ),
+        active = effectiveActive,
+    )
+}
+
 @Composable
 private fun LightStatusBarIcons(light: Boolean, active: Boolean) {
     val context = LocalContext.current
@@ -744,6 +1177,8 @@ private fun LightStatusBarIcons(light: Boolean, active: Boolean) {
         onDispose { controller.isAppearanceLightStatusBars = previous }
     }
 }
+
+private val LocalHomeHeroMotion = staticCompositionLocalOf<State<HomeHeroMotion>?> { null }
 
 /** 「今天」大标题 + 星期/日期 + 一句真实的课程状态（不写问候语、不写每日一句）。 */
 @Composable
@@ -772,12 +1207,18 @@ internal fun HomeSkyHeader(
     taskFactText: String? = null,
     ballPresentation: AiBallPresentation? = AiBallPresentation.Home,
     ballWork: AiBallWork = AiBallWork(),
-    showRefreshToast: Boolean = false,
+    coordinateMotion: Boolean = false,
+    statusTipScene: MotionSceneController? = null,
+    /** Page-owned liquid panel; null keeps the ball's own lightweight `AiBallStatusTooltip`. */
+    ballStatusTipHost: AiBallStatusTipHost? = null,
+    morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
+    /** 状态球是否处于拖动/回弹运动态；供页面在球交互期暂停静态玻璃采样。 */
+    onBallMotionActive: ((Boolean) -> Unit)? = null,
 ) {
     val weekLabel = WEEKDAYS.getOrElse(now.dayOfWeek.value - 1) { "" }
     val ink = look.ink
     val subline = when {
-        loading -> "正在取得课表…"
+        loading -> AppI18n.s(R.string.i18n_main_0167)
         // ★ 第 6 轮 §4②：以前这里固定说「课表没取到，去课表页看看」，
         //   而下面算出来的 `failure` 已经带了名分（"学在城院那份没取到：…" / "教务那份…"），
         //   却一个字都没上屏 ⇒ 那句注释是假的。现在真把带名分的那句画出来。
@@ -791,18 +1232,9 @@ internal fun HomeSkyHeader(
         //   课表统计并没有丢：下一节几点、还剩几节都在下面那张「此刻」卡里。
         ballState == com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Focus && nextStart != null &&
             java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes() in 0..59 ->
-            "${java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes()} 分钟后上课"
+            AppI18n.f(R.string.i18n_main_0168, java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes())
         taskFactText != null -> taskFactText
         else -> com.muyao.wanzaihyperos.ui.design.ai.AiBall.lineOf(ballState)
-    } + if (slotSource == com.muyao.wanzaihyperos.data.schedule.SlotSource.TRONCLASS) {
-        // 来源标注仍然留着：它不是重复表情，而是在说「这份数据来自哪」，属事实补充。
-        " · 来自学在城院（" +
-            com.muyao.wanzaihyperos.data.schedule.jwVerdictSentence(jwVerdict)
-                .removeSuffix("…") + "）"
-    } else if (slotSource == com.muyao.wanzaihyperos.data.schedule.SlotSource.JIAOWU && jwIsStale) {
-        " · 这是上次存的"
-    } else {
-        ""
     }
     // ★ 尾部那句来源标注不是装饰：教务那份还没爬到（首页**不会**自己去爬，
     //   登录要走课表页藏着的 WebView）时，这里画的是学在城院那一份。
@@ -811,18 +1243,36 @@ internal fun HomeSkyHeader(
     val density = LocalDensity.current
     val ballDiameter = if (compact) 96.dp else 104.dp
     val ballBox = ballDiameter + AiBall.HIT_SLOP * 2
+    val ballMotion = remember { mutableStateOf(HomeHeroMotion.Zero) }
+    // 只把「球是否真的在动」这一位报给页面：拖动/回弹时 contact 或位移非零，静止后归零。
+    // 用 derivedStateOf 折叠逐帧位移，页面只在 true/false 翻转时重组一次，避免每帧整页刷新。
+    val reportBallMotion = rememberUpdatedState(onBallMotionActive)
+    val ballMotionActive = remember(ballMotion) {
+        derivedStateOf {
+            val m = ballMotion.value
+            kotlin.math.abs(m.xPx) > 0.5f || kotlin.math.abs(m.yPx) > 0.5f || m.contact > 0.01f
+        }
+    }
+    LaunchedEffect(ballMotionActive) {
+        snapshotFlow { ballMotionActive.value }.collect { reportBallMotion.value?.invoke(it) }
+    }
+    DisposableEffect(Unit) { onDispose { reportBallMotion.value?.invoke(false) } }
     var dateHeight by remember { mutableStateOf(0f) }
     var cardHeight by remember { mutableStateOf(0f) }
-    var feedbackHeight by remember { mutableStateOf(0.dp) }
-    val cardTopTarget = if (feedbackHeight > ballBox) feedbackHeight + 8.dp else ballBox / 2
+    val cardTopTarget = ballBox / 2
     val homeMotion = rememberMotion()
+    val coordinateActive = coordinateMotion && LocalPageActive.current && homeMotion.canMove
+    DisposableEffect(coordinateActive, density.density) {
+        ballMotion.value = HomeHeroMotion.Zero
+        onDispose { ballMotion.value = HomeHeroMotion.Zero }
+    }
     val cardTop by androidx.compose.animation.core.animateDpAsState(
         targetValue = cardTopTarget,
         animationSpec = if (homeMotion.canMove) androidx.compose.animation.core.spring(
             dampingRatio = com.muyao.wanzaihyperos.ui.design.Motion.FEEDBACK_DAMPING,
             stiffness = com.muyao.wanzaihyperos.ui.design.Motion.FEEDBACK_STIFFNESS,
         ) else androidx.compose.animation.core.snap(),
-        label = "home-feedback-card-offset",
+        label = "home-ball-card-offset",
     )
     LaunchedEffect(dateHeight, cardHeight, cardTop) {
         if (dateHeight > 0f && cardHeight > 0f) {
@@ -833,11 +1283,17 @@ internal fun HomeSkyHeader(
         Row(
             Modifier.fillMaxWidth()
                 .onSizeChanged { dateHeight = with(density) { it.height.toDp().value } }
+                .graphicsLayer {
+                    val response = ballMotion.value
+                    translationX = response.dateXPx
+                    translationY = response.dateYPx
+                }
                 .padding(top = 4.dp, bottom = 8.dp),
+
             verticalAlignment = Alignment.Bottom,
         ) {
             androidx.compose.material3.Text(
-                text = "${now.monthValue} 月 ${now.dayOfMonth} 日",
+                text = AppI18n.f(R.string.i18n_main_0169, now.monthValue, now.dayOfMonth),
                 style = androidx.compose.material3.MaterialTheme.typography.displaySmall.copy(
                     fontSize = if (compact) Type.homeDateCompact else Type.homeDate,
                     lineHeight = if (compact) Type.lineHomeDateCompact else Type.lineHomeDate,
@@ -852,40 +1308,58 @@ internal fun HomeSkyHeader(
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.padding(top = cardTop)) {
                 Column(Modifier.onSizeChanged { cardHeight = with(density) { it.height.toDp().value } }) {
-                if (courseEnabled) {
-                    courseContent(subline)
-                } else {
-                    Column(Modifier.fillMaxWidth()
-                        .background(MiuixTheme.colorScheme.surface, com.kyant.capsule.ContinuousRoundedRectangle(38.dp))
-                        .padding(start = 136.dp, end = 20.dp, top = 18.dp, bottom = 22.dp)
-                        .heightIn(min = 64.dp)) {
-                        Text(text = subline, color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = Type.secondary)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalHomeHeroMotion provides ballMotion) {
+                        if (courseEnabled) {
+                            courseContent(subline)
+                        } else {
+                            Column(Modifier.fillMaxWidth()
+                                .graphicsLayer {
+                                    val response = ballMotion.value
+                                    translationX = response.cardXPx
+                                    translationY = response.cardYPx
+                                }
+                                .background(MiuixTheme.colorScheme.surface, com.kyant.capsule.ContinuousRoundedRectangle(38.dp))
+                                .padding(start = 136.dp, end = 20.dp, top = 18.dp, bottom = 22.dp)
+                                .heightIn(min = 64.dp)) {
+                                Text(text = subline, color = MiuixTheme.colorScheme.onSurface,
+                                    fontSize = Type.secondary)
+                            }
+                        }
                     }
-                }
                 }
             }
             Box(Modifier.fillMaxWidth()) {
                 val ball: @Composable () -> Unit = {
-                    AiBall(
-                        state = ballState,
-                        diameter = ballDiameter,
-                        stateDescription = if (ballState == com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Focus &&
-                            nextStart != null && java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes() in 0..59) {
-                            "${java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes()} 分钟后上课"
-                        } else if (failure != null || loading) subline else taskFactText,
-                        modifier = Modifier.padding(start = 14.dp),
-                        presentation = ballPresentation,
-                        work = ballWork,
-                    )
+                    Box(
+                        Modifier
+                            .padding(start = 14.dp)
+                            .homeMorphSource("home-ball", morphState, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(capsule = true))
+                            .graphicsLayer {
+                                alpha = if (morphState?.isBallHiddenOnHome == true) 0f else 1f
+                            },
+                    ) {
+                        AiBall(
+                            state = ballState,
+                            diameter = ballDiameter,
+                            stateDescription = if (ballState == com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Waiting) {
+                                AiBall.lineOf(ballState)
+                            } else if (ballState == com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Focus &&
+                                nextStart != null && java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes() in 0..59) {
+                                AppI18n.f(R.string.i18n_main_0168, java.time.Duration.between(now.toLocalTime(), nextStart).toMinutes())
+                            } else if (failure != null || loading) subline else taskFactText,
+                            modifier = Modifier,
+                            presentation = ballPresentation,
+                            work = ballWork,
+                            statusTipScene = statusTipScene,
+                            statusTipHost = ballStatusTipHost,
+                            onMotion = if (coordinateMotion) { offset, contact ->
+                                ballMotion.value = HomeHeroMotion.fromPx(offset.x, offset.y, contact,
+                                    density.density, coordinateActive, homeMotion.canMove)
+                            } else null,
+                        )
+                    }
                 }
-                if (showRefreshToast) {
-                    com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(
-                        onRowSizeChanged = { feedbackHeight = with(density) { it.height.toDp() } },
-                        stackToast = true,
-                        ball = ball,
-                    )
-                } else ball()
+                ball()
             }
         }
     }
@@ -905,7 +1379,7 @@ internal fun FocusGlassCard(
     plan: TodayPlan?,
     focus: FocusNow,
     loading: Boolean,
-    /** 有一笔请求真的在路上（判据见调用点的 fetchingSchedule）。为真时卡沿绕一圈流光。 */
+    /** 保留预览调用签名；只有实际首页的本地 observation 能启动卡沿反馈。 */
     fetching: Boolean,
     /** 已经过「画得出课就不说没取到」这道闸门的失败话术（调用点传 shownFailure）。 */
     shownFailure: String?,
@@ -923,6 +1397,12 @@ internal fun FocusGlassCard(
     statusText: String,
     ballState: com.muyao.wanzaihyperos.ui.design.ai.AiBallState,
     taskFactText: String? = null,
+    homeObservation: HomeBallObservation? = null,
+    homeResultRevision: Long = 0L,
+    homeErrorRevision: Long = 0L,
+    homeSources: List<HomeFeedbackSource> = emptyList(),
+    homeFeedbackEnabled: Boolean = false,
+    morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
@@ -944,21 +1424,21 @@ internal fun FocusGlassCard(
     val headline: String
     val subline: String?
     if (slot != null) {
-        headline = slot.courseName.ifBlank { "（未命名课程）" }
+        headline = slot.courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) }
         subline = buildList {
             add(slot.periodLabel)
             if (slot.room.isNotBlank()) add(slot.room)
             if (focus.ongoing) {
-                focus.end?.let { add("${it.format(TIME_HM)} 下课") }
+                focus.end?.let { add(AppI18n.f(R.string.i18n_main_0170, it.format(TIME_HM))) }
             } else {
-                focus.start?.let { add("${it.format(TIME_HM)} 上课") }
+                focus.start?.let { add(AppI18n.f(R.string.i18n_main_0171, it.format(TIME_HM))) }
             }
         }.joinToString(" · ").ifBlank { null }
     } else {
         headline = plan?.headline ?: when {
-            loading -> "正在取得课表…"
-            shownFailure != null -> "取不到课表"
-            else -> "还没有课表数据。"
+            loading -> AppI18n.s(R.string.i18n_main_0167)
+            shownFailure != null -> AppI18n.s(R.string.i18n_main_0172)
+            else -> AppI18n.s(R.string.i18n_main_0173)
         }
         subline = plan?.detail
     }
@@ -966,21 +1446,54 @@ internal fun FocusGlassCard(
     // 没有状态可说的时候不要拿「第 N 周」去填那个位置：那一行下面 meta 已经写了周次，
     // 顶栏胶囊也写着周次 —— 同一屏出现三次同一个数（复评 2026-10-21）。
     val chip = when {
-        focus.ongoing -> "上课中"
-        slot != null -> "下一节"
+        focus.ongoing -> AppI18n.s(R.string.i18n_main_0174)
+        slot != null -> AppI18n.s(R.string.i18n_main_0175)
         else -> ""
     }
     val signIn = openRollcall?.let {
-        if (it.endTime.isBlank()) "签到进行中" else "签到进行中 · 截止 ${it.endTime}"
+        if (it.endTime.isBlank()) AppI18n.s(R.string.i18n_main_0176) else AppI18n.f(R.string.i18n_main_0177, it.endTime)
     }
 
+    val ballMotion = LocalHomeHeroMotion.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var lifecycleStarted by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            lifecycleStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val feedbackActive = homeFeedbackEnabled && LocalPageActive.current && lifecycleStarted
+    var feedback by remember { mutableStateOf(HomeFeedbackState()) }
+    val currentFeedback = homeObservation?.let {
+        feedback.observe(it, homeResultRevision, homeErrorRevision, feedbackActive)
+    } ?: HomeFeedbackState()
+    LaunchedEffect(currentFeedback) { feedback = currentFeedback }
+    LaunchedEffect(currentFeedback.successRevision) {
+        currentFeedback.successRevision?.let { revision ->
+            delay(1_800)
+            feedback = feedback.expire(revision)
+        }
+    }
+    val rimAlpha = remember { Animatable(0f) }
+    var rimTicket by remember { mutableStateOf(0L) }
+    LaunchedEffect(feedbackActive, motion.canMove, currentFeedback.ticket, currentFeedback.response) {
+        val newResponse = currentFeedback.ticket > rimTicket
+        rimTicket = currentFeedback.ticket
+        rimAlpha.snapTo(0f)
+        if (newResponse && feedbackActive && motion.canMove && currentFeedback.response != AiBallResponse.None) {
+            rimAlpha.snapTo(.65f)
+            rimAlpha.animateTo(0f, tween(260))
+        }
+    }
     val headlineInStatus = slot == null && shownFailure == null && !loading &&
         ballState == com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Done
     val statusTitle = when {
         shownFailure != null || loading ||
             ballState == com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Waiting -> AiBall.lineOf(ballState)
         focus.minutes != null && slot != null && (focus.ongoing || focus.minutes in 0..59) ->
-            if (focus.ongoing) "还有 ${focus.minutes} 分钟下课" else "${focus.minutes} 分钟后上课"
+            if (focus.ongoing) AppI18n.f(R.string.i18n_main_0178, focus.minutes) else AppI18n.f(R.string.i18n_main_0168, focus.minutes)
         headlineInStatus -> headline
         taskFactText != null -> taskFactText
         else -> AiBall.lineOf(ballState)
@@ -990,14 +1503,41 @@ internal fun FocusGlassCard(
         if (focus.ongoing) AiBall.lineOf(ballState) else headline)
     val inlineDetail = statusDetail.takeIf { shownFailure == null && it.length <= 24 }.orEmpty()
     val statusCaption = listOf(chip, inlineDetail).filter { it.isNotBlank() }.joinToString(" · ")
+    val failedRefreshVisible = homeObservation?.let { !it.reading && it.failed } == true
+    val shoulderTitle = when {
+        homeObservation?.waiting == true -> AiBall.lineOf(com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Waiting)
+        homeObservation?.reading == true -> HomeFeedbackSource.readingTitle(homeSources)
+        failedRefreshVisible -> AppI18n.s(R.string.i18n_main_0179)
+        currentFeedback.successRevision != null -> AppI18n.s(R.string.i18n_main_0180)
+        else -> statusTitle
+    }
+    val failedSources = homeSources.filter { it.errorText != null }
+    val baseCaption = if (failedRefreshVisible && failedSources.isNotEmpty()) {
+        listOf(chip, failedSources.joinToString("、") { it.label }).filter { it.isNotBlank() }.joinToString(" · ")
+    } else statusCaption
+    val displacedBusinessStatus = statusTitle.takeIf { shoulderTitle != it &&
+        (headlineInStatus || (slot != null && focus.minutes != null && (focus.ongoing || focus.minutes in 0..59))) }
+    val shoulderCaption = listOfNotNull(displacedBusinessStatus, baseCaption.takeIf { it.isNotBlank() })
+        .distinct().joinToString(" · ")
+    // Keep original source detail visible when the transient shoulder replaces its inline copy.
+    val failureDetails = if (failedRefreshVisible) failedSources.mapNotNull {
+        it.detailUnlessReported(statusDetail)
+    }.distinct() else emptyList()
     val appearance = io.github.neoruaa.glasmio.core.LocalGlassAppearance.current
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.neoruaa.glasmio.core.LocalGlassAppearance provides appearance.copy(adaptiveColorScheme = liquid),
     ) {
+    // Shadow the legacy preview argument: only live Home observations enable this animation.
+    val fetching = feedbackActive && homeObservation?.reading == true
     GlassSurface(
         backdrop = backdrop,
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val response = ballMotion?.value ?: HomeHeroMotion.Zero
+                translationX = response.cardXPx
+                translationY = response.cardYPx
+            }
             .dropShadow(
                 shape = com.kyant.capsule.ContinuousRoundedRectangle(38.dp),
                 shadow = androidx.compose.ui.graphics.shadow.Shadow(
@@ -1012,7 +1552,22 @@ internal fun FocusGlassCard(
                 active = fetching,
                 cornerRadius = 38.dp,
                 color = colors.primary,
-            ),
+            )
+            .drawWithContent {
+                drawContent()
+                val alpha = if (!feedbackActive) 0f else if (motion.canMove) rimAlpha.value
+                    else if (failedRefreshVisible || currentFeedback.successRevision != null) .25f else 0f
+                if (alpha > 0f) {
+                    val stroke = 1.5.dp.toPx()
+                    drawRoundRect(
+                        color = (if (currentFeedback.response == AiBallResponse.Error || failedRefreshVisible) colors.error else colors.primary).copy(alpha = alpha),
+                        topLeft = Offset(stroke / 2, stroke / 2),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(38.dp.toPx()),
+                        style = Stroke(stroke),
+                    )
+                }
+            },
         shape = com.kyant.capsule.ContinuousRoundedRectangle(38.dp),
         material = if (liquid) io.github.neoruaa.glasmio.glass.NavigationGlassMaterial.Clear else null,
         navigationSurfaceColor = if (liquid) null else colors.surfaceContainer.copy(alpha = faceAlpha),
@@ -1032,17 +1587,31 @@ internal fun FocusGlassCard(
         )) else TextStyle.Default
         Column(Modifier.fillMaxWidth().then(com.muyao.wanzaihyperos.ui.home.homeCardImageModifier()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Column(
-                Modifier.fillMaxWidth().padding(start = if (compact) 120.dp else 128.dp)
+                Modifier.fillMaxWidth().padding(start = if (compact) 120.dp else 128.dp).clipToBounds()
                     .heightIn(min = if (compact) 44.dp else 48.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(text = statusTitle, fontSize = Type.bodyEmphasis, lineHeight = Type.lineHomeStatus,
-                    fontWeight = Type.weightTitle, color = statusInk, style = statusStyle)
-                if (statusCaption.isNotBlank()) Text(text = statusCaption,
+                Crossfade(
+                    targetState = shoulderTitle,
+                    modifier = Modifier.fillMaxWidth().clipToBounds().semantics { liveRegion = LiveRegionMode.Polite },
+                    animationSpec = if (motion.canMove && feedbackActive) tween(150) else snap(),
+                    label = "home-status-shoulder",
+                ) { title -> Text(text = title, fontSize = Type.bodyEmphasis, lineHeight = Type.lineHomeStatus,
+                    fontWeight = Type.weightTitle, color = statusInk, style = statusStyle,
+                    modifier = Modifier.fillMaxWidth()) }
+                if (shoulderCaption.isNotBlank()) Text(text = shoulderCaption,
                     fontSize = Type.caption, lineHeight = Type.lineCaption, color = statusInk, style = statusStyle)
             }
             Spacer(Modifier.height(6.dp))
-            Column(Modifier.fillMaxWidth().clickable(onClickLabel = "打开课表") { onClick() }) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .pressScaleFeedback()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.s(R.string.i18n_main_0166),
+                    ) { onClick() },
+            ) {
                 if (!headlineInStatus) Text(text = headline,
                     fontSize = if (compact) Type.homeFocusCompact else Type.homeFocus,
                     lineHeight = if (compact) Type.lineHomeFocusCompact else Type.lineHomeFocus,
@@ -1053,17 +1622,21 @@ internal fun FocusGlassCard(
                 signIn?.let { Text(text = it, fontSize = Type.caption, lineHeight = Type.lineCaption,
                     color = titleInk, style = bodyStyle) }
             }
-            if (statusDetail.isNotBlank() && inlineDetail.isBlank()) Text(
+            if (statusDetail.isNotBlank() && (inlineDetail.isBlank() || baseCaption != statusCaption)) Text(
                 text = statusDetail,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 fontSize = Type.caption, lineHeight = Type.lineCaption, color = titleInk, style = bodyStyle,
             )
+            failureDetails.forEach { detail -> Text(
+                text = detail, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                fontSize = Type.caption, lineHeight = Type.lineCaption, color = titleInk, style = bodyStyle,
+            ) }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FocusButton(label = "看课表", filled = openRollcall == null,
+                FocusButton(label = AppI18n.s(R.string.i18n_main_0181), filled = openRollcall == null,
                     onClick = onClick, modifier = Modifier.weight(1f))
-                FocusButton(label = "去签到", filled = openRollcall != null,
-                    onClick = onOpenRollcall, modifier = Modifier.weight(1f))
+                FocusButton(label = AppI18n.s(R.string.i18n_main_0182), filled = openRollcall != null,
+                    onClick = onOpenRollcall, modifier = Modifier.weight(1f).homeMorphSource("focus-rollcall", morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(capsule = true)))
             }
         }
     }
@@ -1100,7 +1673,7 @@ private fun CountdownRing(
                     lineHeight = 13.sp,
                 )
                 Text(
-                    text = "分钟",
+                    text = AppI18n.s(R.string.i18n_main_0183),
                     fontSize = Type.micro,
                     color = accent.copy(alpha = 0.72f),
                     maxLines = 1,
@@ -1147,7 +1720,7 @@ private fun CountdownRing(
             Text(
                 // 板 `.ring small{font-size:7.5px}` ⇒ 6.6sp，落在本工程的 floor(8sp) 之下，
                 // 取 8sp（`Type.micro`）。这一格只有「分钟」两个字，不影响读表。
-                text = "分钟",
+                text = AppI18n.s(R.string.i18n_main_0183),
                 fontSize = Type.micro,
                 color = accent.copy(alpha = 0.72f),
                 maxLines = 1,
@@ -1204,17 +1777,24 @@ internal fun TodayTimelineCard(
                     modifier = Modifier.padding(end = 7.dp),
                 )
                 Text(
-                    text = "今天的安排",
+                    text = AppI18n.s(R.string.i18n_main_0184),
                     style = io.github.neoruaa.glasmio.core.IosTypography.title3,
                     fontWeight = Type.weightTitle,
                     color = colors.onBackground,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (week == null) "整周" else "第 " + week + " 周",
+                    text = if (week == null) AppI18n.s(R.string.i18n_main_0185) else AppI18n.f(R.string.i18n_data_sched_0018, week),
+                    style = TextStyle(fontFeatureSettings = Type.tabular),
                     fontSize = Type.caption,
                     color = colors.primary,
-                    modifier = Modifier.clickable(onClickLabel = "打开课表") { onOpenTimetable() },
+                    modifier = Modifier
+                        .pressScaleFeedback()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = AppI18n.s(R.string.i18n_main_0166),
+                        ) { onOpenTimetable() },
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -1222,7 +1802,7 @@ internal fun TodayTimelineCard(
             // 顺序反了就会在课表还在加载时写「今天没有课」，那是在替学校服务器撒谎。
             if (loading) {
                 Text(
-                    text = "正在取得课表…",
+                    text = AppI18n.s(R.string.i18n_main_0167),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -1230,7 +1810,7 @@ internal fun TodayTimelineCard(
             }
             if (failure != null) {
                 Text(
-                    text = "课表没取到，暂时画不出今天的时间线。",
+                    text = AppI18n.s(R.string.i18n_main_0188),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -1238,7 +1818,7 @@ internal fun TodayTimelineCard(
             }
             if (week == null) {
                 Text(
-                    text = "还不知道目前是第几教学周，先看整周课表。",
+                    text = AppI18n.s(R.string.i18n_main_0189),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -1349,7 +1929,7 @@ private fun TimelineRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = slot.courseName.ifBlank { "（未命名课程）" },
+                    text = slot.courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) },
                     // 板 `.trow .name{font-size:12.5px;font-weight:650}` × 0.886 ⇒ 11sp
                     fontSize = Type.secondary,
                     fontWeight = Type.weightBody,
@@ -1361,7 +1941,7 @@ private fun TimelineRow(
                     Text(
                         // 板 `.trow .now{font-size:8.5px;font-weight:700;color:var(--accent);
                         //      background:var(--accent-soft);padding:3px 6px}` ⇒ 7.5sp/8sp、2.7×5.3dp
-                        text = "现在",
+                        text = AppI18n.s(R.string.i18n_main_0190),
                         fontSize = Type.micro,
                         fontWeight = Type.weightTitle,
                         color = colors.primary,
@@ -1397,7 +1977,15 @@ private fun TimelineRow(
 @Composable
 private fun RollcallBanner(title: String, deadline: String, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    AppCard(onClick = onClick) {
+    AppCard(
+        modifier = Modifier
+            .pressScaleFeedback()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(Dims.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -1414,14 +2002,14 @@ private fun RollcallBanner(title: String, deadline: String, onClick: () -> Unit)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = title.ifBlank { "现在可以签到" },
+                    text = title.ifBlank { AppI18n.s(R.string.i18n_main_0191) },
                     fontSize = Type.body,
                     fontWeight = Type.weightBody,
                     color = colors.onBackground,
                     maxLines = 1,
                 )
                 Text(
-                    text = if (deadline.isBlank()) "点一下去签到" else "截止 $deadline · 点一下去签到",
+                    text = if (deadline.isBlank()) AppI18n.s(R.string.i18n_main_0192) else AppI18n.f(R.string.i18n_main_0193, deadline),
                     fontSize = Type.caption,
                     color = Color(0xFFD14A2E),
                 )
@@ -1459,7 +2047,7 @@ internal fun RollcallSection(
                 modifier = Modifier.padding(end = 7.dp),
             )
             Text(
-                text = if (narrow) "签到" else "课堂签到",
+                text = if (narrow) AppI18n.s(R.string.i18n_data_0059) else AppI18n.s(R.string.i18n_main_0194),
                 style = if (narrow) androidx.compose.ui.text.TextStyle(fontSize = Type.bodyEmphasis)
                     else io.github.neoruaa.glasmio.core.IosTypography.title3,
                 fontWeight = Type.weightTitle,
@@ -1470,24 +2058,39 @@ internal fun RollcallSection(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(onClickLabel = "进入签到站") { onOpen() },
+                    .homePressFeedback()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.s(R.string.i18n_main_0195),
+                    ) { onOpen() },
                 contentAlignment = androidx.compose.ui.Alignment.Center,
             ) {
-                Text(text = "进入", fontSize = Type.caption, color = colors.primary)
+                Text(text = AppI18n.s(R.string.i18n_main_0196), fontSize = Type.caption, color = colors.primary)
             }
         }
         Spacer(Modifier.height(6.dp))
         if (open == null) {
             Text(
-                text = "现在没有进行中的签到。",
+                text = AppI18n.s(R.string.i18n_main_0197),
                 fontSize = Type.secondary,
                 color = colors.onSurfaceVariantSummary,
             )
         } else if (narrow) {
-            Column(Modifier.fillMaxWidth().clickable(onClickLabel = "进入签到站", onClick = onOpen)) {
-                Text(text = open.title.ifBlank { "现在可以签到" }, fontSize = Type.secondary,
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .homePressFeedback()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.s(R.string.i18n_main_0195),
+                        onClick = onOpen,
+                    ),
+            ) {
+                Text(text = open.title.ifBlank { AppI18n.s(R.string.i18n_main_0191) }, fontSize = Type.secondary,
                     color = colors.onBackground)
-                Text(text = if (open.endTime.isBlank()) "点一下去签到" else "截止 ${open.endTime}",
+                Text(text = if (open.endTime.isBlank()) AppI18n.s(R.string.i18n_main_0192) else AppI18n.f(R.string.i18n_main_0198, open.endTime),
                     fontSize = Type.caption, color = colors.primary)
             }
         } else {
@@ -1521,7 +2124,12 @@ private fun BottomActionButton(
             .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = text) { onClick() },
+            .pressScaleFeedback()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = text,
+            ) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1565,7 +2173,12 @@ internal fun TodoSummaryCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "打开待办") { onClick() }
+            .homePressFeedback()
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.s(R.string.i18n_main_0199),
+            ) { onClick() }
             .padding(top = 2.dp, bottom = 2.dp),
     ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1575,7 +2188,7 @@ internal fun TodoSummaryCard(
                     modifier = Modifier.padding(end = 7.dp),
                 )
                 Text(
-                    text = "要处理",
+                    text = AppI18n.s(R.string.i18n_main_0200),
                     style = io.github.neoruaa.glasmio.core.IosTypography.title3,
                     fontWeight = Type.weightTitle,
                     color = colors.onBackground,
@@ -1592,7 +2205,7 @@ internal fun TodoSummaryCard(
                     // 稿 `home` 这一格的 meta 是「全部待办 ›」。计数是我们多出来的一条：
                     // 取不到时是「—」而不是 0（ListState 红线），所以两个都留：先给数，再给出口。
                     Text(
-                        text = "全部待办 ›",
+                        text = AppI18n.s(R.string.i18n_main_0201),
                         fontSize = Type.caption,
                         color = colors.primary,
                     )
@@ -1601,7 +2214,7 @@ internal fun TodoSummaryCard(
             Spacer(Modifier.height(6.dp))
             when {
                 fetching -> Text(
-                    text = "正在整理待办…",
+                    text = AppI18n.s(R.string.i18n_main_0202),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -1615,19 +2228,19 @@ internal fun TodoSummaryCard(
 
                 // 取不到 ≠ 没有。只有真拿到一张板、且板里确实一件都没有，才敢说这句话。
                 expired -> Text(
-                    text = "登录已失效，待办取不到。",
+                    text = AppI18n.s(R.string.i18n_main_0203),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
 
                 board == null -> Text(
-                    text = "待办还没取到。",
+                    text = AppI18n.s(R.string.i18n_main_0204),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
 
                 items.isEmpty() -> Text(
-                    text = "没有待处理的事。",
+                    text = AppI18n.s(R.string.i18n_main_0205),
                     fontSize = Type.secondary,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -1690,7 +2303,7 @@ internal fun TodoSummaryCard(
                             }
                         }
                         Text(
-                            text = "查看",
+                            text = AppI18n.s(R.string.i18n_main_0206),
                             fontSize = Type.caption,
                             color = colors.primary,
                             modifier = Modifier.padding(start = 8.dp),
@@ -1730,13 +2343,12 @@ internal fun RunSummaryCard(
     val km = run?.runKm
     val target = run?.runTargetKm
     val status = when {
-        fetching -> "正在取校园跑…"
-        expired -> "登录已失效，校园跑取不到。"
-        error != null -> "校园跑那份没取到：" + error
-        // Empty 有两个来源（没接过数智体育 / 接上了但一块都没取到），对人来说下一步一样：进去接。
-        run == null -> "还没接上数智体育 · 点一下去接"
-        km == null -> "这份汇总里没有公里数字"
-        else -> runRequirementText(run) + if (stale) " · 这是上次存的" else ""
+        fetching -> AppI18n.s(R.string.state_loading)
+        expired -> AppI18n.s(R.string.i18n_main_0207)
+        error != null -> AppI18n.s(R.string.i18n_main_0208) + error
+        run == null -> AppI18n.s(R.string.i18n_main_0209)
+        km == null -> AppI18n.s(R.string.i18n_main_0210)
+        else -> runRequirementText(run)
     }
     val ratio = if (km != null && target != null && target > 0) {
         (km / target).coerceIn(0.0, 1.0)
@@ -1746,7 +2358,12 @@ internal fun RunSummaryCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "打开校园跑") { onClick() }
+            .homePressFeedback()
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClickLabel = AppI18n.s(R.string.i18n_main_0211),
+            ) { onClick() }
             .padding(top = 2.dp, bottom = 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1756,7 +2373,7 @@ internal fun RunSummaryCard(
                 modifier = Modifier.padding(end = 7.dp),
             )
             Text(
-                text = "校园跑",
+                text = AppI18n.s(R.string.i18n_data_0061),
                 style = if (narrow) androidx.compose.ui.text.TextStyle(fontSize = Type.bodyEmphasis)
                     else io.github.neoruaa.glasmio.core.IosTypography.title3,
                 fontWeight = Type.weightTitle,
@@ -1764,7 +2381,7 @@ internal fun RunSummaryCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "记录 ›",
+                text = AppI18n.s(R.string.i18n_main_0212),
                 fontSize = Type.caption,
                 color = colors.primary,
                 modifier = Modifier.heightIn(min = 48.dp).padding(top = 15.dp),
@@ -1772,26 +2389,20 @@ internal fun RunSummaryCard(
         }
         Spacer(Modifier.height(6.dp))
         if (narrow) {
-            Text(text = "本学期累计", fontSize = Type.caption, color = colors.onBackground)
+            Text(text = AppI18n.s(R.string.i18n_main_0213), fontSize = Type.caption, color = colors.onBackground)
             OdometerText(text = if (km == null) "—" else kmText(km), fontSize = Type.homeFocusCompact,
                 fontWeight = Type.weightTitle, color = colors.primary,
                 style = TextStyle(fontFeatureSettings = Type.tabular))
-            Text(text = if (target == null) "公里 · 仅查看记录" else "/ ${kmText(target)} km · 仅查看记录",
+            Text(text = if (target == null) AppI18n.s(R.string.i18n_main_0214) else "/ ${kmText(target)} km",
                 fontSize = Type.micro, color = colors.onSurfaceVariantSummary)
         } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "本学期累计",
+                text = AppI18n.s(R.string.i18n_main_0213),
                 fontSize = Type.body,
                 fontWeight = Type.weightTitle,
                 color = colors.onBackground,
                 modifier = Modifier.weight(1f),
-            )
-            // 稿原文「仅查看记录」：这一格点进去也只能看，不能补跑或修改。
-            Text(
-                text = "仅查看记录",
-                fontSize = Type.micro,
-                color = colors.onSurfaceVariantSummary,
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -1806,7 +2417,7 @@ internal fun RunSummaryCard(
                 style = TextStyle(fontFeatureSettings = Type.tabular),
             )
             Text(
-                text = if (target == null) " 公里" else " / " + kmText(target) + " km",
+                text = if (target == null) AppI18n.s(R.string.i18n_main_0215) else " / " + kmText(target) + " km",
                 fontSize = Type.caption,
                 color = colors.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
@@ -1842,7 +2453,7 @@ internal fun RunSummaryCard(
             // 第一次修用 startsWith 判，但未接入那支的 status 是「还没接上数智体育 · 点一下去接」，
             // 首字是「还」不是「数」，前缀又加了一遍（2026-11-08 12:26 大字号截图复现）。
             // 判「是否已经提到来源」要看 contains，不是 startsWith。
-            text = if (status.contains("数智体育")) status else "数智体育 · " + status,
+            text = if (status.contains("数智体育")) status else AppI18n.s(R.string.i18n_main_0216) + status,
             fontSize = if (narrow) Type.micro else Type.body,
             color = colors.onSurfaceVariantSummary,
         )
@@ -1857,9 +2468,9 @@ internal fun RunSummaryCard(
  */
 private fun runRequirementText(run: SztyRun): String {
     val parts = mutableListOf<String>()
-    run.runTargetKm?.let { parts += "要求 " + kmText(it) + " 公里" }
-    run.runCount?.let { parts += it.toString() + " 次" }
-    return if (parts.isEmpty()) "点一下看完整记录" else parts.joinToString(" · ")
+    run.runTargetKm?.let { parts += AppI18n.s(R.string.i18n_main_0217) + kmText(it) + AppI18n.s(R.string.i18n_main_0215) }
+    run.runCount?.let { parts += it.toString() + AppI18n.s(R.string.i18n_main_0218) }
+    return if (parts.isEmpty()) AppI18n.s(R.string.i18n_main_0219) else parts.joinToString(" · ")
 }
 
 /** 「此刻」要讲的那一节课：正在上（含剩余时间）或下一节（含距上课时间）。 */
@@ -1924,7 +2535,66 @@ private fun parseClock(raw: String?): LocalTime? {
 
 private val TIME_HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-private val WEEKDAYS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val WEEKDAYS: List<String> get() = listOf(AppI18n.s(R.string.i18n_data_sched_0019), AppI18n.s(R.string.i18n_data_sched_0020), AppI18n.s(R.string.i18n_data_sched_0021), AppI18n.s(R.string.i18n_demo_0272), AppI18n.s(R.string.i18n_data_sched_0022), AppI18n.s(R.string.i18n_data_sched_0023), AppI18n.s(R.string.i18n_data_sched_0024))
+
+/**
+ * 按压瞬时反馈：按下 0.96、100ms 内到位，松手同速回弹。
+ *
+ * 只观察指针、不消费事件 —— [GlassSurface] / `Modifier.clickable` 自己的点击语义保持不变。
+ * 关闭动效（`motion.canMove == false`）时整段 modifier 不挂载，零动画、零重组。
+ */
+@Composable
+internal fun Modifier.homePressFeedback(enabled: Boolean = true): Modifier =
+    pressScaleFeedback(enabled = enabled, active = LocalPageActive.current)
+
+/**
+ * 把当前帧冻结进一个 GraphicsLayer 复用像素（视觉逐位不变）。
+ *
+ * 状态球融球/拖动的那几百毫秒里，快捷按钮和「此刻」卡没有新内容要画；如果它们照常逐帧
+ * 重画，每面玻璃都要再采一次全屏 backdrop。冻住后每帧只 `drawLayer` 已录好的同一张，
+ * 解冻时（球静止 / 列表开始滚）立即回到实时采样。
+ */
+private class HomeFrozenLayerState {
+    var captured = false
+    var width = 0
+    var height = 0
+    var key: Any? = null
+}
+
+@Composable
+internal fun Modifier.homeFreezeWhile(frozen: Boolean, cacheKey: Any? = Unit): Modifier {
+    val layer = rememberGraphicsLayer()
+    val state = remember { HomeFrozenLayerState() }
+    LaunchedEffect(frozen) {
+        if (!frozen) {
+            state.captured = false
+            state.width = 0
+            state.height = 0
+            state.key = null
+        }
+    }
+    if (!frozen) return this
+    return this.drawWithContent {
+        val width = size.width.toInt()
+        val height = size.height.toInt()
+        if (width <= 0 || height <= 0) {
+            drawContent()
+            return@drawWithContent
+        }
+        if (!state.captured || state.width != width || state.height != height || state.key != cacheKey) {
+            layer.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
+            val content = this
+            layer.record(IntSize(width, height)) {
+                content.drawContent()
+            }
+            state.captured = true
+            state.width = width
+            state.height = height
+            state.key = cacheKey
+        }
+        drawLayer(layer)
+    }
+}
 
 /** 下拉时天空最多再长这么高。再长就把整块画布推出屏幕，收益也不再有。 */
 private val PULL_SKY_MAX_EXTRA = 200.dp

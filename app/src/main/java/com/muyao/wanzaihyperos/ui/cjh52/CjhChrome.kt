@@ -40,6 +40,8 @@ import com.muyao.wanzaihyperos.ui.design.MarkedHeading
 import com.muyao.wanzaihyperos.ui.design.Type
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * CJH52 六頁 + 目錄頁共用的正文零件。
@@ -206,12 +208,12 @@ fun CjhNotice(text: String, modifier: Modifier = Modifier, error: Boolean = fals
 fun CjhStaleNotice(state: PageState, modifier: Modifier = Modifier) {
     when (state) {
         PageState.Offline -> CjhNotice(
-            text = "离线 · 保留上次缓存正文与原更新时间；当前不可写，不会自动重试提交。",
+            text = AppI18n.s(R.string.i18n_cjh_0001),
             modifier = modifier,
             error = true,
         )
         PageState.Stale -> CjhNotice(
-            text = "刷新失败 / 部分来源不可用，保留旧内容。未知项显示 —。",
+            text = AppI18n.s(R.string.i18n_cjh_0002),
             modifier = modifier,
             error = true,
         )
@@ -313,14 +315,14 @@ fun CjhOriginSection(
     onOpenDirectory: (() -> Unit)?,
 ) {
     MarkedHeading(
-        text = "原站与状态",
+        text = AppI18n.s(R.string.i18n_cjh_0003),
         icon = MarkIcon.Web,
         modifier = Modifier.padding(top = Dims.sectionGap),
     )
     val chips = buildList {
         if (onOpenWeb != null) add(CjhChipSpec(webLabel, onOpenWeb))
-        add(CjhChipSpec("刷新", onRefresh))
-        if (onOpenDirectory != null) add(CjhChipSpec("六项服务目录", onOpenDirectory, emphasis = true))
+        add(CjhChipSpec(AppI18n.s(R.string.action_refresh), onRefresh))
+        if (onOpenDirectory != null) add(CjhChipSpec(AppI18n.s(R.string.i18n_cjh_0004), onOpenDirectory, emphasis = true))
     }
     CjhChipFlow(chips = chips, modifier = Modifier.padding(top = Dims.loose))
 }
@@ -443,7 +445,7 @@ fun CjhRowItem(
 fun CjhSourceCaption(source: String, modifier: Modifier = Modifier) {
     val colors = MiuixTheme.colorScheme
     Text(
-        text = "来源：$source · 以原站为准",
+        text = AppI18n.s(R.string.i18n_cjh_0005),
         fontSize = Type.caption,
         lineHeight = Type.lineCaption,
         color = colors.onSurfaceVariantSummary,

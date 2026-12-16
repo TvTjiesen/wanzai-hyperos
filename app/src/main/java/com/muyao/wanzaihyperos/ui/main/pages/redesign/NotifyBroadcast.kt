@@ -32,8 +32,10 @@ import com.muyao.wanzaihyperos.data.portal.PortalBroadcastItem
 import com.muyao.wanzaihyperos.data.portal.PortalBroadcastParser
 import com.muyao.wanzaihyperos.ui.design.Type
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 fun LazyListScope.notifyBroadcastItems(
     state: ListState<PortalBroadcastItem>,
@@ -42,28 +44,27 @@ fun LazyListScope.notifyBroadcastItems(
     onAccounts: () -> Unit,
 ) {
     item(key = "broadcast-header") {
-        Text("系统公告", fontSize = Type.body, fontWeight = FontWeight.SemiBold,
+        Text(AppI18n.s(R.string.i18n_net_0029), fontSize = Type.body, fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onBackground, modifier = Modifier.padding(top = 16.dp))
     }
     when (state) {
-        ListState.FirstLoad -> item(key = "broadcast-loading") { BroadcastHint("正在获取公告…") }
+        ListState.FirstLoad -> item(key = "broadcast-loading") { BroadcastHint(AppI18n.s(R.string.i18n_redesign_0001)) }
         ListState.SessionExpired -> item(key = "broadcast-login") {
-            BroadcastHint("门户登录已失效")
-            TextButton("管理账号", onAccounts)
+            BroadcastHint(AppI18n.s(R.string.i18n_main_0269))
+            TextButton(AppI18n.s(R.string.i18n_main_0247), onAccounts)
         }
         is ListState.Failed -> item(key = "broadcast-error") {
             BroadcastHint(state.error.userText)
-            TextButton("重试公告", onRefresh)
+            TextButton(AppI18n.s(R.string.i18n_redesign_0002), onRefresh)
         }
         is ListState.Empty -> item(key = "broadcast-empty") {
-            BroadcastHint(if (state.meta.hasRefreshProblem) "更新未完成，上次没有公告" else "暂无系统公告")
-            TextButton("刷新公告", onRefresh)
+            BroadcastHint(if (state.meta.hasRefreshProblem) AppI18n.s(R.string.i18n_redesign_0003) else AppI18n.s(R.string.i18n_redesign_0004))
+            TextButton(AppI18n.s(R.string.i18n_redesign_0005), onRefresh)
         }
         is ListState.Content -> {
             item(key = "broadcast-freshness") {
                 BroadcastHint(notifyFreshnessLabel(state.meta))
-                if (state.meta.hasRefreshProblem) TextButton("重试公告", onRefresh)
-                if (state.items.size >= 1000) BroadcastHint("已达到本次读取上限")
+                if (state.meta.hasRefreshProblem) TextButton(AppI18n.s(R.string.i18n_redesign_0002), onRefresh)
             }
             val shape = RoundedCornerShape(20.dp)
             state.items.forEach { announcement ->
@@ -73,7 +74,7 @@ fun LazyListScope.notifyBroadcastItems(
                         .clip(shape)
                         .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.72f))
                         .border(1.dp, MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f), shape)
-                        .clickable(role = Role.Button, onClickLabel = "查看公告") { onOpen(announcement) }
+                        .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0006)) { onOpen(announcement) }
                         .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(announcement.title, fontSize = 16.sp, lineHeight = 23.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MiuixTheme.colorScheme.onBackground)
@@ -110,29 +111,29 @@ fun NotifyBroadcastSheet(
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (state) {
-                            ListState.FirstLoad -> BroadcastHint("正在获取正文…")
+                            ListState.FirstLoad -> BroadcastHint(AppI18n.s(R.string.i18n_redesign_0007))
                             ListState.SessionExpired -> {
-                                BroadcastHint("门户登录已失效")
-                                TextButton("管理账号", onAccounts)
+                                BroadcastHint(AppI18n.s(R.string.i18n_main_0269))
+                                TextButton(AppI18n.s(R.string.i18n_main_0247), onAccounts)
                             }
                             is ListState.Failed -> {
                                 BroadcastHint(state.error.userText)
-                                TextButton("重试正文", onRetry)
+                                TextButton(AppI18n.s(R.string.i18n_redesign_0008), onRetry)
                             }
-                            is ListState.Empty -> BroadcastHint("学校未提供正文")
+                            is ListState.Empty -> BroadcastHint(AppI18n.s(R.string.i18n_redesign_0009))
                             is ListState.Content -> {
                                 val detail = state.items.firstOrNull { it.item.id == selected.id }
                                 if (detail != null) {
-                                    Text(PortalBroadcastParser.plainText(detail.content).ifBlank { "学校未提供文字正文" },
+                                    Text(PortalBroadcastParser.plainText(detail.content).ifBlank { AppI18n.s(R.string.i18n_redesign_0010) },
                                         fontSize = Type.body, color = colors.onSurface)
                                     if (Regex("<\\s*img\\b", RegexOption.IGNORE_CASE).containsMatchIn(detail.content))
-                                        BroadcastHint("正文含图片，此处仅显示文字")
+                                        BroadcastHint(AppI18n.s(R.string.i18n_redesign_0011))
                                 }
                             }
                         }
                     }
                 }
-                TextButton("关闭", onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                TextButton(AppI18n.s(R.string.action_close), onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
             }
         }
     }

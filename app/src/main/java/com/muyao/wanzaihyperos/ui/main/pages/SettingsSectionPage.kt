@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.muyao.wanzaihyperos.net.CacheDomain
 import com.muyao.wanzaihyperos.ui.components.WanzaiOverlayDialog
+import com.muyao.wanzaihyperos.ui.design.pressScaleFeedback
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -64,6 +66,8 @@ import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.SettingExpand
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import com.muyao.wanzaihyperos.ui.design.SettingIcon
+import com.muyao.wanzaihyperos.nav.HomeMorphState
+import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsOverviewRow
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsGroupTitle
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsConnectionCard
@@ -78,6 +82,8 @@ import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.springListEntrance
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 读安装包自己的 versionName。
@@ -127,6 +133,8 @@ fun SettingsSectionPage(
     modifier: Modifier = Modifier,
     onOpenLogin: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
+    onOpenFont: () -> Unit = {},
+    onOpenLanguage: () -> Unit = {},
     /** 「教务系统」原生页（要在那里自己填学号+密码）。 */
     onOpenJw: () -> Unit = {},
     /** 「智慧公寓」闸门页（只能他自己粘贴入口链接）。 */
@@ -149,6 +157,7 @@ fun SettingsSectionPage(
      * 已登录门户之后再登教务 / CJH52 / 智慧公寓，那个布尔不再变化 ⇒ 聚合行的「已登录 n 项」不会重算。
      */
     refreshKey: Int = 0,
+    morphState: HomeMorphState? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
@@ -180,6 +189,58 @@ fun SettingsSectionPage(
             bottom = pageBottomInsetDp(LocalNavBarVisible.current)),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         settingsTitleItem(pilot = pilot)
+        if (graph.isDemo) {
+            item(key = "demo-mode-banner") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Tone.ok.copy(alpha = 0.12f))
+                        .border(1.dp, Tone.ok.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                        .padding(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = AppI18n.s(R.string.i18n_main_0334),
+                                style = MiuixTheme.textStyles.headline2,
+                                color = Tone.ok,
+                            )
+                            Text(
+                                text = AppI18n.s(R.string.i18n_main_0335),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colors.onSurfaceVariantSummary,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .pressScaleFeedback()
+                                .background(Tone.ok)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onOpenLogin,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = AppI18n.s(R.string.i18n_main_0336),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colors.onPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         item(key = "account-entry") {
             SettingsConnectionCard(
                 configuration = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources),
@@ -194,33 +255,42 @@ fun SettingsSectionPage(
         }
         item(key = "personal-preferences") {
             Column(Modifier.springListEntrance(entrance, "personal-preferences"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingsGroupTitle("让它更像你")
+                SettingsGroupTitle(AppI18n.s(R.string.i18n_data_0070))
                 GlasmioGroupedList {
-                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = "主题设置",
-                        subtitle = "背景、颜色、底栏、手势与动画显示", onClick = onOpenAppearance, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_data_0069),
+                        onClick = onOpenAppearance, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0120),
+                        onClick = onOpenFont, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0221),
+                        onClick = onOpenLanguage, trailingChevron = true)
                 }
             }
         }
         item(key = "learning") {
             Column(Modifier.springListEntrance(entrance, "learning"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingsGroupTitle("学习与提醒")
+                SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0337))
                 GlasmioGroupedList {
-                    SettingsOverviewRow(icon = SettingIcon.Timetable, tint = Tone.ok, title = "默认整周课表",
-                        trailing = { PillSwitch(checked = uiState.timetableGrid, label = "默认整周课表") {
+                    SettingsOverviewRow(icon = SettingIcon.Timetable, tint = Tone.ok, title = AppI18n.s(R.string.i18n_data_0034),
+                        trailing = { PillSwitch(checked = uiState.timetableGrid, label = AppI18n.s(R.string.i18n_data_0034)) {
                             uiState.timetableGrid = !uiState.timetableGrid
                             UiPrefs.saveTimetableGrid(uiState.timetableGrid)
                         } })
-                    SettingsOverviewRow(icon = SettingIcon.Clock, tint = Tone.quiet, title = "节次时间",
+                    SettingsOverviewRow(icon = SettingIcon.Clock, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0338),
                         onClick = onOpenPeriods, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.Alarm, tint = Tone.quiet, title = "上课提醒",
+                    SettingsOverviewRow(icon = SettingIcon.Alarm, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_data_rem_0006),
                         subtitle = reminderSubtitle(context), onClick = onOpenReminders, trailingChevron = true)
                 }
             }
         }
         item(key = "settings-more") {
             Column(Modifier.springListEntrance(entrance, "settings-more"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppearanceChoice("偏好与备份", false, onClick = onOpenPreferences)
-                AppearanceChoice("关于柒合院", false, subtitle = "版本 ${BuildConfig.VERSION_NAME}", onClick = onOpenAbout)
+                SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0339))
+                GlasmioGroupedList {
+                    SettingsOverviewRow(icon = SettingIcon.Info, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0300),
+                        onClick = onOpenPreferences, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.School, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0340),
+                        subtitle = AppI18n.f(R.string.i18n_main_0341, BuildConfig.VERSION_NAME), onClick = onOpenAbout, trailingChevron = true)
+                }
             }
         }
     }
@@ -267,19 +337,19 @@ internal data class SettingsBallSnapshot(
 internal fun reminderSubtitle(context: android.content.Context): String {
     // 稿 `settings`：未开启时这一行写「未开启，先确认通知权限」——先说要紧的那道闸门，
     // 而不是先描述功能（描述功能会让「关着」读起来像「已经能用，只是没开」）。
-    if (!UiPrefs.classReminderEnabled) return "未开启，先确认通知权限"
+    if (!UiPrefs.classReminderEnabled) return AppI18n.s(R.string.i18n_main_0342)
     // 开了之后才谈提前量与排程条数 —— 这两行是那一支的输入。
     val lead = UiPrefs.classReminderLeadMinutes
     val count = UiPrefs.reminderPlannedCount
-    val head = if (lead == 0) "上课时提醒" else "提前 $lead 分钟提醒"
+    val head = if (lead == 0) AppI18n.s(R.string.i18n_main_0343) else AppI18n.f(R.string.i18n_main_0344, lead)
     // 系统关掉精确闹钟时，闹钟变成「一小时内随便什么时候响」。这件事必须写在
     // 这一行上 —— 只写「已排 N 条」等于向他保证一件系统没答应的事。
     val late = !com.muyao.wanzaihyperos.data.reminder.ReminderScheduler.canBeExact(context)
     return when {
-        count < 0 -> "$head · 还没排上（开一次课表页）"
-        count == 0 -> "$head · 这七天没有要提醒的课"
-        late -> "$head · 已排 $count 条（系统没给精确闹钟，可能晚到）"
-        else -> "$head · 已排 $count 条"
+        count < 0 -> AppI18n.f(R.string.i18n_main_0345, head)
+        count == 0 -> AppI18n.f(R.string.i18n_main_0346, head)
+        late -> AppI18n.f(R.string.i18n_main_0347, head, count)
+        else -> AppI18n.f(R.string.i18n_main_0348, head, count)
     }
 }
 
@@ -291,15 +361,15 @@ internal fun reminderSubtitle(context: android.content.Context): String {
  */
 internal fun reminderNotice(context: android.content.Context): String {
     if (!UiPrefs.classReminderEnabled) {
-        return "尚未开启。开启时会先请求通知权限，拒绝后开关会回到关闭 —— 不假装开着。"
+        return AppI18n.s(R.string.i18n_main_0349)
     }
     val count = UiPrefs.reminderPlannedCount
     val late = !com.muyao.wanzaihyperos.data.reminder.ReminderScheduler.canBeExact(context)
     return when {
-        count < 0 -> "还没排上。进一次课表页就会重新排。"
-        count == 0 -> "这七天没有要提醒的课。"
-        late -> "已在本机排上 $count 条；系统没给精确闹钟，可能晚到几分钟。"
-        else -> "已在本机排上 $count 条，只存这台手机，不改学校任何数据。"
+        count < 0 -> AppI18n.s(R.string.i18n_main_0350)
+        count == 0 -> AppI18n.s(R.string.i18n_main_0351)
+        late -> AppI18n.f(R.string.i18n_main_0352, count)
+        else -> AppI18n.f(R.string.i18n_main_0353, count)
     }
 }
 
@@ -328,12 +398,12 @@ internal fun ReminderLeadPicker(selected: Int, onSelect: (Int) -> Unit) {
                         if (on) colors.primary else colors.dividerLine,
                         RoundedCornerShape(999.dp),
                     )
-                    .clickable(onClickLabel = "提前 $minutes 分钟") { onSelect(minutes) }
+                    .clickable(onClickLabel = AppI18n.f(R.string.i18n_main_0354, minutes)) { onSelect(minutes) }
                     .padding(horizontal = 17.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "$minutes 分钟",
+                    text = AppI18n.f(R.string.i18n_data_sched_0027, minutes),
                     fontSize = Type.bodyEmphasis,
                     fontWeight = Type.weightBody,
                     color = if (on) colors.primary else colors.onSurfaceVariantSummary,
@@ -364,18 +434,18 @@ internal fun QuietHoursPicker(start: Int, end: Int, onSelect: (Int, Int) -> Unit
             .fillMaxWidth()
             .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
     ) {
-        QuietHourRow(label = "从", hour = start) { onSelect(it, end) }
+        QuietHourRow(label = AppI18n.s(R.string.i18n_main_0355), hour = start) { onSelect(it, end) }
         Spacer(Modifier.height(6.dp))
-        QuietHourRow(label = "到", hour = end) { onSelect(start, it) }
+        QuietHourRow(label = AppI18n.s(R.string.i18n_main_0356), hour = end) { onSelect(start, it) }
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (start == end) {
                 // start == end 在实现里是「一整天」，但这个意思绝大多数人不会想到 ——
                 // 与其在界面上留一个歧义，不如直说。
-                "两端相同 = 全天静音。不想全天静音，把其中一端挪开一小时。"
+                AppI18n.s(R.string.i18n_main_0357)
             } else {
                 val span = if (end > start) end - start else 24 - start + end
-                "共 $span 小时。这段时间里提醒不响铃，但通知仍在，解锁就看得到。"
+                AppI18n.f(R.string.i18n_main_0358, span)
             },
             fontSize = Type.caption,
             color = colors.onSurfaceVariantSummary,
@@ -392,7 +462,7 @@ private fun QuietHourRow(label: String, hour: Int, onPick: (Int) -> Unit) {
     ) {
         Text(text = label, fontSize = Type.caption, color = colors.onSurfaceVariantSummary)
         Spacer(Modifier.width(10.dp))
-        QuietHourStep(symbol = "−", label = "往前一小时") { onPick((hour + 23) % 24) }
+        QuietHourStep(symbol = "−", label = AppI18n.s(R.string.i18n_main_0359)) { onPick((hour + 23) % 24) }
         Box(modifier = Modifier.width(72.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "%02d:00".format(hour),
@@ -402,7 +472,7 @@ private fun QuietHourRow(label: String, hour: Int, onPick: (Int) -> Unit) {
                 maxLines = 1,
             )
         }
-        QuietHourStep(symbol = "+", label = "往后一小时") { onPick((hour + 1) % 24) }
+        QuietHourStep(symbol = "+", label = AppI18n.s(R.string.i18n_main_0360)) { onPick((hour + 1) % 24) }
     }
 }
 
@@ -482,48 +552,43 @@ internal fun ReminderDiagnostics(context: android.content.Context) {
     Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
         DiagLine(
             ok = notif,
-            title = "应用通知",
-            detail = if (notif) "系统允许本应用发通知" else "系统把本应用的通知整个关掉了 —— 提醒发不出来",
-            action = if (notif) null else "去设置",
+            title = AppI18n.s(R.string.i18n_main_0361),
+            detail = if (notif) AppI18n.s(R.string.i18n_main_0362) else AppI18n.s(R.string.i18n_main_0363),
+            action = if (notif) null else AppI18n.s(R.string.i18n_main_0364),
             onAction = ::openNotificationSettings,
         )
         DiagLine(
             ok = !channelOff,
-            title = "课程提醒渠道",
+            title = AppI18n.s(R.string.i18n_main_0365),
             detail = when {
-                channel == null -> "还没发过提醒，渠道会在第一次提醒时自动建"
-                channelOff -> "「上课提醒」这条渠道被单独关掉了"
-                else -> "渠道正常（重要度：${channel.importance}）"
+                channel == null -> AppI18n.s(R.string.i18n_main_0366)
+                channelOff -> AppI18n.s(R.string.i18n_main_0367)
+                else -> AppI18n.s(R.string.i18n_main_0368)
             },
-            action = if (channelOff) "去设置" else null,
+            action = if (channelOff) AppI18n.s(R.string.i18n_main_0364) else null,
             onAction = ::openNotificationSettings,
         )
         DiagLine(
             ok = exact,
-            title = "精确闹钟",
+            title = AppI18n.s(R.string.i18n_main_0369),
             detail = if (exact) {
-                "系统允许准点提醒"
+                AppI18n.s(R.string.i18n_main_0370)
             } else {
-                "系统只允许模糊闹钟，提醒可能晚到一小时以内 · 设置 → 应用 → 特殊权限 → 闹钟和提醒"
+                AppI18n.s(R.string.i18n_main_0371)
             },
             action = null,
             onAction = null,
         )
         DiagLine(
             ok = planned > 0,
-            title = "已排提醒",
+            title = AppI18n.s(R.string.i18n_main_0372),
             detail = when {
-                planned < 0 -> "还没排上。开一次课表页就会重新排（提醒开关刚打开时也会）"
-                planned == 0 -> "这七天没有要提醒的课"
-                else -> "$planned 条已排进系统闹钟"
+                planned < 0 -> AppI18n.s(R.string.i18n_main_0373)
+                planned == 0 -> AppI18n.s(R.string.i18n_main_0374)
+                else -> AppI18n.f(R.string.i18n_main_0375, planned)
             },
             action = null,
             onAction = null,
-        )
-        Text(
-            text = "这一屏只读：上面四条都是系统此刻的真实状态，本应用不会替你改动。",
-            fontSize = Type.caption,
-            color = colors.onSurfaceVariantSummary,
         )
     }
 }

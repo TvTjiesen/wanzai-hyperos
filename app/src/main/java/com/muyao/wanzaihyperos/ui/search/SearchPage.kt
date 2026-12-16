@@ -1,9 +1,10 @@
 package com.muyao.wanzaihyperos.ui.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,231 +33,253 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.muyao.wanzaihyperos.data.ListState
-import com.muyao.wanzaihyperos.ui.design.Type
-import com.muyao.wanzaihyperos.ui.main.pages.portalSourceBadge
-import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Text
-import com.muyao.wanzaihyperos.ui.components.WanzaiIconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.muyao.wanzaihyperos.R
 import com.muyao.wanzaihyperos.app.AppGraph
-import com.muyao.wanzaihyperos.ui.design.AppCard
+import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.PortalApp
 import com.muyao.wanzaihyperos.data.portal.toUiApp
 import com.muyao.wanzaihyperos.net.shortErrorText
-import com.muyao.wanzaihyperos.ui.design.ThemedScaffold
-import com.muyao.wanzaihyperos.ui.common.DemoBanner
 import com.muyao.wanzaihyperos.ui.common.PageState
-import com.muyao.wanzaihyperos.ui.design.ai.AiBallState
-import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import com.muyao.wanzaihyperos.ui.common.StatePlaceholder
+import com.muyao.wanzaihyperos.ui.design.AppCard
+import com.muyao.wanzaihyperos.ui.design.InlineRefreshToast
+import com.muyao.wanzaihyperos.ui.design.Type
+import com.muyao.wanzaihyperos.ui.design.pressScaleFeedback
+import com.muyao.wanzaihyperos.ui.main.pages.portalSourceBadge
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.data.AppI18n
 
-/** 搜索的显式状态：还没输入 / 搜索中 / 有结果 / **取数失败**。 */
-private sealed interface SearchState {
-    data object Idle : SearchState
-    data object Searching : SearchState
-    data class Results(val items: List<PortalApp>) : SearchState
-
-    /**
-     * ★ 取数失败**必须**与「没有匹配」分开。
-     * 合成一个空列表就会出现「网络断了却告诉用户『没有匹配的应用』」——
-     * 那正是业主提过的「替服务端撒谎」。
-     */
-    data class Failed(val message: String) : SearchState
-}
-
-/**
- * 搜索页：应用名/副标题匹配。
- *
- * 四种状态分开表示（方案要求「搜索空／非空」都要验）：
- * 未输入 / 搜索中 / 有结果 / 无结果 —— **不用一个空列表同时表示后两者**。
- */
 @Composable
-fun SearchPage(
+internal fun SearchPage(
     graph: AppGraph,
     onBack: () -> Unit,
     onOpenApp: (PortalApp) -> Unit,
     modifier: Modifier = Modifier,
     requestInputFocus: Boolean = true,
+    barMotion: SearchBarMotion? = null,
+    onAction: (UnifiedSearchAction) -> Unit = { action ->
+        if (action is UnifiedSearchAction.OpenPortalApp) onOpenApp(action.app)
+    },
 ) {
     val colors = MiuixTheme.colorScheme
-    var query by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    var field by remember { mutableStateOf(TextFieldValue()) }
+    val query = field.text
+    val keyboard = LocalSoftwareKeyboardController.current
+    var selectedCategory by remember { mutableStateOf<SearchCategory?>(null) }
     val focusRequester = remember { FocusRequester() }
     var retryTick by remember { mutableIntStateOf(0) }
 
-    // ---- 真实搜索（门户 appinfolist，JSON 包体，读顶层 rows）------------------
     val searchState by graph.search.state.collectAsState()
-    val results = remember(searchState) {
-        ((searchState as? com.muyao.wanzaihyperos.data.ListState.Content)?.items ?: emptyList())
-            .map { it.toUiApp() }
-    }
-
-    // ★ 状态**由仓库推导**，不再手工维护一份可能与真实结果脱节的局部状态。
-    val state: SearchState = when {
-        query.isBlank() -> SearchState.Idle
-        searchState is com.muyao.wanzaihyperos.data.ListState.FirstLoad -> SearchState.Searching
-        searchState is com.muyao.wanzaihyperos.data.ListState.Failed ->
-            SearchState.Failed(
-                (searchState as com.muyao.wanzaihyperos.data.ListState.Failed).error.shortErrorText(),
-            )
-        searchState is com.muyao.wanzaihyperos.data.ListState.SessionExpired ->
-            SearchState.Failed("登录状态已失效，请到“我的”重新登录后再试")
-        else -> SearchState.Results(results)
-    }
-
-    // 「全部应用」= 门户全量目录。板子把这一页当**目录**用：输入框空着时下面就是整份清单
-    // （`pages/search.txt` 的顺序：display-title → searchbox → chip-list →「全部应用」+「79 项」→ 清单）。
     val catalogState by graph.catalog.state.collectAsState()
-    val allApps = remember(catalogState) {
+    val jwTimetableState by graph.jwTimetable.state.collectAsState()
+    val jwCrawling by graph.jwTimetable.isCrawling
+    val coursesState by graph.courses.state.collectAsState()
+    val todoBoardState by graph.todoBoard.state.collectAsState()
+    val broadcastsState by graph.broadcasts.state.collectAsState()
+    val messagesState by graph.messages.messages.collectAsState()
+    val newsState by graph.news.news.collectAsState()
+    val noticesState by graph.notices.state.collectAsState()
+    val lecturesState by graph.lectures.state.collectAsState()
+
+    val catalogApps = remember(catalogState) {
         ((catalogState as? ListState.Content)?.items ?: emptyList())
             .flatMap { it.apps }
             .distinctBy { it.id }
             .map { it.toUiApp() }
     }
+    val remoteApps = remember(searchState) {
+        ((searchState as? ListState.Content)?.items ?: emptyList())
+            .map { it.toUiApp() }
+    }
+    val scheduleSlots = remember(jwTimetableState, jwCrawling) {
+        val slots = (jwTimetableState as? ListState.Content)?.items?.firstOrNull()?.slots.orEmpty()
+        val verdict = com.muyao.wanzaihyperos.data.schedule.jwVerdictOf(jwTimetableState, jwCrawling, slots.isNotEmpty())
+        com.muyao.wanzaihyperos.data.schedule.pickSlots(slots, verdict).slots
+    }
+    val courses = remember(coursesState) {
+        (coursesState as? ListState.Content)?.items.orEmpty()
+    }
+    val todoBoard = remember(todoBoardState) {
+        (todoBoardState as? ListState.Content)?.items?.firstOrNull()
+    }
+    val broadcasts = remember(broadcastsState) {
+        (broadcastsState as? ListState.Content)?.items.orEmpty()
+    }
+    val messages = remember(messagesState) {
+        (messagesState as? ListState.Content)?.items.orEmpty()
+    }
+    val news = remember(newsState) {
+        (newsState as? ListState.Content)?.items.orEmpty()
+    }
+    val notices = remember(noticesState) {
+        (noticesState as? ListState.Content)?.items.orEmpty()
+    }
+    val lectures = remember(lecturesState) {
+        (lecturesState as? ListState.Content)?.items.orEmpty()
+    }
 
-    // 空着进来时把目录取一次；已经有内容就不重取（切回这一页不该再打一次门户）。
+    val corpus = remember(
+        catalogApps, remoteApps, scheduleSlots, courses, todoBoard,
+        broadcasts, messages, news, notices, lectures,
+    ) {
+        SearchCorpus(
+            catalogApps = catalogApps,
+            remoteApps = remoteApps,
+            scheduleSlots = scheduleSlots,
+            courses = courses,
+            todoBoard = todoBoard,
+            broadcasts = broadcasts,
+            messages = messages,
+            news = news,
+            notices = notices,
+            lectures = lectures,
+        )
+    }
+
+    val localHits = remember(query, selectedCategory, corpus) {
+        if (query.isBlank()) emptyList()
+        else UnifiedSearchEngine.search(query, corpus, categoryFilter = selectedCategory)
+    }
+
     LaunchedEffect(Unit) {
         if (graph.catalog.state.value !is ListState.Content) {
             graph.fetch { graph.catalog.refresh() }
         }
     }
 
-    // 进页面即聚焦输入框（搜索页的常规预期）。
+    LaunchedEffect(query, selectedCategory) { listState.scrollToItem(0) }
     LaunchedEffect(requestInputFocus) {
         if (requestInputFocus) {
+            // Glasmio requests focus after the real BasicTextField is attached; doing it in the
+            // first composition frame makes Tencent IME report shown while exposing a 1px frame.
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { focusRequester.requestFocus() }
+            if (focusRequester.requestFocus()) {
+                androidx.compose.runtime.withFrameNanos { }
+                keyboard?.show()
+            }
         }
     }
 
-    ThemedScaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            Column {
-            SmallTopAppBar(
-                title = "搜索应用",
-color = Color.Transparent,
-                navigationIcon = {
-                    WanzaiIconButton(label = "返回", onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.ChevronBackward,
-                            contentDescription = null,
-                            tint = colors.onBackground,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+    LaunchedEffect(query, graph, retryTick) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            graph.search.clear()
+            return@LaunchedEffect
+        }
+        // Local catalog, courses, todos, and notices respond in 0ms; portal search runs softly as an online supplement.
+        delay(260)
+        runCatching { graph.search.search(trimmed) }
+    }
+
+    val remoteSearching = query.isNotBlank() && searchState is ListState.FirstLoad
+    val remoteFailureMessage = when {
+        query.isBlank() -> null
+        searchState is ListState.Failed -> (searchState as ListState.Failed).error.shortErrorText()
+        searchState is ListState.SessionExpired -> AppI18n.s(R.string.i18n_search_0004)
+        else -> null
+    }
+
+    val background = colors.background
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = barMotion?.let { searchBackdropAlpha(it.progress()) } ?: 1f }
+                .background(background),
+        )
+        val header = if (barMotion == null) Modifier.statusBarsPadding().padding(top = 8.dp)
+            else Modifier.padding(top = barMotion.top)
+        Column(Modifier.fillMaxSize().then(header).imePadding().navigationBarsPadding()) {
+            SearchToolbar(field, { field = it }, focusRequester, onBack, barMotion)
+            if (!remoteSearching || localHits.isNotEmpty()) {
+                InlineRefreshToast(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).graphicsLayer {
+                        alpha = barMotion?.let { searchResultsReveal(it.progress()) } ?: 1f
+                    },
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val reveal = barMotion?.let { searchResultsReveal(it.progress()) } ?: 1f
+                    alpha = reveal
+                    translationY = (1f - reveal) * 12.dp.toPx()
                 },
-            )
-            if (state !is SearchState.Searching) {
-                com.muyao.wanzaihyperos.ui.design.InlineRefreshToast(Modifier.padding(horizontal = 24.dp))
-            }
-            }
-        },
-    ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
-            // S-1：板 `h2.display-title` 永远是这一句，输入框在它下面（`pages/search.txt` 首两行）。
-            Text(
-                text = "找一项校园服务",
-                fontSize = Type.displayTitle,
-                lineHeight = Type.lineDisplayTitle,
-                fontWeight = Type.weightTitle,
-                color = colors.onBackground,
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
-            )
-            InputField(
-                query = query,
-                onQueryChange = { query = it },
-                onSearch = { q -> query = q },
-                expanded = true,
-                onExpandedChange = { },
-                label = "输入应用名，例如“课表”",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .focusRequester(focusRequester),
-            )
-
-            DemoBanner(
-                text = "数据来自学校门户搜索接口。注意：服务端的 appName 是未转义的 LIKE 匹配，" +
-                    "搜“%”会命中全部 —— 这不是模糊搜索语义。",
-            )
-
-            // 防抖：用户还在打字时不要发请求（QPS 红线）。
-            // 仓库内部用 StaleGuard 丢弃过时响应，所以快速改词不会出现旧结果覆盖新结果。
-            LaunchedEffect(query, graph, retryTick) {
-                if (query.isBlank()) {
-                    graph.search.clear()
-                    return@LaunchedEffect
-                }
-                delay(350)
-                runCatching { graph.search.search(query) }
-            }
-
-            when (val s = state) {
-                SearchState.Idle -> {
-                    // 模板里的快捷词是横排胶囊（`button.chip`「课 / 图书 / 报修 / 离校」），
-                    // 不是六张占满整屏的白卡 —— 那六张卡把「全部应用」挤到了第二屏。
-                    HintChips(onPick = { query = it })
-                    CatalogList(apps = allApps, onOpenApp = onOpenApp)
-                }
-
-                SearchState.Searching -> {
-                    // 返工总单 B4：搜索中要出 Searching 那张脸。
-                    // 原来这里只画一个加载 spinner —— 于是 12 张脸里的 Searching
-                    // 永远不出场。球 + 一句「正在翻找资料」比转圈更说明在找什么。
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 34.dp, bottom = 26.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(ball = { AiBall(
-                            state = AiBallState.Searching,
-                            diameter = AiBall.DIAMETER_PAGE,
-                            hitSlop = AiBall.INLINE_SLOP,
-                            stateDescription = "正在检索学校门户的应用入口。\n结果尚未返回，不代表没有匹配。\n这是学校检索，不是大模型对话。",
-                        ) })
-                        Text(
-                            text = "正在翻找资料",
-                            fontSize = Type.caption,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                }
-
-                is SearchState.Failed -> {
-                    StatePlaceholder(
-                        state = PageState.Error,
-                        detail = s.message,
-                        onRetry = { retryTick++ },
+                state = listState,
+                contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp),
+            ) {
+                item(key = "search-categories") {
+                    CategoryFilterBar(
+                        selected = selectedCategory,
+                        onSelect = { selectedCategory = it },
                     )
                 }
-
-                is SearchState.Results -> {
-                    if (s.items.isEmpty()) {
+                if (query.isBlank()) {
+                    item(key = "search-hints") {
+                        HintChips(onPick = { field = TextFieldValue(it, TextRange(it.length)) })
+                    }
+                    if (selectedCategory == null || selectedCategory == SearchCategory.FEATURE) {
+                        item(key = "quick-shortcuts-head") {
+                            SectionHead(title = AppI18n.s(R.string.i18n_search_0005), count = 4)
+                        }
+                        item(key = "quick-shortcuts-row") {
+                            QuickShortcutGrid(onAction = onAction)
+                        }
+                    }
+                    if (selectedCategory == null || selectedCategory == SearchCategory.APP) {
+                        catalogItems(apps = catalogApps, onOpenApp = onOpenApp)
+                    }
+                } else if (localHits.isEmpty() && remoteSearching) {
+                    item(key = "searching-note") {
+                        Text(
+                            text = AppI18n.s(R.string.i18n_search_0006),
+                            fontSize = Type.caption,
+                            color = colors.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+                        )
+                    }
+                } else if (localHits.isEmpty() && remoteFailureMessage != null) {
+                    item(key = "search-failed") {
+                        StatePlaceholder(
+                            state = PageState.Error,
+                            detail = remoteFailureMessage,
+                            onRetry = { retryTick++ },
+                        )
+                    }
+                } else if (localHits.isEmpty()) {
+                    item(key = "search-empty") {
                         StatePlaceholder(
                             state = PageState.Empty,
-                            detail = "没有匹配“$query”的应用（是“没有匹配”，不是加载失败）",
+                            detail = AppI18n.f(R.string.i18n_search_0007, query),
                         )
-                    } else {
-                        // 板 `R.section(q?'搜索结果':'全部应用', …)` —— 有查询时标题换成「搜索结果」。
-                        CatalogList(apps = s.items, onOpenApp = onOpenApp, title = "搜索结果")
+                    }
+                } else {
+                    val grouped = localHits.groupBy { it.category }
+                    SearchCategory.entries.forEach { category ->
+                        val groupHits = grouped[category].orEmpty()
+                        if (groupHits.isNotEmpty()) {
+                            item(key = "group-head-${category.name}") {
+                                SectionHead(title = category.label, count = groupHits.size)
+                            }
+                            items(groupHits, key = { it.id }) { hit ->
+                                UnifiedHitRow(hit = hit, onClick = { onAction(hit.action) })
+                            }
+                        }
                     }
                 }
             }
@@ -261,7 +287,53 @@ color = Color.Transparent,
     }
 }
 
-/** 快捷搜索词：横滑胶囊。板上它们是 `button.chip`，不是占满整屏的卡片。 */
+@Composable
+private fun CategoryFilterBar(
+    selected: SearchCategory?,
+    onSelect: (SearchCategory?) -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val options: List<Pair<SearchCategory?, String>> = listOf(null to AppI18n.s(R.string.i18n_search_0008)) +
+            SearchCategory.entries.map { it to it.label }
+        options.forEach { (category, label) ->
+            val active = selected == category
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .pressScaleFeedback()
+                    .background(if (active) colors.primary.copy(alpha = 0.14f) else colors.onBackground.copy(alpha = 0.045f))
+                    .border(
+                        width = 1.dp,
+                        color = if (active) colors.primary.copy(alpha = 0.45f) else colors.dividerLine,
+                        shape = shape,
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.f(R.string.i18n_search_0009, label),
+                    ) { onSelect(category) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = label,
+                    fontSize = Type.caption,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) colors.primary else colors.onSurfaceVariantSummary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun HintChips(onPick: (String) -> Unit) {
     val colors = MiuixTheme.colorScheme
@@ -269,12 +341,11 @@ private fun HintChips(onPick: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 六个词一屏放不下：横滑，不折行（折行会把「全部应用」顶下去）。
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        listOf("课表", "一卡通", "图书馆", "请假", "心理", "讲座").forEach { hint ->
+        listOf(AppI18n.s(R.string.i18n_data_0063), AppI18n.s(R.string.i18n_demo_0023), AppI18n.s(R.string.i18n_search_0010), AppI18n.s(R.string.i18n_search_0011), AppI18n.s(R.string.i18n_demo_0025), AppI18n.s(R.string.i18n_data_0061), AppI18n.s(R.string.i18n_search_0012), "sjjg").forEach { hint ->
             Text(
                 text = hint,
                 fontSize = Type.caption,
@@ -282,26 +353,71 @@ private fun HintChips(onPick: (String) -> Unit) {
                 maxLines = 1,
                 modifier = Modifier
                     .clip(shape)
+                    .pressScaleFeedback()
                     .border(1.dp, colors.dividerLine, shape)
-                    .clickable(onClickLabel = "搜「" + hint + "」") { onPick(hint) }
-                    .padding(horizontal = 9.7.dp, vertical = 6.2.dp),
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = AppI18n.f(R.string.i18n_search_0013, hint),
+                    ) { onPick(hint) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
     }
 }
 
-/**
- * S-2：分组标题「全部应用 / 搜索结果」+ 右端「N 项」。
- *
- * 原来这里是一整句「找到 N 个应用」—— 板上没有那句话，数量只出现在 `.sec-head .meta`。
- */
+@Composable
+private fun QuickShortcutGrid(onAction: (UnifiedSearchAction) -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val shortcuts = remember {
+        listOf(
+            AppI18n.s(R.string.i18n_search_0014) to UnifiedSearchAction.OpenTab(1),
+            AppI18n.s(R.string.i18n_search_0015) to UnifiedSearchAction.OpenRoute(com.muyao.wanzaihyperos.nav.Route.TodoBoard),
+            AppI18n.s(R.string.i18n_main_0194) to UnifiedSearchAction.OpenRoute(com.muyao.wanzaihyperos.nav.Route.Rollcall()),
+            AppI18n.s(R.string.i18n_search_0016) to UnifiedSearchAction.OpenShellOverlay("appearance"),
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        shortcuts.forEach { (label, action) ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .pressScaleFeedback()
+                    .background(colors.onBackground.copy(alpha = 0.05f))
+                    .border(1.dp, colors.dividerLine, RoundedCornerShape(14.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = label,
+                    ) { onAction(action) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = Type.caption,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onBackground,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionHead(title: String, count: Int) {
     val colors = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 6.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -313,7 +429,7 @@ private fun SectionHead(title: String, count: Int) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "$count 项",
+            text = AppI18n.f(R.string.i18n_search_0017, count),
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = Type.tabular),
             fontSize = Type.caption,
             color = colors.onSurfaceVariantSummary,
@@ -321,36 +437,51 @@ private fun SectionHead(title: String, count: Int) {
     }
 }
 
-/** 应用清单：一条标题 + 逐行[SearchRow]（板 `div.paper.flush > button.web-item`）。 */
-@Composable
-private fun CatalogList(
+private fun LazyListScope.catalogItems(
     apps: List<PortalApp>,
     onOpenApp: (PortalApp) -> Unit,
-    title: String = "全部应用",
+    title: String = AppI18n.s(R.string.i18n_search_0018),
 ) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-        item(key = "catalog-head") { SectionHead(title = title, count = apps.size) }
-        items(apps, key = { it.id }) { app ->
-            SearchRow(app = app, onClick = { onOpenApp(app) })
-        }
+    item(key = "catalog-head-$title") { SectionHead(title = title, count = apps.size) }
+    items(apps, key = { it.id }) { app ->
+        SearchRow(app = app, onClick = { onOpenApp(app) })
     }
 }
 
-/**
- * S-3：一行 = 名称 + 下一行来源徽标 `S1 · 原站服务 · ID n` + 箭头。
- *
- * 不复用 [com.muyao.wanzaihyperos.ui.common.AppRow]：那个组件只有一行名字，
- * 而板上这一行是「名称 / `small` 徽标」两行结构；改 AppRow 会连带改到别人的页。
- */
 @Composable
 private fun SearchRow(app: PortalApp, onClick: () -> Unit) {
+    UnifiedHitRow(
+        hit = UnifiedSearchHit(
+            id = "catalog:${app.id}",
+            category = SearchCategory.APP,
+            title = app.name,
+            subtitle = portalSourceBadge(app),
+            badge = app.system.label,
+            score = 0,
+            action = UnifiedSearchAction.OpenPortalApp(app),
+        ),
+        onClick = onClick,
+        subtitleOverride = portalSourceBadge(app),
+    )
+}
+
+@Composable
+private fun UnifiedHitRow(
+    hit: UnifiedSearchHit,
+    onClick: () -> Unit,
+    subtitleOverride: String? = null,
+) {
     val colors = MiuixTheme.colorScheme
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
-        onClick = onClick,
-        onLongPress = onClick,
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .pressScaleFeedback()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -360,15 +491,16 @@ private fun SearchRow(app: PortalApp, onClick: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = app.name,
+                    text = hit.title,
                     fontSize = Type.body,
                     fontWeight = Type.weightBody,
                     color = colors.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = portalSourceBadge(app),
+                    text = subtitleOverride ?: "${hit.badge} · ${hit.subtitle}",
                     fontSize = Type.micro,
                     color = colors.onSurfaceVariantSummary,
                     maxLines = 1,

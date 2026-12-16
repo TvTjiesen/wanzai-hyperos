@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 多來源待辦倉庫（B6）。
@@ -100,18 +102,18 @@ class LiveTodoRepository(
                             total = if (s.meta.hasMore) null else mapped.size,
                             hasMore = s.meta.hasMore,
                             error = s.meta.lastRefreshError?.let(::shortReason)
-                                ?: if (s.meta.stale) "这是上次取得的待办，当前结果未确认" else null,
+                                ?: if (s.meta.stale) AppI18n.s(R.string.i18n_data_todo_0007) else null,
                         )
                     }
                     is ListState.Empty -> SourceResult(
                         source = TodoSource.PORTAL, items = emptyList(),
                         total = if (s.meta.stale || s.meta.lastRefreshError != null) null else 0,
                         error = s.meta.lastRefreshError?.let(::shortReason)
-                            ?: if (s.meta.stale) "这是上次取得的待办，当前结果未确认" else null,
+                            ?: if (s.meta.stale) AppI18n.s(R.string.i18n_data_todo_0007) else null,
                     )
-                    is ListState.SessionExpired -> throw HzcuException.LoginExpired("门户登录状态已失效")
+                    is ListState.SessionExpired -> throw HzcuException.LoginExpired(AppI18n.s(R.string.i18n_data_todo_0008))
                     is ListState.Failed -> throw s.error
-                    else -> throw HzcuException.Transport("门户待办未返回结果")
+                    else -> throw HzcuException.Transport(AppI18n.s(R.string.i18n_data_todo_0009))
                 }
             }
 
@@ -156,8 +158,8 @@ class LiveTodoRepository(
             _state.value = when {
                 board.allFailed -> _state.value.failWith(
                     portalResult.exceptionOrNull()?.let {
-                        if (it is HzcuException) it else HzcuException.Transport("待办取数失败")
-                    } ?: HzcuException.Transport("待办取数失败"),
+                        if (it is HzcuException) it else HzcuException.Transport(AppI18n.s(R.string.i18n_data_todo_0010))
+                    } ?: HzcuException.Transport(AppI18n.s(R.string.i18n_data_todo_0010)),
                 )
                 // 只有一個「項目」：整個看板。包在 ListState 裡是為了**沿用既有的
                 // 載入/空/錯誤/stale 狀態機**，不必為這一頁再造一套。
@@ -169,7 +171,7 @@ class LiveTodoRepository(
                         stale = board.groups.any { it.failed },
                         lastRefreshError = if (board.groups.any { it.failed })
                             (portalResult.exceptionOrNull() ?: tronResult.exceptionOrNull())?.tronTodoFailure()
-                                ?: HzcuException.Transport("部分待办来源尚未确认") else null,
+                                ?: HzcuException.Transport(AppI18n.s(R.string.i18n_data_todo_0011)) else null,
                     ),
                 )
             }
@@ -178,7 +180,7 @@ class LiveTodoRepository(
     }
 
     private fun Throwable.tronTodoFailure(): HzcuException =
-        this as? HzcuException ?: HzcuException.Transport("部分待办取数失败")
+        this as? HzcuException ?: HzcuException.Transport(AppI18n.s(R.string.i18n_data_todo_0012))
 
     /**
      * 把異常收成一句**給使用者看**的短話。
@@ -187,13 +189,13 @@ class LiveTodoRepository(
      * 甚至（別處的）憑據片段。只給一句人能懂的。
      */
     private fun shortReason(t: Throwable): String = when (t) {
-        is HzcuException.LoginExpired -> "登录状态已失效，请重新登录"
-        is HzcuException.Transport, is HzcuException.RequestTimeout -> "网络不可用"
-        is HzcuException.Parse -> "服务端返回了无法解析的内容"
+        is HzcuException.LoginExpired -> AppI18n.s(R.string.i18n_data_todo_0013)
+        is HzcuException.Transport, is HzcuException.RequestTimeout -> AppI18n.s(R.string.i18n_data_todo_0014)
+        is HzcuException.Parse -> AppI18n.s(R.string.i18n_data_todo_0015)
         // ⚠️ 不要把所有別的異常都說成「取數失敗」——
         //   那句話讓真機排查時完全看不出方向（分不清 HTTP 碼、超時、還是解析）。
         //   帶上異常類型名（**不含任何消息文本**，避免服務端文案裡的憑據片段）。
-        is HzcuException.HttpStatus -> "服务端返回 HTTP ${t.statusCode}"
-        else -> "取数失败（${t.javaClass.simpleName}）"
+        is HzcuException.HttpStatus -> AppI18n.f(R.string.i18n_data_todo_0016, t.statusCode)
+        else -> AppI18n.f(R.string.i18n_data_todo_0017, t.javaClass.simpleName)
     }
 }

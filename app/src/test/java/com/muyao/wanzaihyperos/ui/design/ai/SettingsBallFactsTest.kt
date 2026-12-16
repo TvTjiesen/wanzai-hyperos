@@ -36,7 +36,7 @@ class SettingsBallFactsTest {
         assertEquals(AiBallState.Idle, AiBallStates.ofAccounts(finished.sources))
         val summary = accountConfigurationSummary(finished.sources)
         assertEquals(0, summary.configuredCount)
-        assertTrue(summary.boundaryText().contains("配置不等于在线"))
+        assertFalse(summary.countText().contains("在线"))
         assertEquals(finished, finished.acceptRead(reading.ticket, listOf(source(AccountStatus.LoggedIn))))
         assertEquals(1L, finished.copy().resultRevision)
     }

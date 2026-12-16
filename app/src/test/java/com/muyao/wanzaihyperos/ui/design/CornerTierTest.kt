@@ -104,7 +104,8 @@ class CornerTierTest {
 
         assertTrue("牆紙格必须走 Dims.wallpaperTileCorner", "Dims.wallpaperTileCorner" in code)
         assertTrue("胶囊控件必须走 Dims.chipCorner", "Dims.chipCorner" in code)
-        assertTrue("卡片与大面必须走 Dims.cardCorner", "Dims.cardCorner" in code)
+        val components = SourceScan.stripComments(File("$mainRoot/ui/main/pages/ThemeSettingsComponents.kt").readText(Charsets.UTF_8))
+        assertTrue("外观分段卡片必须走 Dims.cardCorner", "val corner = Dims.cardCorner" in components && "themeSegment(last)" in code)
     }
 
     @Test
@@ -116,7 +117,8 @@ class CornerTierTest {
         assertTrue("牆紙格（WallpaperThumbnail）必须走 Dims.wallpaperTileCorner", "Dims.wallpaperTileCorner" in tile)
 
         val choice = bodyAfter(code, "fun VisualChoice(")
-        assertTrue("壁纸选择卡外框必须复用玻璃按钮，不能自画第二套壳", "WanzaiButton(" in choice)
+        assertTrue("壁纸选择卡必须按卡片档位容纳图片和文字", "RoundedCornerShape(Dims.cardCorner)" in choice)
+        assertTrue("壁纸选择卡不应受固定高度按钮裁切", "WanzaiButton(" !in choice)
         val adapter = SourceScan.stripComments(File("$mainRoot/ui/components/WanzaiGlasmioControls.kt").readText(Charsets.UTF_8))
         val button = bodyAfter(adapter, "fun WanzaiButton(")
         assertTrue("按钮须保留厂商玻璃与减弱动态的同形后备", "GlasmioButton(" in button && "shape = CircleShape" in button)

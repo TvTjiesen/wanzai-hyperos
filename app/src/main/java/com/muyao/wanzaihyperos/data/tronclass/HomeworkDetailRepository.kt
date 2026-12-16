@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **一項作業的詳情**：要求 + 我的提交狀態 + 我交過的每一版 + 提交入口。
@@ -84,12 +86,12 @@ data class HomeworkDetail(
     val submitBlockReason: String?
         get() {
             val hw = homework
-                ?: return if (listFailed) "作业要求没取到，先下拉重新加载"
-                else "在这门课的作业清单里没找到这项作业，没敢提交"
+                ?: return if (listFailed) AppI18n.s(R.string.i18n_data_tron_0010)
+                else AppI18n.s(R.string.i18n_data_tron_0011)
             return when {
-                hw.closed -> "这项作业已经关闭，不能再提交"
+                hw.closed -> AppI18n.s(R.string.i18n_data_tron_0012)
                 !hw.acceptsAnotherSubmission(submittedCount) ->
-                    "已经交了 $submittedCount 次，达到上限 ${hw.submitTimes} 次"
+                    AppI18n.f(R.string.i18n_data_tron_0013, submittedCount, hw.submitTimes)
                 else -> null
             }
         }
@@ -252,7 +254,7 @@ class LiveHomeworkDetailRepository(
                 val submissionsResult = if (me != null && activity > 0) {
                     catchingActive { client.submissions(activity, me, forceRefresh) }
                 } else {
-                    Result.failure(HzcuException.Parse("还不知道我的编号或这项作业，没去取提交记录"))
+                    Result.failure(HzcuException.Parse(AppI18n.s(R.string.i18n_data_tron_0014)))
                 }
 
                 // ── 3) 我交了沒（狀態那支；獨立成敗）──────────────────────────
@@ -283,7 +285,7 @@ class LiveHomeworkDetailRepository(
                         // 首载失败可重试；已有要求则保留内容和上次成功时间。
                         _state.value.failWith(
                             HzcuException.Parse(
-                                "作业要求没取到",
+                                AppI18n.s(R.string.i18n_data_tron_0015),
                                 cause = listResult.exceptionOrNull(),
                             ),
                         )
@@ -344,20 +346,20 @@ class LiveHomeworkDetailRepository(
         if (target <= 0 || current == null) {
             return HomeworkSubmitResult(
                 ok = false, httpStatus = 0,
-                message = "还没确认这是哪项作业，没敢提交",
+                message = AppI18n.s(R.string.i18n_data_tron_0016),
             )
         }
         val homework = current.homework
         if (homework == null) {
             return HomeworkSubmitResult(
                 ok = false, httpStatus = 0,
-                message = "作业要求没取到，没敢提交",
+                message = AppI18n.s(R.string.i18n_data_tron_0017),
             )
         }
         if (homework.closed) {
             return HomeworkSubmitResult(
                 ok = false, httpStatus = 0,
-                message = "这项作业已经关闭，没提交",
+                message = AppI18n.s(R.string.i18n_data_tron_0018),
             )
         }
         // 草稿**不佔可交次數**（源碼 `is_draft` 就是這個語義），
@@ -365,7 +367,7 @@ class LiveHomeworkDetailRepository(
         if (!draft && !homework.acceptsAnotherSubmission(current.submittedCount)) {
             return HomeworkSubmitResult(
                 ok = false, httpStatus = 0,
-                message = "已经交过 ${homework.submitTimes} 次的上限，没再提交",
+                message = AppI18n.f(R.string.i18n_data_tron_0019, homework.submitTimes),
             )
         }
         if (!epoch.isCurrent(token)) throw kotlinx.coroutines.CancellationException("Account changed")

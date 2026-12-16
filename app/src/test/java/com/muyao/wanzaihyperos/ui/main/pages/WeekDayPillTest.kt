@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.main.pages
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,7 +31,7 @@ class WeekDayPillTest {
     private fun code(): String {
         val f = File(pageFile)
         assertTrue("找不到整周页源码：$pageFile", f.isFile)
-        return SourceScan.stripComments(f.readText(Charsets.UTF_8))
+        return TestI18nSource.resolveZhCn(SourceScan.stripComments(f.readText(Charsets.UTF_8)))
     }
 
     // ---- 1. 真值表：字跟着动作走 -----------------------------------------

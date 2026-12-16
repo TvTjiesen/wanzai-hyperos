@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.design
 
 import com.muyao.wanzaihyperos.ui.SourceScan
+import com.muyao.wanzaihyperos.ui.TestI18nSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,8 +9,10 @@ import org.junit.Test
 import java.io.File
 
 class GlasmioCardAdapterTest {
-    private val layout = SourceScan.stripComments(
-        File("src/main/java/com/muyao/wanzaihyperos/ui/design/AppLayout.kt").readText(Charsets.UTF_8),
+    private val layout = TestI18nSource.resolveZhCn(
+        SourceScan.stripComments(
+            File("src/main/java/com/muyao/wanzaihyperos/ui/design/AppLayout.kt").readText(Charsets.UTF_8),
+        ),
     )
 
     private fun function(name: String): String {

@@ -45,13 +45,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,12 +64,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import com.muyao.wanzaihyperos.ui.design.liquid.rememberPageChromePilot
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,11 +83,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.muyao.wanzaihyperos.nav.HomeMorphState
+import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.app.AppGraph
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.UiPrefs
 import com.muyao.wanzaihyperos.data.schedule.PeriodClock
-import com.muyao.wanzaihyperos.data.tronclass.TronSchedule
+import com.muyao.wanzaihyperos.data.schedule.JwVerdict
 import com.muyao.wanzaihyperos.data.tronclass.TronScheduleSlot
 import com.muyao.wanzaihyperos.data.schedule.jwVerdictOf
 import com.muyao.wanzaihyperos.data.schedule.pickSlots
@@ -105,20 +113,19 @@ import com.muyao.wanzaihyperos.ui.design.liquid.pageBottomInsetDp
 import com.muyao.wanzaihyperos.ui.design.liquid.statusBarTopPadding
 import top.yukonga.miuix.kmp.basic.Text
 import com.muyao.wanzaihyperos.ui.components.WanzaiOverlayDialog as OverlayDialog
+import com.muyao.wanzaihyperos.ui.components.WanzaiPaperPrimaryButton
 import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import java.time.LocalDate
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **課程表板塊**：完整一週 + 可切週 + **兩種排版可切換**。
  *
  * ## 資料來源（真實 API，不是猜的）
  *
- * 學在城院 `AppGraph.schedule`：
- * - `state: StateFlow<ListState<TronSchedule>>` —— 一次抓回**全部**課表格子
- *   （`TronScheduleSlot` 自帶 `weekStart..weekEnd` 的週次區間）；
- * - `slot.activeIn(week)` 判斷某週有沒有這堂課。
+ * 教务系统 `AppGraph.jwTimetable` 是唯一课表来源。
  *
  * 所以「切週」**不需要重新請求** —— 資料本來就含整學期。
  * 這一點很重要：切週若每次都打介面，滾一下就會撞限流。
@@ -152,41 +159,26 @@ fun TimetableSectionPage(
     /** 頁尾「學在城院 · 本週 / 全部」：進原生 TronClass（我的課 + 待交作業）。 */
     onOpenTron: () -> Unit = {},
     modifier: Modifier = Modifier,
+    morphState: HomeMorphState? = null,
 ) {
     val colors = MiuixTheme.colorScheme
-    val state by graph.schedule.state.collectAsVisibleStateWithLifecycle()
     val jwState by graph.jwTimetable.state.collectAsVisibleStateWithLifecycle()
 
-    // 目前教學週（由 schedule 自己算，它會問 `teachingWeeks()`）。
-    // 提到這裡是因為**週切換那一行**也要用它：那行現在要寫「第 6 周 · 2026-2027学年第1学期」，
-    // 而它渲染在課表內容之前，拿不到內容分支裡的局部變數。
-    // 頂部「第 N 周」「‹ ›」和下面的內容必須用**同一個**周次。
-    // 上一版標題只讀 schedule.currentWeek，而內容分支（和點陣）早就會退回
-    // `UiPrefs.weekFromAnchor` 推算 ⇒ 冷啟動時標題寫「還沒取到教學周」，
-    // 底下卻老老實實列著「第 6 周」的課，翻周箭頭也像死的（审查 2026-10-21）。
-    // 這裡只讀錨點、不寫盤：一條裝飾性的標題不該改持久化狀態。
-    val scheduleWeek = (state as? ListState.Content)?.items?.firstOrNull()
-        ?.currentWeek as? com.muyao.wanzaihyperos.data.CountValue.Known
-    val baseWeek = scheduleWeek?.value?.takeIf { it > 0 }
-        ?: com.muyao.wanzaihyperos.data.UiPrefs.weekFromAnchor(java.time.LocalDate.now().toEpochDay())
-    /** 學期名：**學校自己寫的**那一段（教务课表页标题里的「2026-2027学年第1学期」）。空 = 还没取到。 */
-    val termLabel = (jwState as? ListState.Content)?.items?.firstOrNull()?.termLabel.orEmpty()
-    /**
-     * 課表**只认教务那一份**（业主 2026-10-20：「数据来源那行去掉，统一用教务系统的」）。
-     *
-     * 以前这里读 `UiPrefs.timetableSource` 并给一屏一个切换器。去掉的理由不是"少一个按钮"：
-     * 两份来源本来就该有一份是权威（排课在正方），让一个学生去判断"哪份对"是把我们的
-     * 数据分歧转嫁给他 —— 他每次进来都要重新选一次，选错了还看不出区别。
-     *
-     * 学在城院那份**没有删**：教务取不到时仍然退回它（课表这一屏每天要用，
-     * 不能因为教务登录态掉了就空白），但那是**兜底**，由顶部横幅说明，而不是让他选。
-     */
-    val useJiaowu = true
+    val today = LocalDate.now()
+    val todayEpochDay = today.toEpochDay()
+    val mondayEpochDay = com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.mondayEpochDayOf(today)
+    var showWeekCalibration by remember { mutableStateOf(false) }
+    var demoWeekOverride by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
 
-    // 要顯示哪一週。
-    //
-    // `0` = 目前教學週（由 schedule 自己算，它會問 `teachingWeeks()`）；
-    // 正負數 = 相對偏移。**不重新請求資料** —— 資料本來就含全學期。
+    // 优先级：手动校准 > 学在城院同步锚点 > 已核验校历参考 > null（演示模式默认内置第 14 周，支持会话内临时校准不写盘）。
+    val baseWeek = if (graph.isDemo) {
+        demoWeekOverride ?: com.muyao.wanzaihyperos.data.demo.DemoCampusData.DEMO_CURRENT_WEEK
+    } else {
+        UiPrefs.weekFromAnchor(todayEpochDay)
+            ?: com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.estimateWeek(today)
+    }
+    val jwResult = (jwState as? ListState.Content)?.items?.firstOrNull()
+    val termLabel = jwResult?.termLabel.orEmpty()
     var weekOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     /** 日程模式下看的是哪一天（1=周一…7=周日）。默认今天。 */
     // ★ 2026-10-31：初值**不再夹进 1..5**。以前夹的理由是「周条只到周五，6/7 进来无高亮」，
@@ -220,22 +212,10 @@ fun TimetableSectionPage(
     val pageActive = com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive.current
     val entryOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
     val jwWillFetch = remember(entryOwner) { androidx.compose.runtime.mutableStateOf(false) }
-    val jwCrawlingNow = graph.jwTimetable.isCrawling.value || jwWillFetch.value
-
-    val stripSchedule = (state as? ListState.Content)?.items?.firstOrNull()
-    val stripJw = (jwState as? ListState.Content)?.items?.firstOrNull()
-    // 選資料的規則全工程只有 `pickSlots` 一份（與正文、首页、外观预览同一条，见该档案注释）：
-    // 教務還在爬時**不拿學在城院頂上去**，否則點陣會先亮起幾門他其實沒上的課。
-    val stripAllSlots = pickSlots(
-        jwSlots = if (useJiaowu) stripJw?.slots.orEmpty() else emptyList(),
-        jwVerdict = jwVerdictOf(
-            state = jwState,
-            crawling = jwCrawlingNow,
-            hasSlots = !stripJw?.slots.isNullOrEmpty(),
-        ),
-        tronSlots = stripSchedule?.slots.orEmpty(),
-    ).slots
-    // 外层 baseWeek 已含锚点兜底，这里不再重复算一次（两处算法迟早分叉）。
+    val jwCrawling by graph.jwTimetable.isCrawling
+    val jwSlots = jwResult?.slots.orEmpty()
+    val jwVerdict = jwVerdictOf(jwState, jwCrawling || jwWillFetch.value, jwSlots.isNotEmpty())
+    val stripAllSlots = pickSlots(jwSlots, jwVerdict).slots
     val stripTargetWeek = baseWeek?.plus(weekOffset)
     // 週次不知道時 forWeek 會原樣回傳全學期 —— 那點會按「整學期」亮，不是「這週」。
     // 所以不知道週次就一個點都不畫（空清單），也不編一個週次出來。
@@ -245,21 +225,29 @@ fun TimetableSectionPage(
         com.muyao.wanzaihyperos.data.schedule.WeekLayout.forWeek(stripAllSlots, stripTargetWeek)
     }
 
-    LaunchedEffect(pageActive, entryOwner, useJiaowu) {
+    var jwCredRev by remember { mutableStateOf(graph.jwSession.credentialRevision()) }
+    androidx.compose.runtime.DisposableEffect(graph.jwSession) {
+        val listener = { jwCredRev = graph.jwSession.credentialRevision() }
+        graph.jwSession.addListener(listener)
+        onDispose { graph.jwSession.removeListener(listener) }
+    }
+    LaunchedEffect(pageActive, entryOwner, jwCredRev) {
         if (!pageActive) return@LaunchedEffect
-        // Recheck on return and while visible, but retain cached content during refresh.
         do {
-            if (useJiaowu) {
-                if (com.muyao.wanzaihyperos.data.schedule.shouldRefreshTimetable(graph.jwTimetable.state.value, System.currentTimeMillis())) {
-                    jwWillFetch.value = true
-                    graph.fetch {
-                        try { graph.jwTimetable.refresh() }
-                        finally { jwWillFetch.value = false }
-                    }.also { job -> job.invokeOnCompletion { jwWillFetch.value = false } }.join()
-                }
-            } else graph.fetch { graph.schedule.refreshIfNeeded() }.join()
+            if (com.muyao.wanzaihyperos.data.schedule.shouldRefreshTimetable(graph.jwTimetable.state.value, System.currentTimeMillis())) {
+                jwWillFetch.value = true
+                graph.fetch {
+                    try { graph.jwTimetable.refresh() }
+                    finally { jwWillFetch.value = false }
+                }.also { job -> job.invokeOnCompletion { jwWillFetch.value = false } }.join()
+            }
             kotlinx.coroutines.delay(15 * 60 * 1000L)
         } while (true)
+    }
+    LaunchedEffect(pageActive, entryOwner, graph) {
+        if (pageActive) {
+            graph.fetch { runCatching { graph.syncTeachingWeekAnchor(force = false) } }
+        }
     }
 
     // ── 顶栏试点接线（T53）────────────────────────────────────────────
@@ -305,10 +293,14 @@ fun TimetableSectionPage(
     //   `JwEngine.awaitAttached()` 等 5 秒就會回「页面还没准备好」——
     //   那一句話我在真機上還沒跑就已經從程式碼裡看見了。
     //
-    // 只在選了教務時才掛：掛著就多一個 WebView 的內存與進程成本，
-    // 而他可能一學期都用不著那份來源。
-    if (useJiaowu) {
-        JwHiddenEngine(graph.jwEngine, visible = com.muyao.wanzaihyperos.ui.main.LocalPageVisible.current)
+    val pageVisible = com.muyao.wanzaihyperos.ui.main.LocalPageVisible.current
+    var jwHostRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(pageVisible) {
+        if (pageVisible) jwHostRequested = true
+    }
+    // Pager 预取不创建 WebView；首次可见后保留宿主，避免覆盖层或离场取消教务请求。
+    if (jwHostRequested) {
+        JwHiddenEngine(graph.jwEngine, visible = pageVisible)
     }
 
     LazyColumn(
@@ -343,29 +335,34 @@ fun TimetableSectionPage(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        // 稿上写「第 11 周」。周次取不到时说「这一周」，**不编一个第 11 周**
-                        //（`DEEPSEEK-IMPLEMENTATION.md §4.3`：跨周日期用真实学期锚点）。
-                        text = stripTargetWeek?.let { "第 $it 周" } ?: "这一周",
+                        // 稿上写「第 11 周」。点击可打开当前教学周校准；周次取不到时说「这一周」，不编造周次。
+                        text = stripTargetWeek?.let { AppI18n.f(R.string.i18n_data_sched_0018, it) } ?: AppI18n.s(R.string.i18n_main_0379),
                         style = TextStyle(fontFeatureSettings = Type.tabular),
                         fontSize = Type.body,
                         fontWeight = Type.weightTitle,
                         letterSpacing = (-0.02).em,
                         color = colors.onBackground,
                         maxLines = 1,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .scheduleNoticeClick(onClickLabel = AppI18n.s(R.string.i18n_main_0380)) {
+                                showWeekCalibration = true
+                            }
+                            .padding(vertical = 8.dp),
                     )
-                    WeekNavButton("‹", desc = "上一周", backwards = true) { weekOffset -= 1 }
+                    WeekNavButton("‹", desc = AppI18n.s(R.string.i18n_main_0381), backwards = true) { weekOffset -= 1 }
                     // 「回到今天」= 周次归零 + 选中日回到今天那一格，两件事一起做。
                     // 只归零周次会停在「本周的周三」上，而顶栏写着第 N 周 —— 与按钮字面不符。
                     Text(
-                        text = "回到今天",
+                        text = AppI18n.s(R.string.i18n_main_0382),
                         fontSize = Type.caption,
                         fontWeight = Type.weightBody,
                         color = colors.primary,
                         maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .scheduleNoticeClick(onClickLabel = "回到今天") {
+                            .scheduleNoticeClick(onClickLabel = AppI18n.s(R.string.i18n_main_0382)) {
                                 weekOffset = 0
                                 selectedDay = LocalDate.now().dayOfWeek.value
                             }
@@ -373,7 +370,7 @@ fun TimetableSectionPage(
                             // ⇒ 落在 ≥44dp 的命中带里（§4.2「视觉与触区分开」）。
                             .padding(horizontal = 10.dp, vertical = 12.dp),
                     )
-                    WeekNavButton("›", desc = "下一周") { weekOffset += 1 }
+                    WeekNavButton("›", desc = AppI18n.s(R.string.i18n_main_0383)) { weekOffset += 1 }
                 }
                 com.muyao.wanzaihyperos.ui.design.InlineRefreshToast()
             }
@@ -433,7 +430,7 @@ fun TimetableSectionPage(
                 // 左边仍写着「周三 10 月 28 日 · 1 门课」，而板上画的是整周 8 门课。
                 // 同一屏两种主语，读的人第一眼就分不清板上那五列是"这周"还是"周三"。
                 label = if (uiState.timetableGrid) {
-                    if (weekOffset == 0) "本周" else stripTargetWeek?.let { "第 $it 周" } ?: "这一周"
+                    if (weekOffset == 0) AppI18n.s(R.string.i18n_main_0384) else stripTargetWeek?.let { AppI18n.f(R.string.i18n_data_sched_0018, it) } ?: AppI18n.s(R.string.i18n_main_0379)
                 } else {
                     DAY_WEEK[selectedDay - 1]
                 },
@@ -441,16 +438,16 @@ fun TimetableSectionPage(
                 // 再说一遍既啰嗦又把这行挤到截断（2026-10-30 真机帧上正是「· 8 …」）。
                 meta = if (uiState.timetableGrid) {
                     buildString {
-                        append("${monday.monthValue} 月 ${monday.dayOfMonth} 日")
+                        append(AppI18n.f(R.string.i18n_main_0169, monday.monthValue, monday.dayOfMonth))
                         val sun = monday.plusDays(6)
                         append(" – ")
-                        if (sun.monthValue != monday.monthValue) append("${sun.monthValue} 月 ")
-                        append("${sun.dayOfMonth} 日")
+                        if (sun.monthValue != monday.monthValue) append(AppI18n.f(R.string.i18n_main_0385, sun.monthValue))
+                        append(AppI18n.f(R.string.i18n_main_0386, sun.dayOfMonth))
                     }
                 } else {
                     buildString {
-                        append("${date.monthValue} 月 ${date.dayOfMonth} 日")
-                        if (daySlots.isNotEmpty()) append(" · $dayCourses 门课")
+                        append(AppI18n.f(R.string.i18n_main_0169, date.monthValue, date.dayOfMonth))
+                        if (daySlots.isNotEmpty()) append(AppI18n.f(R.string.i18n_main_0387, dayCourses))
                     }
                 },
                 // 药丸上的字**必须等于按下去会看到的那一天**：`onFirst` 把 `selectedDay`
@@ -471,107 +468,8 @@ fun TimetableSectionPage(
                 },
             )
         }
-        // ---- 課表內容 -------------------------------------------------------
-        //
-        // ★ 選了教務時，**教務那一支的狀態才是主角**：
-        //   它還在爬就說在爬，它失敗就把原因顯示出來（含「要先在設定裡存教務帳密」），
-        //   絕不退回去畫學在城院那份卻標著「教務」—— 那是會讓人走錯教室的謊。
-        // 教務那份**取不到時不空著**：先退回學在城院那一份，並在頂上說清楚
-        // 「現在顯示的是另一份、為什麼」。
-        //
-        // ★ 為什麼要退而不是報錯完事（业主 2026-10-19 同時說過「好多功能都報錯」）：
-        //   課表是每天要看的东西。教务那份爬不通（沒帳密／學校改版／介面形態不同）時，
-        //   只顯示一張錯誤卡等於這一頁今天沒用 —— 而學在城院那份八成是對的。
-        //   退回去 + 標明來源，比「正確地失敗」更有用，也沒有說謊。
-        val jwResultNow = (jwState as? ListState.Content)?.items?.firstOrNull()
-        val jwUsable = jwResultNow != null && jwResultNow.slots.isNotEmpty()
-        // ★ 第 4 轮必修 2（N1）：横幅以前用 `jwResultNow != null` 分"没取到 / 这周没课"，
-        //   而 Empty 修好之后 **Empty 没有 items** ⇒ 教务真给了空表时这里说"没取到"，
-        //   同一屏下面那句又说"那份是空的" —— 两句话同时挂在一张屏上。
-        //   现在两处都读同一个 `jwVerdictOf`，一个态只有一种说法。
-        val bannerVerdict = jwVerdictOf(jwState, jwCrawlingNow, jwUsable)
-        // 首屏（FirstLoad）由下面那张 `jw-pending` 单独说明；这张只在**已经有结论**时出现
-        // （失败 / 登录失效 / 空的），否则两张卡会同时挂在屏上，各说各的。
-        val jwPending = useJiaowu && jwCrawlingNow && jwState is ListState.FirstLoad
-        // ★★ 独立审计 v3 #4 第 1 轮 A-5：这句话以前**只问教务、不问学在城院有没有货**。
-        //   教务 Failed、学在城院也 Failed 的那一屏，上面写"下面显示的是学在城院那份"，
-        //   下面同一屏就是"取不到课表"——界面自己跟自己 contradiction。
-        //   现在必须**兜底那份真的有货**才挂这张横幅；没有货就不该承诺"下面有"。
-        val tronHasSlotsNow = (state as? ListState.Content)
-            ?.items?.firstOrNull()?.slots?.isNotEmpty() == true
-        if (useJiaowu && !jwUsable && jwState !is ListState.Empty && !jwPending && tronHasSlotsNow) {
-            item(key = "jw-fallback") {
-                AppCard {
-                    Column(Modifier.padding(Dims.cardPadding)) {
-                        Text(
-                            // 原来这里还写着 `if (jwState is ListState.FirstLoad) "正在从教务系统取课表…"`，
-                            // 但外层 `!jwPending` 已经把 FirstLoad 排除掉了 —— 那是永远走不到的死分支，删。
-                            // 剩下的两种要分开说：**教务给了结论、这周没课** 与 **这一次没取到**，
-                            // 把后者说成"这周没课"是在替学校撒谎（红线：不编）。
-                            text = com.muyao.wanzaihyperos.data.schedule
-                                .jwVerdictSentence(bannerVerdict) + " · 显示学在城院课表",
-                            fontSize = Type.body,
-                            fontWeight = Type.weightBody,
-                            color = colors.error,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        val jwDetail: String = when (jwState) {
-                            is ListState.Failed ->
-                                (jwState as ListState.Failed).error.userText
-                            // ★ 這一態要**單獨講**：它不是壞了，是還沒給他憑據。
-                            //   把它混進「取数失败」他就會一直點重試而不知道差在哪。
-                            ListState.SessionExpired ->
-                                "教务系统还没登录 —— 那一页要输一次账号密码（存在手机加密存储）"
-                            is ListState.Content ->
-                                jwResultNow?.unparsed?.firstOrNull()
-                                    ?: "教务那份是空的（可能学校还没排这学期的课）"
-                            // 外层已经把 FirstLoad 排除掉了，这一支只剩 Empty（服务端说没有）。
-                            // 以前它写"正在取…"，而这一刻并没有任何东西在跑。
-                            else -> "教务那份没给出内容"
-                        }
-                        Text(
-                            text = jwDetail,
-                            fontSize = Type.caption,
-                            color = colors.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row {
-                            if (jwState is ListState.SessionExpired) {
-                                Text(
-                                    text = "去教务系统登录 ›",
-                                    fontSize = Type.caption,
-                                    color = colors.primary,
-                                    modifier = Modifier
-                                        .clickable { onOpenJw() }
-                                        .padding(end = 14.dp),
-                                )
-                            }
-                            Text(
-                                text = "重试教务那份",
-                                fontSize = Type.caption,
-                                color = colors.primary,
-                                modifier = Modifier.clickable {
-                                    graph.fetch { graph.jwTimetable.refresh() }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        // ★ 教务還在爬的時候**不畫另一份**（业主 2026-10-20：「你课表里面还有垃圾没删完，
-        //   会闪过一些错误的数据估计是学在城院里的数据」）。
-        //   以前這一屏會先把學在城院那份畫出來、教务回来再整屏換掉 ——
-        //   閃過的那幾門課是他**實際上沒有的**，比一片空白更糟（他會以為要去上）。
-        //   所以加載中只給進度，不給另一份；只有教务**明確失敗**才退回並說明。
-        //
-        // ★★ 2026-10-22 v3 清单 #4：业主说这个闪**还在**。根因就是下面原来那个
-        //   `&& !fallbackUsable` —— 学在城院那份一回来 `fallbackUsable` 就为真，
-        //   于是这张"先不放另一份"的卡被自己关掉，直接落进 else 的 when，
-        //   而那个 when 的 `state is ListState.Content` 分支画的就是学在城院那份。
-        //   **闸门被它想保护的那份数据打开了**，等于这条规矩从来没生效过。
-        //   现在只认 `jwPending`：教务在路上就只给进度，别的一律不画。
-        if (jwPending) {
+         // 有教务缓存时先显示已取回的课程。
+         if (jwVerdict == JwVerdict.IN_FLIGHT) {
             item(key = "jw-pending") {
                 // 这张卡本身就是「正在从教务系统取课表」那句话（只有 pending 时才挂），
                 // 所以 active 恒为真：会走到这一支，就说明真有一趟爬取在路上。
@@ -584,7 +482,7 @@ fun TimetableSectionPage(
                 ) {
                     Column(Modifier.padding(Dims.cardPadding)) {
                         Text(
-                            text = "正在从教务系统取课表",
+                            text = AppI18n.s(R.string.i18n_main_0388),
                             fontSize = Type.body,
                             fontWeight = Type.weightBody,
                             color = colors.onBackground,
@@ -592,7 +490,7 @@ fun TimetableSectionPage(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             // 不藏「這一次會慢」：它要走一次網頁登入 + 等它自己把表格填完。
-                            text = "首次同步需要一点时间",
+                            text = AppI18n.s(R.string.i18n_main_0389),
                             fontSize = Type.caption,
                             color = colors.onSurfaceVariantSummary,
                         )
@@ -600,104 +498,79 @@ fun TimetableSectionPage(
                 }
             }
         } else when {
-            useJiaowu && jwState is ListState.Empty -> item(key = "confirmed-empty") {
-                TimetableEmpty("这一学期暂无课程")
-            }
-            // ★ 判「这一屏有没有东西可画」用的是**内容**，不是「学在城院那支请求回没回」
-            //   （业主 2026-10-20：「首先你就没解决刷新的问题，我不想每次进来都要看到他
-            //    重新加载一遍」）。教务那份已经落盘、周次也能从锚点推出来时，
-            //   第一眼就该是课表本身；只有**两份都还没有**才给一句「正在加载」。
-            !jwUsable && state is ListState.FirstLoad -> item(key = "loading") {
-                Text(
-                    "正在取得课表…",
-                    fontSize = Type.secondary,
-                    color = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(Dims.cardPadding),
-                )
-            }
-
-            !jwUsable && state is ListState.Failed -> item(key = "failed") {
+             jwState is ListState.Empty -> item(key = "confirmed-empty") {
+                 TimetableEmpty(AppI18n.s(R.string.i18n_main_0390))
+                 FreshnessLine(jwState, now = System.currentTimeMillis(), onOpenJw = onOpenJw) {
+                     graph.fetch { graph.jwTimetable.refresh() }
+                 }
+             }
+             jwVerdict == JwVerdict.NO_CONCLUSION || jwVerdict == JwVerdict.NOT_STARTED -> item(key = "jw-unavailable") {
                 AppCard {
                     Column(Modifier.padding(Dims.cardPadding)) {
                         Text(
-                            "取不到课表",
+                             if (jwVerdict == JwVerdict.NOT_STARTED) AppI18n.s(R.string.i18n_main_0391) else AppI18n.s(R.string.i18n_main_0392),
                             fontSize = Type.body,
                             fontWeight = Type.weightBody,
                             color = colors.error,
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            (state as ListState.Failed).error.userText,
-                            fontSize = Type.caption,
-                            color = colors.onSurfaceVariantSummary,
-                        )
+                         Text(
+                             (jwState as? ListState.Failed)?.error?.userText ?: AppI18n.s(R.string.i18n_main_0393),
+                             fontSize = Type.caption,
+                             color = colors.onSurfaceVariantSummary,
+                         )
+                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                             WanzaiTextButton(
+                                 AppI18n.s(R.string.i18n_main_0394),
+                                 onClick = onOpenJw,
+                                 modifier = Modifier.homeMorphSource("tt-jw", morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(capsule = true)),
+                             )
+                             WanzaiTextButton(AppI18n.s(R.string.action_retry), onClick = { graph.fetch { graph.jwTimetable.refresh() } })
+                         }
                     }
                 }
             }
 
-            jwUsable || state is ListState.Content -> {
-                // ⚠️ `schedule.state` 是 `ListState<TronSchedule>`，而 `Content.items`
-                // 是 `List<TronSchedule>` —— **單元素清單**（倉庫把單一 schedule 包起來）。
-                // 所以要先 `firstOrNull()` 才是 TronSchedule 本身。
-                // 走到這裡時它**可能還在路上**（教务那份已經夠畫了）⇒ 全部按可空讀。
-                val schedule = (state as? ListState.Content)?.items?.firstOrNull()
-                // 目前教學週：學在城院算出來的那個是**權威值**（拿到就順手把錨點往前推，
-                // 見 `UiPrefs.weekAnchor`）；它還沒回來時用錨點推算，於是課表能秒開。
-                // 顯示值直接用外層 baseWeek（已經含同一條錨點兜底），避免標題/內容各算各的。
-                com.muyao.wanzaihyperos.data.UiPrefs.noteWeek(
-                    (schedule?.currentWeek as? com.muyao.wanzaihyperos.data.CountValue.Known)?.value,
-                    java.time.LocalDate.now().toEpochDay(),
-                )
-                val targetWeek = baseWeek?.plus(weekOffset)
-
-                // 全學期的槽位：優先教務那份（帶老師與教室），取不到就退回學在城院。
-                // 上面那張「退回」橫幅已經把這件事講給他聽了，這裡只負責選對資料。
-                val jwResult = (jwState as? ListState.Content)?.items?.firstOrNull()
-                val bodyPick = pickSlots(
-                    jwSlots = jwResult?.slots.orEmpty(),
-                    jwVerdict = jwVerdictOf(
-                        state = jwState,
-                        crawling = jwCrawlingNow,
-                        hasSlots = !jwResult?.slots.isNullOrEmpty(),
-                    ),
-                    tronSlots = schedule?.slots.orEmpty(),
-                )
-                val fromJiaowu = bodyPick.fromJiaowu
-                val allSlots = bodyPick.slots
+             jwState is ListState.Content -> {
+                 val targetWeek = stripTargetWeek
 
                 if (targetWeek == null) {
                     item(key = "no-week") {
-                        Text(
-                            "还不知道目前是第几教学周，所以无法对应课表。",
-                            fontSize = Type.secondary,
-                            color = colors.onSurfaceVariantSummary,
+                        Column(
                             modifier = Modifier.padding(Dims.cardPadding),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                AppI18n.s(R.string.i18n_main_0395),
+                                fontSize = Type.secondary,
+                                color = colors.onSurfaceVariantSummary,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WanzaiTextButton(AppI18n.s(R.string.i18n_main_0380), onClick = { showWeekCalibration = true })
+                                if (!graph.isDemo) {
+                                    WanzaiTextButton(AppI18n.s(R.string.i18n_main_0396), onClick = {
+                                        graph.fetch { runCatching { graph.syncTeachingWeekAnchor(force = true) } }
+                                    })
+                                }
+                            }
+                        }
                     }
                 } else {
-                    val slots = com.muyao.wanzaihyperos.data.schedule.WeekLayout.forWeek(
-                        allSlots, targetWeek,
-                    )
+                     val slots = stripSlots
                     val columns = com.muyao.wanzaihyperos.data.schedule.WeekLayout.columns(slots)
                     val courseCount =
                         com.muyao.wanzaihyperos.data.schedule.WeekLayout.courseCount(slots)
                     val periodCount = slots.sumOf {
                         (it.periodEnd - it.periodStart + 1).coerceAtLeast(1)
                     }
-                    val source = if (fromJiaowu) {
-                        com.muyao.wanzaihyperos.data.tronclass.ScheduleSource.JIAOWU
-                    } else {
-                        com.muyao.wanzaihyperos.data.tronclass.ScheduleSource.TRONCLASS
-                    }
+                     val source = com.muyao.wanzaihyperos.data.tronclass.ScheduleSource.JIAOWU
 
                     // 「有的课还不知道几点」这句话要在**课表上**能解决，
                     // 不是让他自己去設定里翻（业主：「你课表和时间对不上」）。
 
                     if (slots.isEmpty()) {
                         item(key = "empty") {
-                            TimetableEmpty(if (allSlots.isEmpty() &&
-                                (jwResult?.unparsed.orEmpty().isNotEmpty() || schedule?.unparsed.orEmpty().isNotEmpty()))
-                                "暂无可显示的课程" else "第 $targetWeek 周无课")
+                            TimetableEmpty(AppI18n.f(R.string.i18n_main_0397, targetWeek))
                         }
                     } else {
                         // Stable item identity keeps the same scroll anchor across both layouts.
@@ -773,7 +646,7 @@ fun TimetableSectionPage(
                                                 .filter { it.dayOfWeek == selectedDay }
                                                 .sortedBy { it.periodStart }
                                             if (daySlots.isEmpty()) {
-                                                    TimetableEmpty("${DAY_WEEK[selectedDay - 1]}无课")
+                                                    TimetableEmpty(AppI18n.f(R.string.i18n_main_0398, DAY_WEEK[selectedDay - 1]))
                                             } else {
                                                 // 一天的课装进**一张纸面卡**，行与行之间只留一条细线 ——
                                                 // 板子的日程是一行一节课，不是一节课一张卡（七张卡要滚三屏）。
@@ -815,7 +688,7 @@ fun TimetableSectionPage(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
                                                         Text(
-                                                            text = "本周 $periodCount 节 · $courseCount 门课",
+                                                            text = AppI18n.f(R.string.i18n_main_0399, periodCount, courseCount),
                                                             style = TextStyle(fontFeatureSettings = Type.tabular),
                                                             fontSize = Type.caption,
                                                             fontWeight = Type.weightBody,
@@ -823,7 +696,7 @@ fun TimetableSectionPage(
                                                         )
                                                         if (slots.none { it.dayOfWeek >= 6 }) {
                                                             Text(
-                                                                text = "周六日无课",
+                                                                text = AppI18n.s(R.string.i18n_main_0400),
                                                                 fontSize = Type.caption,
                                                                 color = colors.onSurfaceVariantSummary.copy(alpha = 0.8f),
                                                             )
@@ -831,15 +704,7 @@ fun TimetableSectionPage(
                                                     }
                                                     Spacer(Modifier.height(2.dp))
                                                     Text(
-                                                        text = buildString {
-                                                            if (targetWeek != null) append("第 $targetWeek 周")
-                                                            if (termLabel.isNotBlank()) {
-                                                                if (isNotEmpty()) append(" · ")
-                                                                append(termLabel)
-                                                            }
-                                                            if (isNotEmpty()) append(" · ")
-                                                            append("来源 ${source.label}")
-                                                        },
+                                                        text = termLabel,
                                                         style = TextStyle(fontFeatureSettings = Type.tabular),
                                                         fontSize = Type.micro,
                                                         color = colors.onSurfaceVariantSummary.copy(alpha = 0.8f),
@@ -850,37 +715,26 @@ fun TimetableSectionPage(
                                 }
                                 Spacer(Modifier.height(Dims.cardGap))
                                 // One refresh control remains outside the overlapping mode content.
-                                FreshnessLine(if (fromJiaowu) jwState else state, now = System.currentTimeMillis(), onOpenJw = onOpenJw) {
-                                    graph.fetch { if (fromJiaowu) graph.jwTimetable.refresh() else graph.schedule.refresh() }
+                                 FreshnessLine(jwState, now = System.currentTimeMillis(), onOpenJw = onOpenJw) {
+                                     graph.fetch { graph.jwTimetable.refresh() }
                                 }
                             }
                         }
                     }
 
-                    // ---- 認不出來的段落**原樣列出來**（兩種排版都要有）----------
-                    //
-                    // 寧可顯示一句看不懂的字串，也不要讓某門課的上課時間靜默消失
-                    //（`TronScheduleSlot` 檔頭那條紀律）。
-                    // 認不出來的原文：學在城院那份是 (課名, 原文)，教務那份是一句話。
-                    // 合成一種形態再顯示，兩邊都不會漏。
-                    val unknown: List<Pair<String, String>> =
-                        if (fromJiaowu) {
-                            jwResult?.unparsed.orEmpty().map { "教务" to it }
-                        } else {
-                            schedule?.unparsed.orEmpty()
-                        }
+                     val unknown = jwResult?.unparsed.orEmpty().map { AppI18n.s(R.string.i18n_data_0066) to it }
                     if (unknown.isNotEmpty()) {
                         item(key = "unparsed") {
                             AppCard {
                                 Column(Modifier.padding(Dims.cardPadding)) {
                                     Text(
-                                        "${unknown.size} 项课程时间待确认",
+                                        AppI18n.f(R.string.i18n_main_0401, unknown.size),
                                         style = TextStyle(fontFeatureSettings = Type.tabular),
                                         fontSize = Type.summary,
                                         color = colors.error,
                                     )
                                     Text(
-                                        "以下课程尚未计入课表",
+                                        AppI18n.s(R.string.i18n_main_0402),
                                         fontSize = Type.caption,
                                         color = colors.onSurfaceVariantSummary,
                                     )
@@ -900,14 +754,6 @@ fun TimetableSectionPage(
                 }
             }
 
-            else -> item(key = "none") {
-                Text(
-                    "还没有课表资料。",
-                    fontSize = Type.secondary,
-                    color = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(Dims.cardPadding),
-                )
-            }
         }
     }
     // 節次時間就地编辑：**存一次就落盘**（PeriodTimeEditor 每改一格就 save），
@@ -917,9 +763,6 @@ fun TimetableSectionPage(
     // 以前是往列表里插一张 SlotDetailCard —— 内容在下面凭空长出来，手指点的那一格
     // 和详情之间没有任何视觉联系。现在详情浮在同一页上，并从**那一格的实际矩形**
     // 长大到最终位置：起点来自 onGloballyPositioned 量出的真实坐标，不写死。
-    androidx.activity.compose.BackHandler(enabled = picked != null) {
-        zoomClosing = true
-    }
     val zoomSlot = picked
     if (zoomSlot != null) {
         SlotZoomOverlay(
@@ -933,14 +776,15 @@ fun TimetableSectionPage(
                 pickedAnchor = null
                 zoomClosing = false
             },
+            backEnabled = pageActive && !showClockEditor && !showWeekCalibration,
+            onEditClock = { showClockEditor = true },
         )
     }
     OverlayDialog(
         show = showClockEditor,
         onDismissRequest = { showClockEditor = false },
-        title = "节次时间",
-        summary = "教务系统只标到“第几节”和上午/下午，不给几点。" +
-            "第几行就是第几节，填完这一屏课立刻写明几点到几点；留空就只显示节次。",
+        title = AppI18n.s(R.string.i18n_main_0338),
+        summary = AppI18n.s(R.string.i18n_main_0403),
     ) {
         Column(
             modifier = Modifier
@@ -950,6 +794,73 @@ fun TimetableSectionPage(
         ) {
             PeriodTimeEditor(rows = UiPrefs.periodTimes) { rows ->
                 UiPrefs.savePeriodTimes(rows)
+            }
+        }
+    }
+    if (showWeekCalibration) {
+        val manualActive = if (graph.isDemo) demoWeekOverride != null else UiPrefs.weekAnchorManual
+        var selectedWeek by remember(baseWeek) {
+            mutableIntStateOf((baseWeek ?: 1).coerceIn(1, 25))
+        }
+        OverlayDialog(
+            show = true,
+            onDismissRequest = { showWeekCalibration = false },
+            title = AppI18n.s(R.string.i18n_main_0380),
+            summary = AppI18n.s(R.string.i18n_main_0404),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WanzaiTextButton("−", onClick = { selectedWeek = (selectedWeek - 1).coerceAtLeast(1) })
+                    Text(
+                        text = AppI18n.f(R.string.i18n_data_sched_0018, selectedWeek),
+                        style = TextStyle(fontFeatureSettings = Type.tabular),
+                        fontSize = Type.title,
+                        fontWeight = Type.weightTitle,
+                        color = colors.onSurface,
+                    )
+                    WanzaiTextButton("+", onClick = { selectedWeek = (selectedWeek + 1).coerceAtMost(25) })
+                }
+                Text(
+                    text = com.muyao.wanzaihyperos.data.schedule.SchoolCalendar.REFERENCE_NOTICE,
+                    fontSize = Type.caption,
+                    color = colors.onSurfaceVariantSummary,
+                )
+                WanzaiPaperPrimaryButton(
+                    text = AppI18n.s(R.string.i18n_main_0405),
+                    onClick = {
+                        if (graph.isDemo) {
+                            demoWeekOverride = selectedWeek
+                        } else {
+                            UiPrefs.calibrateWeek(mondayEpochDay, selectedWeek, todayEpochDay)
+                        }
+                        weekOffset = 0
+                        showWeekCalibration = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (manualActive) {
+                    WanzaiTextButton(
+                        text = AppI18n.s(R.string.i18n_main_0406),
+                        onClick = {
+                            if (graph.isDemo) {
+                                demoWeekOverride = null
+                            } else {
+                                UiPrefs.restoreAutomaticWeek()
+                                graph.fetch { runCatching { graph.syncTeachingWeekAnchor(force = true) } }
+                            }
+                            weekOffset = 0
+                            showWeekCalibration = false
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
             }
         }
     }
@@ -976,7 +887,8 @@ private fun JwHiddenEngine(engine: com.muyao.wanzaihyperos.data.jw.JwEngine, vis
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
-                alpha = 0f
+                alpha = 0.01f
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 if (visible) engine.attach(this)
             }
         },
@@ -1064,7 +976,7 @@ internal fun WeekBoard(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClickLabel = "看" + DAY_WEEK[col.dayOfWeek - 1] + "的日程") {
+                    .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0407) + DAY_WEEK[col.dayOfWeek - 1] + AppI18n.s(R.string.i18n_main_0408)) {
                         onPickDay(col.dayOfWeek)
                     },
                 contentAlignment = Alignment.Center,
@@ -1194,7 +1106,7 @@ internal fun WeekBoard(
     //（点格子会就地放大，那句话已经过时了）。
     Box(modifier = Modifier.padding(top = 6.dp, start = 1.dp)) {
         Text(
-            text = "第 $week 周 · 本周 $courseCount 门课 · " + source.label,
+            text = AppI18n.f(R.string.i18n_main_0409, week, courseCount) + source.label,
             style = TextStyle(fontFeatureSettings = Type.tabular),
             fontSize = Type.micro,
             color = if (isDark) Tone.quietDark else Tone.quiet,
@@ -1268,20 +1180,20 @@ private fun FreshnessLine(
         //   任何要「去教务那页」的理由，多给一颗按钮只是多一个走错门的机会。
         if (rejected) {
             Text(
-                text = "去教务登录 ›",
+                text = AppI18n.s(R.string.i18n_main_0410),
                 fontSize = Type.caption,
                 color = colors.primary,
                 modifier = Modifier
-                    .clickable(onClickLabel = "打开教务系统页，重新输入账号密码") { onOpenJw() }
+                    .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0411)) { onOpenJw() }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
         Text(
-            text = "刷新",
+            text = AppI18n.s(R.string.action_refresh),
             fontSize = Type.caption,
             color = colors.primary,
             modifier = Modifier
-                .clickable(onClickLabel = "重新从教务系统取课表") { onReload() }
+                .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0412)) { onReload() }
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -1437,7 +1349,7 @@ private fun CourseChip(
             //   看着像字贴着色条长出来。start 3dp → 5dp，缝变成 ~2.4dp；代价是每行少 0.2 字，换「不贴边」值得。
             Column(Modifier.padding(start = 5.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)) {
                 Text(
-                    text = slot.courseName.ifBlank { "（未命名）" },
+                    text = slot.courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0026) },
                     // ★ 清单 #11（业主「字太小」）：这一栏是他看课表格子必读的课名。以前 tight 档
                     //   压到 8.5sp，低于 Type.micro(10sp) 这条地板，也不读令牌。
                     //   2026-10-26 真机三轮之后两档统一走 Type.caption(11sp)：13sp / 12sp 在这台
@@ -1533,65 +1445,68 @@ private fun CourseChip(
  * 现在把信息放在格子上方，**一条都不少**（课名/星期/节次/周次/原文）。
  */
 @Composable
-private fun SlotDetailCard(slot: TronScheduleSlot?, onClose: () -> Unit) {
+private fun SlotDetailCard(
+    slot: TronScheduleSlot?,
+    onClose: () -> Unit,
+    onEditClock: () -> Unit,
+) {
     if (slot == null) return
     val colors = MiuixTheme.colorScheme
-    AppCard {
-        Column(Modifier.padding(Dims.cardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = slot.courseName.ifBlank { "（未命名课程）" },
-                    fontSize = Type.body,
-                    fontWeight = Type.weightBody,
-                    color = colors.onBackground,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "收起",
-                    fontSize = Type.caption,
-                    color = colors.primary,
-                    modifier = Modifier.clickable { onClose() },
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            DetailRow(
-                "时间",
-                listOfNotNull(
-                    "${slot.dayLabel} ${slot.periodLabel}",
-                    clockLine(slot).takeIf { it.isNotBlank() },
-                ).joinToString(" "),
+    val times = UiPrefs.periodTimes
+    val clock = PeriodClock.label(times, slot.periodStart, slot.periodEnd)
+    val tabular = MiuixTheme.textStyles.main.copy(fontFeatureSettings = Type.tabular)
+    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(5.dp).height(34.dp).clip(CircleShape).background(colors.primary))
+            Text(
+                text = slot.courseName.ifBlank { AppI18n.s(R.string.i18n_main_0413) },
+                fontSize = Type.displayTitle,
+                fontWeight = Type.weightTitle,
+                color = colors.onBackground,
+                maxLines = 2,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
-            DetailRow("周次", slot.weekLabel)
-            // 學校自己标的选课状态（红字斜体=待筛选）。没标就不占一行。
-            if (slot.statusLabel.isNotBlank()) DetailRow("状态", slot.statusLabel)
-            // 老師／教室／來源：**來源給了才顯示**。
-            // 空時整行不佔位 —— 顯示一排「—」會被讀成「學校說沒有老師」，
-            // 而實際是這一份來源根本沒這個欄位（學在城院那份就沒有）。
-            if (slot.teacher.isNotBlank()) DetailRow("教师", slot.teacher)
-            if (slot.room.isNotBlank()) DetailRow("地点", slot.room)
-            DetailRow("来源", slot.source.label)
-            if (slot.raw.isNotBlank()) DetailRow("原文", slot.raw)
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(colors.onBackground.copy(alpha = 0.06f))
+                    .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0414), onClick = onClose)
+                    .semantics { contentDescription = AppI18n.s(R.string.i18n_main_0414) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("×", fontSize = Type.title, color = colors.onBackground)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DetailInfo(AppI18n.s(R.string.i18n_main_0415), clock ?: listOf(slot.slotLabel, slot.periodLabel).filter { it.isNotBlank() }.joinToString(" · "), tabular, Modifier.weight(1f))
+            DetailInfo(AppI18n.s(R.string.i18n_main_0416), "${slot.dayLabel} · ${slot.periodLabel}", tabular, Modifier.weight(1f))
+        }
+        if (clock == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(AppI18n.s(R.string.i18n_main_0417), fontSize = Type.caption, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
+                Text(AppI18n.s(R.string.i18n_main_0418), fontSize = Type.caption, color = colors.primary,
+                    modifier = Modifier.clip(CircleShape).clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0418), onClick = onEditClock).padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
+        if (slot.room.isNotBlank() || slot.teacher.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (slot.room.isNotBlank()) DetailInfo(AppI18n.s(R.string.i18n_main_0419), slot.room, null, Modifier.weight(1f))
+                if (slot.teacher.isNotBlank()) DetailInfo(AppI18n.s(R.string.i18n_main_0420), slot.teacher, null, Modifier.weight(1f))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DetailInfo(AppI18n.s(R.string.i18n_main_0421), slot.weekLabel, tabular, Modifier.weight(1f))
+            if (slot.statusLabel.isNotBlank()) DetailInfo(AppI18n.s(R.string.i18n_main_0422), slot.statusLabel, null, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
+private fun DetailInfo(label: String, value: String, style: TextStyle?, modifier: Modifier = Modifier) {
     val colors = MiuixTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(
-            text = label,
-            fontSize = Type.caption,
-            color = colors.onSurfaceVariantSummary,
-            modifier = Modifier.width(48.dp),
-        )
-        Text(
-            text = value.ifBlank { "—" },
-            fontSize = Type.summary,
-            color = colors.onBackground,
-            maxLines = 3,
-            modifier = Modifier.weight(1f),
-        )
+    Column(modifier) {
+        Text(label, fontSize = Type.micro, color = colors.onSurfaceVariantSummary)
+        Text(value, fontSize = Type.summary, fontWeight = Type.weightBody, color = colors.onBackground,
+            style = style ?: TextStyle.Default, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1646,11 +1561,16 @@ private fun DayModeSwitch(
             }
         }
         Spacer(Modifier.width(8.dp))
+        val selectorWidth = when (maxOf(firstLabel.length, AppI18n.s(R.string.i18n_main_0185).length)) {
+            in 0..2 -> 112.dp
+            in 3..4 -> 140.dp
+            else -> 156.dp
+        }
         ScheduleNoticeSelector(
-            items = listOf(false to firstLabel, true to "整周"),
+            items = listOf(false to firstLabel, true to AppI18n.s(R.string.i18n_main_0185)),
             selected = weekMode,
             onSelected = { showWeek -> if (showWeek) onWeek() else onFirst() },
-            modifier = Modifier.width(112.dp),
+            modifier = Modifier.width(selectorWidth),
             selectOnIndicatorTap = true,
         )
     }
@@ -1664,7 +1584,7 @@ private fun TimetableEmpty(label: String) {
         com.muyao.wanzaihyperos.ui.design.ai.AiBall(
             state = com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Curious,
             diameter = 88.dp, castShadow = false,
-            stateDescription = "$label\n点按看向你，双击转一圈，按住拖动",
+            stateDescription = AppI18n.f(R.string.i18n_main_0423, label),
         )
         Text(label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = Type.secondary)
     }
@@ -1768,8 +1688,8 @@ private fun WeekDateStrip(
     ScheduleNoticeSelector(
         items = dates.map { (day, date) ->
             day to buildString {
-                if (day == today) append("今天，")
-                append("${date.monthValue} 月 ${date.dayOfMonth} 日，${DAY_WEEK[day - 1]}")
+                if (day == today) append(AppI18n.s(R.string.i18n_main_0424))
+                append(AppI18n.f(R.string.i18n_main_0425, date.monthValue, date.dayOfMonth, DAY_WEEK[day - 1]))
             }
         },
         selected = selected,
@@ -1863,7 +1783,7 @@ private fun CourseCell(
     val ongoing = isToday && isOngoing(start, end)
     // 稿上第三行是「01-02 节」：两位补零 + 短横线，不是「第3-4节」。
     val span = buildString {
-        append("%02d-%02d 节".format(slot.periodStart, slot.periodEnd))
+        append(AppI18n.s(R.string.i18n_main_0426).format(slot.periodStart, slot.periodEnd))
         // 上午/下午/晚上是来源给的时段，稿上没有它的位置；有就接在后面，没有就不占位
         //（空字段不写「—」冒充「学校说没有」）。
         if (slot.slotLabel.isNotBlank()) append(" · ").append(slot.slotLabel)
@@ -1897,7 +1817,7 @@ private fun CourseCell(
                     size = Size(c.size.width.toFloat(), c.size.height.toFloat()),
                 )
             }
-            .clickable(onClickLabel = "看${slot.courseName.ifBlank { "这门课" }}的详情") {
+            .clickable(onClickLabel = AppI18n.f(R.string.i18n_main_0427, slot.courseName.ifBlank { AppI18n.s(R.string.i18n_main_0428) })) {
                 onOpen(slot, cellRect ?: Rect.Zero)
             },
         verticalAlignment = Alignment.Top,
@@ -1927,7 +1847,7 @@ private fun CourseCell(
         // 稿 `.course-info{padding-left:12px}`：竖线到课名 12dp。
         Column(modifier = Modifier.weight(1f).padding(start = 19.dp)) {
             Text(
-                text = slot.courseName.ifBlank { "（未命名课程）" },
+                text = slot.courseName.ifBlank { AppI18n.s(R.string.i18n_data_sched_0011) },
                 fontSize = Type.bodyEmphasis,
                 fontWeight = Type.weightTitle,
                 color = colors.onBackground,
@@ -1965,7 +1885,7 @@ private fun CourseCell(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = "现在",
+                        text = AppI18n.s(R.string.i18n_main_0190),
                         fontSize = Type.caption,
                         fontWeight = Type.weightTitle,
                         color = colors.primary,
@@ -2026,9 +1946,9 @@ private fun isOngoing(start: String?, end: String?): Boolean {
     return !now.isBefore(from) && now.isBefore(to)
 }
 
-private val DAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
+private val DAY_LABELS: List<String> get() = listOf(AppI18n.s(R.string.i18n_main_0429), AppI18n.s(R.string.i18n_main_0430), AppI18n.s(R.string.i18n_main_0431), AppI18n.s(R.string.i18n_main_0432), AppI18n.s(R.string.i18n_main_0433), AppI18n.s(R.string.i18n_main_0434), AppI18n.s(R.string.i18n_main_0435))
 
-private val DAY_WEEK = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val DAY_WEEK: List<String> get() = listOf(AppI18n.s(R.string.i18n_data_sched_0019), AppI18n.s(R.string.i18n_data_sched_0020), AppI18n.s(R.string.i18n_data_sched_0021), AppI18n.s(R.string.i18n_demo_0272), AppI18n.s(R.string.i18n_data_sched_0022), AppI18n.s(R.string.i18n_data_sched_0023), AppI18n.s(R.string.i18n_data_sched_0024))
 
 /**
  * 「回到今天」那颗药丸上的字。
@@ -2041,7 +1961,7 @@ private val DAY_WEEK = listOf("周一", "周二", "周三", "周四", "周五", 
  * 按下去却切到周六（`today = 6`）—— 字和事对不上。标签跟着**动作**走，不跟着当前选中走。
  */
 internal fun dayPillLabel(todayDow: Int, weekOffset: Int): String =
-    if (weekOffset == 0) "今天" else DAY_WEEK[todayDow.coerceIn(1, 7) - 1]
+    if (weekOffset == 0) AppI18n.s(R.string.i18n_jw_0042) else DAY_WEEK[todayDow.coerceIn(1, 7) - 1]
 
 /**
  * 一塊課上的「幾點」那行。
@@ -2083,12 +2003,12 @@ private fun ClockHint(slots: List<TronScheduleSlot>, onOpen: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dims.containerCorner))
             .background(colors.onBackground.copy(alpha = 0.05f))
-            .clickable(onClickLabel = "补节次时间") { onOpen() }
+            .clickable(onClickLabel = AppI18n.s(R.string.i18n_main_0418)) { onOpen() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "有 $noClock 节对不到几点",
+            text = AppI18n.f(R.string.i18n_main_0436, noClock),
             style = TextStyle(fontFeatureSettings = Type.tabular),
             fontSize = Type.caption,
             fontWeight = Type.weightBody,
@@ -2098,7 +2018,7 @@ private fun ClockHint(slots: List<TronScheduleSlot>, onOpen: () -> Unit) {
         Text(
             // 学校日历那份已经盖住了绝大多数课块（`SchoolPeriods`）；
             // 这里只针对**两头都查不到**的那种（例如第 12 节上的课）。
-            text = "补时间 ›",
+            text = AppI18n.s(R.string.i18n_main_0437),
             fontSize = Type.caption,
             color = colors.primary,
         )
@@ -2107,19 +2027,20 @@ private fun ClockHint(slots: List<TronScheduleSlot>, onOpen: () -> Unit) {
 
 
 internal object ZoomMotion {
-    /** 进场首帧的不透明度。不是 0：从全透明弹出来会像闪一下。 */
-    const val ENTER_ALPHA_FLOOR = 0.30f
+    /** At the source endpoint only the original course cell is visible. */
+    const val ENTER_ALPHA_FLOOR = 0f
 
     /** 退场最后这一段路程把不透明度收到 0（占整段轨迹的比例）。 */
     const val EXIT_FADE_SPAN = 0.25f
 
     fun scaleAt(s0: Float, t: Float): Float = s0 + (1f - s0) * t
 
-    fun alphaAt(t: Float, closing: Boolean): Float {
-        val base = ENTER_ALPHA_FLOOR + (1f - ENTER_ALPHA_FLOOR) * t
-        if (!closing) return base
-        return base * (t / EXIT_FADE_SPAN).coerceIn(0f, 1f)
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun alphaAt(t: Float, closing: Boolean): Float =
+        (if (t.isFinite()) t else 0f).coerceIn(0f, 1f).let { p ->
+            val phase = (p / EXIT_FADE_SPAN).coerceIn(0f, 1f)
+            phase * phase * (3f - 2f * phase)
+        }
 
     /** 退场用的时间曲线：弹簧或者（关掉动效时）一段短淡出，不是零。 */
     fun exitSpec(canMove: Boolean): androidx.compose.animation.core.AnimationSpec<Float> =
@@ -2150,6 +2071,9 @@ internal fun SlotZoomOverlay(
     closing: Boolean = false,
     onClose: () -> Unit,
     onClosed: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    backEnabled: Boolean = true,
+    onEditClock: () -> Unit = {},
 ) {
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
     val haptics = com.muyao.wanzaihyperos.ui.design.rememberHaptics(
@@ -2157,44 +2081,38 @@ internal fun SlotZoomOverlay(
             androidx.compose.ui.platform.LocalContext.current,
         ),
     )
-    val progress = remember(slot) { androidx.compose.animation.core.Animatable(0f) }
+    val progress = com.muyao.wanzaihyperos.ui.design.rememberLocalReveal(
+        expanded = !closing,
+        enabled = backEnabled,
+        predictive = UiPrefs.themeCustomization.predictiveBack,
+        onClose = onClose,
+        onClosed = onClosed,
+    )
     var panelRect by remember { mutableStateOf<Rect?>(null) }
-    val motionSpec = com.muyao.wanzaihyperos.ui.design.Motion
     val surfaceColor = MiuixTheme.colorScheme.surface
-    LaunchedEffect(slot) {
-        haptics.tick()
-        if (motion.canMove) {
-            progress.animateTo(
-                1f,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = motionSpec.OVERLAY_IN_DAMPING,
-                    stiffness = motionSpec.OVERLAY_IN_STIFFNESS,
-                ),
-            )
-        } else {
-            progress.animateTo(1f, animationSpec = androidx.compose.animation.core.tween(motionSpec.FAST_MS))
-        }
-    }
-    // 退场：业主说进场「生硬」，退场原来更差 —— onClose 直接把 picked 置空，整层一帧消失，
-    // 连它自己文档第 3 条（关掉动效时降级为一次短淡入，不是零）都不满足。现在反过来播一遍
-    // 同一条轨迹：缩回那一格的真实矩形，最后 25% 路程把不透明度收到 0，免得停在残影上再消失。
-    // 播完才通知上层把 picked 清掉。
-    LaunchedEffect(closing) {
-        if (!closing) return@LaunchedEffect
-        progress.animateTo(0f, animationSpec = ZoomMotion.exitSpec(canMove = motion.canMove))
-        onClosed()
-    }
-    Box(Modifier.fillMaxSize()) {
-        // 遮罩：既有「这一层在最上面」的提示，也顺手吃掉点击（点空白处收起）。
+    LaunchedEffect(slot) { haptics.tick() }
+    val revealPath = remember { Path() }
+    Box(modifier.fillMaxSize().semantics { paneTitle = AppI18n.s(R.string.i18n_net_0050) }) {
+        // 中部加深、上下渐隐，避免状态栏和底栏处出现硬切分界。
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.30f * progress.value))
+                .drawBehind {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    drawRect(Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.26f * p),
+                        1f to Color.Transparent,
+                        startY = 0f,
+                        endY = size.height,
+                    ))
+                }
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
                     onClick = onClose,
-                ),
+                )
+                .clearAndSetSemantics {},
         )
         Box(
             modifier = Modifier
@@ -2216,22 +2134,40 @@ internal fun SlotZoomOverlay(
                     val frame =
                         if (motion.canMove && target != null && from != null && from.width > 1f && target.width > 1f)
                             motionRevealRect(
-                                from.translate(-target.left, -target.top),
+                                from.translate(-pageOrigin.x, -pageOrigin.y).translate(-target.left, -target.top),
                                 Rect(0f, 0f, size.width, size.height),
                                 t,
                             )
                         else null
-                    if (frame == null) {
-                        drawContent()
-                    } else {
-                        val corner = CornerRadius(12.dp.toPx() * (1f - t.coerceIn(0f, 1f)))
-                        drawRoundRect(surfaceColor, frame.topLeft, frame.size, corner)
-                        clipPath(Path().apply { addRoundRect(RoundRect(frame, corner)) }) { this@drawWithContent.drawContent() }
+                    val radius = if (motion.canMove && frame != null) {
+                        (12f + 14f * t.coerceIn(0f, 1f)).dp
+                    } else 26.dp
+                    val rect = frame ?: Rect(0f, 0f, size.width, size.height)
+                    val outline = com.kyant.capsule.ContinuousRoundedRectangle(radius)
+                        .createOutline(Size(rect.width, rect.height), LayoutDirection.Ltr, this)
+                    val outlinePath = Path().apply {
+                        when (outline) {
+                            is Outline.Rectangle -> addRect(outline.rect)
+                            is Outline.Rounded -> addRoundRect(outline.roundRect)
+                            is Outline.Generic -> addPath(outline.path)
+                        }
+                    }
+                    revealPath.rewind()
+                    revealPath.addPath(outlinePath, Offset(rect.left, rect.top))
+                    // 同一条连续圆角轮廓承载底色、正文裁切及柔和细描边。
+                    translate(rect.left, rect.top) { drawOutline(outline, surfaceColor) }
+                    clipPath(revealPath) { this@drawWithContent.drawContent() }
+                    translate(rect.left, rect.top) {
+                        drawOutline(
+                            outline,
+                            surfaceColor.copy(alpha = 0.24f),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
                     }
                 }
                 .graphicsLayer { alpha = ZoomMotion.alphaAt(progress.value, closing) },
         ) {
-            SlotDetailCard(slot = slot, onClose = onClose)
+            SlotDetailCard(slot = slot, onClose = onClose, onEditClock = onEditClock)
         }
     }
 }

@@ -73,6 +73,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.muyao.wanzaihyperos.ui.components.WanzaiTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * **教務系統**原生頁：考試信息 / 學生成績（都是只讀）。
@@ -124,12 +126,32 @@ fun JwPage(
     var account by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var inputError by remember { mutableStateOf<String?>(null) }
+    var webViewReady by remember { mutableStateOf(false) }
+    var loadingSlow by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val state by repository.state(feature).collectAsState()
 
-    LaunchedEffect(feature, hasCredential, credentialRevision) {
-        if (hasCredential && state is ListState.FirstLoad) com.muyao.wanzaihyperos.data.repo.catchingActive { repository.load(feature) }
+    LaunchedEffect(feature, hasCredential, credentialRevision, webViewReady) {
+        if (!hasCredential || !webViewReady) return@LaunchedEffect
+        if (state is ListState.FirstLoad || state is ListState.Failed) {
+            try {
+                repository.load(feature)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                // Only rethrow if this composable's effect itself was cancelled;
+                // if JwEngine cancelled an older WebView host swap, retry once cleanly.
+                if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive != true) throw cancel
+                kotlinx.coroutines.delay(250)
+                com.muyao.wanzaihyperos.data.repo.catchingActive { repository.load(feature, force = true) }
+            }
+        }
+    }
+    LaunchedEffect(hasCredential, state) {
+        loadingSlow = false
+        if (hasCredential && state is ListState.FirstLoad) {
+            kotlinx.coroutines.delay(10_000L)
+            loadingSlow = true
+        }
     }
 
     val page = (state as? ListState.Content)?.items?.firstOrNull()
@@ -162,8 +184,8 @@ fun JwPage(
     val veilProgress by com.muyao.wanzaihyperos.ui.design.rememberScrollProgress(listState)
 
     SecondaryScaffold(
-        title = "教务查询",
-        subtitle = "正方教学管理信息服务平台",
+        title = AppI18n.s(R.string.i18n_jw_0001),
+        subtitle = AppI18n.s(R.string.i18n_jw_0002),
         onBack = onExit,
         scrollProgress = veilProgress,
         onRefresh = if (hasCredential) {
@@ -173,24 +195,25 @@ fun JwPage(
     ) { innerPadding ->
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .fillMaxSize(),
         ) {
-            AppList(modifier = Modifier.fillMaxSize(), state = listState) {
+            AppList(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                topInset = innerPadding.calculateTopPadding(),
+            ) {
                 item(key = "jw-hero") {
                     SecHero(
-                        eyebrow = "ACADEMIC / 教务查询",
-                        title = "成绩与考试",
-                        sub = "教务账号独立认证，不冒用门户登录状态。",
+                        eyebrow = AppI18n.s(R.string.i18n_jw_0003),
+                        title = AppI18n.s(R.string.i18n_jw_0004),
+                        sub = AppI18n.s(R.string.i18n_jw_0005),
                     )
                 }
                 if (!hasCredential) {
                     // ── 還沒設過憑據 ──────────────────────────────────
                     item(key = "jw-gate-intro") {
                         SecNotice(
-                            "教务系统没有免登，也没有续期，会话过期后只能用账号密码重新登录。" +
-                                "这里需要保存一次账号密码 —— 它只存在手机的加密存储里，" +
-                                "只有你自己在这台手机上清掉它才会消失。",
+                            AppI18n.s(R.string.i18n_jw_0006),
                         )
                     }
                     inputError?.let { msg -> item { ResultBanner(message = msg, ok = false) } }
@@ -198,7 +221,7 @@ fun JwPage(
                         TextField(
                             value = account,
                             onValueChange = { account = it; inputError = null },
-                            label = "学号 / 工号",
+                            label = AppI18n.s(R.string.i18n_jw_0007),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -207,7 +230,7 @@ fun JwPage(
                         TextField(
                             value = password,
                             onValueChange = { password = it; inputError = null },
-                            label = "密码",
+                            label = AppI18n.s(R.string.i18n_jw_0008),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
@@ -220,7 +243,7 @@ fun JwPage(
                         Button(
                             onClick = {
                                 if (account.isBlank() || password.isBlank()) {
-                                    inputError = "账号与密码都要填。"
+                                    inputError = AppI18n.s(R.string.i18n_jw_0009)
                                 } else {
                                     session.save(account, password, System.currentTimeMillis())
                                     // 輸入框不留憑據
@@ -232,17 +255,14 @@ fun JwPage(
                             },
                             enabled = account.isNotBlank() && password.isNotBlank(),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("登录并使用") }
-                    }
-                    item {
-                        HintText("说明：账号密码不会写进任何日志，也不会出现在界面上。")
+                        ) { Text(AppI18n.s(R.string.i18n_jw_0010)) }
                     }
                     return@AppList
                 }
 
                 item {
                     TabRow(
-                        tabs = listOf("考试信息", "学生成绩"),
+                        tabs = listOf(AppI18n.s(R.string.i18n_data_jw_0007), AppI18n.s(R.string.i18n_data_jw_0008)),
                         selectedTabIndex = tab,
                         onTabSelected = { tab = it },
                         minWidth = 96.dp,
@@ -257,18 +277,14 @@ fun JwPage(
                     item(key = "jw-freshness") {
                         FreshnessNote(
                             agoLabel(m.updatedAtMillis, System.currentTimeMillis()) +
-                                when {
-                                    m.refreshing -> " · 正在重新取"
-                                    m.stale -> " · 这是上次存的"
-                                    else -> ""
-                                },
+                                if (m.refreshing) AppI18n.s(R.string.i18n_jw_0011) else "",
                         )
                     }
                     m.lastRefreshError?.let { problem ->
                         val why = problem.message?.takeIf { it.isNotBlank() } ?: problem.userText
                         item(key = "jw-refresh-problem") {
                             Text(
-                                text = "这次没取到：$why（上面这些是上次取到的，下拉可以重试）",
+                                text = AppI18n.f(R.string.i18n_jw_0012, why),
                                 fontSize = Type.caption,
                                 lineHeight = Type.lineCaption,
                                 color = MiuixTheme.colorScheme.error,
@@ -289,8 +305,8 @@ fun JwPage(
                     credentialProblem != null -> {
                         item {
                             ResultBanner(
-                                message = (credentialProblem.message ?: "登录已过期") +
-                                    " 请重新输入账号密码。",
+                                message = (credentialProblem.message ?: AppI18n.s(R.string.i18n_data_jw_0014)) +
+                                    AppI18n.s(R.string.i18n_jw_0013),
                                 ok = false,
                             )
                         }
@@ -301,7 +317,7 @@ fun JwPage(
                                     hasCredential = false
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("重新输入账号密码") }
+                            ) { Text(AppI18n.s(R.string.i18n_jw_0014)) }
                         }
                     }
 
@@ -310,20 +326,33 @@ fun JwPage(
                         // 這台機器上 App 的 Log 拿不到，界面就是唯一的排查窗口。
                         ResultBanner(message = failed.error.userText, ok = false)                    }
 
-                    state is ListState.FirstLoad -> item {
-                        HintText("正在登录教务系统并取数…（首次约需 10 秒）")
+                    state is ListState.FirstLoad -> {
+                        item {
+                            HintText(AppI18n.s(R.string.i18n_jw_0015))
+                        }
+                        if (loadingSlow) {
+                            item {
+                                Button(
+                                    onClick = {
+                                        loadingSlow = false
+                                        scope.launch { com.muyao.wanzaihyperos.data.repo.catchingActive { repository.load(feature, force = true) } }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(AppI18n.s(R.string.i18n_jw_0016)) }
+                            }
+                        }
                     }
 
                     page?.looksLikeHtml == true -> item {
-                        ResultBanner(message = "登录状态已失效，请重新输入账号密码。", ok = false)
+                        ResultBanner(message = AppI18n.s(R.string.i18n_jw_0017), ok = false)
                     }
 
                     feature == JwFeature.EXAM && allItems.isEmpty() -> item {
-                        HintText("没有查到考试安排。")
+                        HintText(AppI18n.s(R.string.i18n_jw_0018))
                     }
 
                     feature == JwFeature.SCORE && scoreItems.isEmpty() -> item {
-                        HintText("没有查到成绩记录。")
+                        HintText(AppI18n.s(R.string.i18n_jw_0019))
                     }
 
                     feature == JwFeature.EXAM -> {
@@ -335,16 +364,16 @@ fun JwPage(
                         val allRestricted = allItems.isNotEmpty() && allItems.all { it.restricted }
                         if (allRestricted) {
                             item(key = "exam-restricted") {
-                                SecNotice("学校暂未放开查询；这是学校限制，不是网络故障。")
+                                SecNotice(AppI18n.s(R.string.i18n_jw_0020))
                             }
                         } else if (examUnknown > 0) {
                             // 部分放開：說清楚有幾場排不進來，別讓人以為考試只有這些。
                             item(key = "exam-unknown") {
-                                HintText("另有 " + examUnknown + " 场学校没开放时间，排不进来。")
+                                HintText(AppI18n.s(R.string.i18n_jw_0021) + examUnknown + AppI18n.s(R.string.i18n_jw_0022))
                             }
                         }
                         item(key = "exam-title") {
-                            SecSectionHead(title = "考试安排", meta = "共 ${allItems.size} 场", icon = MarkIcon.Clock)
+                            SecSectionHead(title = AppI18n.s(R.string.i18n_demo_0010), meta = AppI18n.f(R.string.i18n_cjh_0026, allItems.size), icon = MarkIcon.Clock)
                         }
                         // ★ key 必須**真的唯一**：同一門課會有多場考試
                         //   （補考、期末考…），實測「大学物理(Ⅰ)」就出現兩次。
@@ -358,15 +387,15 @@ fun JwPage(
                                     e.examName.takeIf { it.isNotBlank() },
                                     // ★ 「學校還沒放開」與「欄位是空的」都不能畫成空白：
                                     //   空白在列表裡讀起來像「這場考試沒有時間/考場」。
-                                    e.time.takeIf { it.isNotBlank() } ?: "时间未公布",
-                                    e.room.takeIf { it.isNotBlank() } ?: "考场未公布",
+                                    e.time.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.i18n_jw_0023),
+                                    e.room.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.i18n_jw_0024),
                                 ).joinToString("　"),
                                 // 座位同理：沒放開就寫「—」，不是留白、更不是 0。
                                 trailing = e.seat.takeIf { it.isNotBlank() && !e.restricted } ?: "—",
                                 trailingColor = MiuixTheme.colorScheme.primary,
                                 body = listOfNotNull(
-                                    e.teacherName.takeIf { it.isNotBlank() }?.let { "教师 $it" },
-                                    e.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
+                                    e.teacherName.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_jw_0025, it) },
+                                    e.credit.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_data_tron_0035, it) },
                                     e.college.takeIf { it.isNotBlank() },
                                     e.restrictionNote,
                                 ).joinToString("　"),
@@ -380,7 +409,7 @@ fun JwPage(
                             item(key = "score-summary") { ScoreSummaryCard(scoreSummary) }
                         }
                         item(key = "score-title") {
-                            SecSectionHead(title = "各科成绩", meta = "共 ${scoreItems.size} 门", icon = MarkIcon.Data)
+                            SecSectionHead(title = AppI18n.s(R.string.i18n_jw_0026), meta = AppI18n.f(R.string.i18n_jw_0027, scoreItems.size), icon = MarkIcon.Data)
                         }
                         // ★ 同上：**重修**會讓同一個課名出現多次，所以用下標當 key。
                         infoItemsIndexed(scoreItems) { s ->
@@ -388,27 +417,27 @@ fun JwPage(
                                 title = s.courseName,
                                 subtitle = listOfNotNull(
                                     s.teacherLabel.takeIf { it.isNotBlank() },
-                                    s.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
-                                    s.gradePoint.takeIf { it.isNotBlank() }?.let { "绩点 $it" },
+                                    s.credit.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_data_tron_0035, it) },
+                                    s.gradePoint.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_jw_0028, it) },
                                 ).joinToString("　"),
                                 trailing = s.displayScore,
                                 trailingColor = MiuixTheme.colorScheme.primary,
-                                body = s.publishedAt.takeIf { it.isNotBlank() }?.let { "公布于 $it" },
+                                body = s.publishedAt.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_jw_0029, it) },
                             )
                         }
                     }
                 }
 
                 item(key = "jw-account-title") {
-                    SecSectionHead(title = "教务账号", meta = null, icon = MarkIcon.Account)
+                    SecSectionHead(title = AppI18n.s(R.string.i18n_jw_0030), meta = null, icon = MarkIcon.Account)
                 }
                 item(key = "jw-account-actions") {
                     SecChipRow(
                         chips = listOf(
-                            "刷新" to {
+                            AppI18n.s(R.string.action_refresh) to {
                                 scope.launch { com.muyao.wanzaihyperos.data.repo.catchingActive { repository.load(feature, force = true) } }
                             },
-                            "重新输入账号密码" to {
+                            AppI18n.s(R.string.i18n_jw_0014) to {
                                 session.clear()
                                 hasCredential = false
                             },
@@ -417,8 +446,7 @@ fun JwPage(
                 }
                 item(key = "jw-exam-tail") {
                     HintText(
-                        "说明：考试时间与考场由学校决定是否开放查询；" +
-                            "若显示“未放开不可查”，那是学校的答复，不是取数失败。",
+                        AppI18n.s(R.string.i18n_jw_0031),
                     )
                 }
                 item(key = "jw-other") {
@@ -427,8 +455,7 @@ fun JwPage(
                     //   加它要动 `WanzaiRoot`，那不在本轮可写范围）—— 所以只如实说明边界，
                     //   不伪造一个点了没反应的按钮。
                     SecNotice(
-                        "教材缴费属于独立的 SSO 原站业务，不是这个查询页能代办的；" +
-                            "也不在本页伪造它的表单。",
+                        AppI18n.s(R.string.i18n_jw_0032),
                     )
                 }
             }
@@ -443,11 +470,20 @@ fun JwPage(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         layoutParams = ViewGroup.LayoutParams(1, 1)
-                        alpha = 0f
+                        alpha = 0.01f
+                        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         engine.attach(this)
+                        webViewReady = true
                     }
                 },
-                onRelease = { engine.release(it) },
+                update = {
+                    engine.attach(it)
+                    if (!webViewReady) webViewReady = true
+                },
+                onRelease = {
+                    webViewReady = false
+                    engine.release(it)
+                },
             )
         }
     }
@@ -568,9 +604,9 @@ private fun ScoreSummaryCard(summary: com.muyao.wanzaihyperos.data.jw.JwScoreSum
     val colors = MiuixTheme.colorScheme
     Column {
         SecSectionHead(
-            title = "学业统计",
+            title = AppI18n.s(R.string.i18n_jw_0033),
             icon = MarkIcon.Growth,
-            meta = if (summary.creditCount > 0) "已公布 ${summary.creditCount} 门" else null,
+            meta = if (summary.creditCount > 0) AppI18n.f(R.string.i18n_jw_0034, summary.creditCount) else null,
         )
         Row(
             modifier = Modifier
@@ -580,14 +616,14 @@ private fun ScoreSummaryCard(summary: com.muyao.wanzaihyperos.data.jw.JwScoreSum
         ) {
             summary.credits?.let { c ->
                 StatCell(
-                    label = "已修学分",
+                    label = AppI18n.s(R.string.i18n_jw_0035),
                     value = formatOne(c),
                     modifier = Modifier.weight(1f),
                 )
             }
             summary.weightedScore?.let { v ->
                 StatCell(
-                    label = "加权平均分",
+                    label = AppI18n.s(R.string.i18n_jw_0036),
                     value = formatOne(v),
                     modifier = Modifier.weight(1f),
                 )
@@ -596,21 +632,21 @@ private fun ScoreSummaryCard(summary: com.muyao.wanzaihyperos.data.jw.JwScoreSum
         AppCard(modifier = Modifier.padding(top = Dims.cardGap)) {
             Column(modifier = Modifier.padding(horizontal = Dims.cardPadding, vertical = Dims.tight)) {
                 KeyValueRow(
-                    label = "加权绩点",
+                    label = AppI18n.s(R.string.i18n_jw_0037),
                     // 讀不出來就寫「—」，不寫 0.00：「績點 0」是「掛科」，不是「沒取到」。
                     value = summary.weightedGradePoint?.let { String.format("%.2f", it) } ?: "—",
                     labelWidth = Dims.labelColumnLong,
                 )
                 KeyValueRow(
-                    label = "统计口径",
-                    value = "仅计已公布且有学分科目",
+                    label = AppI18n.s(R.string.i18n_jw_0038),
+                    value = AppI18n.s(R.string.i18n_jw_0039),
                     labelWidth = Dims.labelColumnLong,
                 )
             }
         }
         if (summary.excludedFromAverage > 0) {
             Text(
-                text = "另有 " + summary.excludedFromAverage + " 门是等第制或学分缺失，没进加权。",
+                text = AppI18n.s(R.string.i18n_jw_0021) + summary.excludedFromAverage + AppI18n.s(R.string.i18n_jw_0040),
                 fontSize = Type.caption,
                 lineHeight = Type.lineCaption,
                 color = Tone.quiet,
@@ -707,7 +743,7 @@ private fun NextExamCard(next: NextExam) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "最近一场",
+                    text = AppI18n.s(R.string.i18n_jw_0041),
                     fontSize = Type.caption,
                     color = colors.onSurfaceVariantSummary,
                 )
@@ -727,7 +763,7 @@ private fun NextExamCard(next: NextExam) {
                         next.startClock?.let { c -> if (next.endClock != null) c + "–" + next.endClock else c },
                         // ★ 考場沒開放時是 service 端的字串（含「未放开」），不是空串；
                         //   空串時寫「未公布」而不是留白 —— 留白看起來像「在線下考場」。
-                        next.room.takeIf { it.isNotBlank() } ?: "考场未公布",
+                        next.room.takeIf { it.isNotBlank() } ?: AppI18n.s(R.string.i18n_jw_0024),
                     ).joinToString(" · "),
                     fontSize = Type.caption,
                     lineHeight = Type.lineCaption,
@@ -739,7 +775,7 @@ private fun NextExamCard(next: NextExam) {
             Spacer(Modifier.width(Dims.loose))
             Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 Text(
-                    text = if (next.daysAway == 0L) "今天" else if (next.daysAway == 1L) "明天" else next.daysAway.toString(),
+                    text = if (next.daysAway == 0L) AppI18n.s(R.string.i18n_jw_0042) else if (next.daysAway == 1L) AppI18n.s(R.string.i18n_data_jw_0004) else next.daysAway.toString(),
                     fontSize = Type.title,
                     fontWeight = Type.weightTitle,
                     color = colors.primary,
@@ -747,7 +783,7 @@ private fun NextExamCard(next: NextExam) {
                 )
                 if (next.daysAway > 1L) {
                     Text(
-                        text = "天",
+                        text = AppI18n.s(R.string.i18n_jw_0043),
                         fontSize = Type.caption,
                         color = colors.onSurfaceVariantSummary,
                     )

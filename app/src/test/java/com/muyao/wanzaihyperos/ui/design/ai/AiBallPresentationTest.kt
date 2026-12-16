@@ -121,7 +121,7 @@ class AiBallPresentationTest {
         assertTrue(source.contains("else AiBallGlyphs.eyesOf(shown)"))
         assertFalse(source.contains("previewIndex"))
         assertTrue(source.contains("interaction = interaction.cancel(); heldOffset = Offset.Zero; tipVisible = false"))
-        assertTrue(source.contains("AiBallStatusTooltip(description, tipAlpha.value)"))
+        assertTrue(source.contains("AiBallStatusTooltip(description) { tipAlpha.value }"))
         assertTrue(source.contains("AiBallAction.SPIN ->"))
         assertTrue(source.contains("finally { yaw = 0f; ribbonAlpha = 0f }"))
     }

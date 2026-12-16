@@ -100,6 +100,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import com.muyao.wanzaihyperos.ui.design.liquid.GlassTuning
 import com.muyao.wanzaihyperos.ui.design.liquid.backdropIsLive
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 private val LocalIosTabScale = staticCompositionLocalOf { { 1f } }
 
@@ -173,7 +175,7 @@ private fun badgeLabel(n: Int): String = if (n > 99) "99+" else "$n"
  *
  * 与 [badgeLabel] 分开：屏幕上写「99+」，读屏要念「99 条以上未读」而不是「九九加」。
  */
-private fun badgeSpoken(n: Int): String = if (n > 99) "99 条以上未读" else "$n 条未读"
+private fun badgeSpoken(n: Int): String = if (n > 99) AppI18n.s(R.string.i18n_design_0095) else AppI18n.f(R.string.i18n_design_0096, n)
 
 @Composable
 internal fun IosLiquidGlassNavigationBar(

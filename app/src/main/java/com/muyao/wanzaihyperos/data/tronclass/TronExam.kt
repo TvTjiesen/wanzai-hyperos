@@ -6,6 +6,8 @@ import com.muyao.wanzaihyperos.net.asIntOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
 import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.serialization.json.JsonObject
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 課程**考試**（`/api/courses/{id}/exams`）。
@@ -67,10 +69,10 @@ data class TronExam(
      */
     val statusLabel: String
         get() = when {
-            submitted -> "已作答"
-            !started -> "未开始"
-            closed -> "已结束（未作答）"
-            else -> "进行中"
+            submitted -> AppI18n.s(R.string.i18n_data_tron_0036)
+            !started -> AppI18n.s(R.string.i18n_data_tron_0037)
+            closed -> AppI18n.s(R.string.i18n_data_tron_0038)
+            else -> AppI18n.s(R.string.i18n_data_tron_0039)
         }
 
     /** 進行中（還沒結束、且我還沒交）。 */
@@ -107,7 +109,7 @@ object TronExamParser {
         val end = obj["end_time"].asStringOrNull().orEmpty()
         return TronExam(
             id = id,
-            title = obj["title"].asStringOrNull().orEmpty().ifBlank { "（无标题考试）" },
+            title = obj["title"].asStringOrNull().orEmpty().ifBlank { AppI18n.s(R.string.i18n_data_tron_0040) },
             description = obj["description"].asStringOrNull().orEmpty(),
             startLocal = formatTronLocalTime(TronTodoParser.parseIsoMillis(start)).orEmpty(),
             endLocal = formatTronLocalTime(TronTodoParser.parseIsoMillis(end)).orEmpty(),

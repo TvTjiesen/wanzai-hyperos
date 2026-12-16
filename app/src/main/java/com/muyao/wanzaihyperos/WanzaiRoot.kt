@@ -16,6 +16,7 @@ import com.muyao.wanzaihyperos.ui.design.ai.AiBallNoticeTone
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,22 +26,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.app.AppGraph
 import com.muyao.wanzaihyperos.data.AppOpenPlan
 import com.muyao.wanzaihyperos.data.AppOpenStrategy
 import com.muyao.wanzaihyperos.data.HzcuHosts
 import com.muyao.wanzaihyperos.data.tronclass.ScanHandoff
-import com.muyao.wanzaihyperos.data.CountValue
 import com.muyao.wanzaihyperos.data.PortalApp
+import com.muyao.wanzaihyperos.data.UiPrefs
 import com.muyao.wanzaihyperos.nav.Route
 import com.muyao.wanzaihyperos.nav.wanzaiRouteTransitions
 import com.muyao.wanzaihyperos.net.HzcuException
@@ -51,6 +58,7 @@ import com.muyao.wanzaihyperos.net.shortErrorText
 import com.muyao.wanzaihyperos.session.SessionState
 import com.muyao.wanzaihyperos.ui.AppThemeMode
 import com.muyao.wanzaihyperos.ui.AppUiState
+import com.muyao.wanzaihyperos.ui.rememberAppUiState
 import com.muyao.wanzaihyperos.ui.design.liquid.GlassTuning
 import com.muyao.wanzaihyperos.ui.WanzaiTheme
 import com.muyao.wanzaihyperos.ui.busyness.BusynessPage
@@ -59,6 +67,7 @@ import com.muyao.wanzaihyperos.ui.login.LoginPage
 import com.muyao.wanzaihyperos.ui.search.SearchPage
 import com.muyao.wanzaihyperos.ui.web.WebShellPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import com.muyao.wanzaihyperos.ui.web.completeLogin
@@ -69,9 +78,11 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 把返回栈重置为「只有一个 [route] 作栈底」。
@@ -139,7 +150,7 @@ private fun StartupScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.size(32.dp),
         )
         Text(
-            text = "正在打开加密存储…",
+            text = AppI18n.s(R.string.i18n_app_0001),
             style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.onBackgroundVariant,
             modifier = Modifier.padding(top = 12.dp),
@@ -168,10 +179,17 @@ fun WanzaiApp(
     /** 调试包专用：`am start --ei debug_section N` 直接落到某板块（见 `MainActivity`）。 */
     debugSection: DebugSection? = null,
 ) {
-    val uiState = remember { AppUiState() }
+    val uiState = rememberAppUiState()
     val context = LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    remember(configuration) {
+        com.muyao.wanzaihyperos.data.AppI18n.bind(context)
+        true
+    }
     val scope = rememberCoroutineScope()
     val aiBallNotice = remember { AiBallNoticeState() }
+    var showZySyncPrompt by remember { mutableStateOf(false) }
+    var zySyncWebOpen by remember { mutableStateOf(false) }
 
     // 键是整次投递（含序号）而不是那个 Int：同值重放要能再落一次（#42）。
     LaunchedEffect(debugSection) {
@@ -203,7 +221,8 @@ fun WanzaiApp(
     // 消费端一律走 `rememberMotion()`：它读 `MotionPrefs.version`，所以系统里一改就重组，
     // 不需要再往下传一个 CompositionLocal（同一件事留一条路）。
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
-    val routeTransition = remember(navTuning, motion.animationsEnabled) {
+    val predictiveBack = UiPrefs.themeCustomization.predictiveBack
+    val routeTransition = remember(navTuning, motion.animationsEnabled, predictiveBack) {
         // ★ 第 9 轮审计头条：**别再传 0**。传 0 走的是 `NavMotion()`（Miuix 自带默认曲线），
         //   于是"关掉动效"= 位移照旧、时长还换成了库默认值 —— 用户想省掉的正是"整页推一遍"。
         //   现在减弱动效那一档传 `reducedMotion = true` ⇒ 140ms **纯 alpha** 淡入淡出
@@ -211,6 +230,7 @@ fun WanzaiApp(
         wanzaiRouteTransitions(
             motionMs = GlassTuning.navMs.roundToInt(),
             reducedMotion = !motion.animationsEnabled,
+            predictiveBack = predictiveBack,
         )
     }
 
@@ -260,6 +280,9 @@ fun WanzaiApp(
             }
         }
 
+        val demoApp = remember(app, configuration) { AppGraph.createDemo(app) }
+        val activeApp = if (uiState.demoMode) demoApp else app
+
         // 启动时落到哪一页：已登录直奔主壳，否则先登录。
         val backStack = rememberNavBackStack<Route>(
             when (app.startRoute()) {
@@ -269,13 +292,20 @@ fun WanzaiApp(
         )
 
         val accountRevision by app.accountRevision.collectAsState()
+        var lastHandledAccountRevision by rememberSaveable { mutableLongStateOf(accountRevision) }
         LaunchedEffect(accountRevision) {
-            uiState.notifyListPositions.clear()
-            uiState.notifyFilter = 4
-            uiState.notifyListState.scrollToItem(0)
-            if (app.startRoute() == AppGraph.StartRoute.Login) {
+            if (accountRevision != lastHandledAccountRevision) {
+                lastHandledAccountRevision = accountRevision
+                uiState.notifyListPositions.clear()
+                uiState.notifyFilter = 4
+                uiState.notifyListState.scrollToItem(0)
+            }
+            if (!uiState.demoMode && app.startRoute() == AppGraph.StartRoute.Login) {
                 uiState.loggedIn = false
                 uiState.displayAccount = ""
+                showZySyncPrompt = false
+                zySyncWebOpen = false
+                UiPrefs.saveZyFirstSyncPrompted(false)
                 backStack.resetTo(Route.Login)
             }
         }
@@ -316,17 +346,18 @@ fun WanzaiApp(
          * ⚠️ 取碼失敗時**不打開**子系統 —— 拼一個沒有 `tempcode` 的地址，
          * 使用者只會落到子系統的登入頁，看起來像「App 壞了」。
          */
+        val homeMorph = remember { com.muyao.wanzaihyperos.nav.HomeMorphState() }
         val openApp: (PortalApp) -> Unit = { target ->
             val plan = AppOpenStrategy.decide(target)
             // 只记「走了哪条路 + 应用 id」，不记地址与任何凭据（地址里之后会带 tempcode）。
             android.util.Log.i("WanzaiOpen", "打开策略=${plan.javaClass.simpleName} appId=${target.id}")
             when (plan) {
-                is AppOpenPlan.TempCode -> backStack.add(
-                    Route.Web(target.id, target.name, com.muyao.wanzaihyperos.nav.WebTarget.fromTempCodeUrl(plan.url, target.tint?.toArgb())),
-                )
+                is AppOpenPlan.TempCode -> {
+                    backStack.add(Route.Web(target.id, target.name, com.muyao.wanzaihyperos.nav.WebTarget.fromTempCodeUrl(plan.url, target.tint?.toArgb())))
+                }
 
                 is AppOpenPlan.CampusOnly -> aiBallNotice.show(
-                    "“${target.name}”仅校园网内可打开。注意：一般超时不一定都是校园网的问题。",
+                    AppI18n.f(R.string.i18n_app_0002, target.name),
                     AiBallNoticeTone.Warning,
                 )
 
@@ -349,7 +380,7 @@ fun WanzaiApp(
                 // 正確的分工：
                 // - 閘門：負責「讓會話可用」（取碼 → 真實 WebView 載入 → 讀回 token）；
                 // - 這裡：只負責導航。
-                is AppOpenPlan.NativeCourses -> backStack.add(Route.Courses)
+                is AppOpenPlan.NativeCourses -> { backStack.add(Route.Courses) }
 
                 // ★ B3 剩餘三項：日常通知 / 我的考試 / 我的成長。
                 //
@@ -357,21 +388,21 @@ fun WanzaiApp(
                 // 那是預熱閘門（Cjh52WarmUpGate）的職責。
                 // 先前在別處存「未激活的碼」導致閘門誤判，那次教訓記在
                 // docs/B1-WALKTHROUGH.md §3。
-                is AppOpenPlan.NativeFeature -> backStack.add(Route.Cjh52Feature(plan.feature))
+                is AppOpenPlan.NativeFeature -> { backStack.add(Route.Cjh52Feature(plan.feature)) }
 
                 // ★ 稿 cjh.png：cjh52 的**根地址**（門戶「場景管理」那一格）→ 學生服務目錄頁。
                 //
                 // 之前它落到 TempCode 那一支，直接開了個網頁；而我們已經把六個子頁都做成原生了，
                 // 根地址還回到網頁等於把使用者送出去。
-                is AppOpenPlan.CjhHome -> backStack.add(Route.CjhHome)
+                is AppOpenPlan.CjhHome -> { backStack.add(Route.CjhHome) }
                 // B17：智慧公寓 → 閘門頁（沒憑據就請使用者貼連結）。
-                is AppOpenPlan.ZhgyGate -> backStack.add(Route.Zhgy)
+                is AppOpenPlan.ZhgyGate -> { backStack.add(Route.Zhgy) }
 
                 // B18：教務查詢類入口 → 原生頁（考試／成績）。
-                is AppOpenPlan.JwNative -> backStack.add(Route.Jw)
+                is AppOpenPlan.JwNative -> { backStack.add(Route.Jw) }
 
                 // B19：智雲課堂 → 原生週課表頁。
-                is AppOpenPlan.ZyNative -> backStack.add(Route.Zy)
+                is AppOpenPlan.ZyNative -> { backStack.add(Route.Zy) }
 
                 // ★ A4：学在城院**手机版免登**（带自动续期）。
                 //
@@ -388,22 +419,18 @@ fun WanzaiApp(
                 //
                 // 只負責導航；取數失敗時由原生頁底部的「改用網頁版」回退，
                 // 回退那條複用下面的 identity-token 邏輯（已驗證的免登路）。
-                is AppOpenPlan.NativeTronclass -> backStack.add(Route.TronHome())
+                is AppOpenPlan.NativeTronclass -> { backStack.add(Route.TronHome()) }
 
-                is AppOpenPlan.TronclassFreeLogin -> backStack.add(
-                    Route.Web(target.id, target.name, com.muyao.wanzaihyperos.nav.WebTarget.tronclass()),
-                )
+                is AppOpenPlan.TronclassFreeLogin -> {
+                    backStack.add(Route.Web(target.id, target.name, com.muyao.wanzaihyperos.nav.WebTarget.tronclass()))
+                }
 
                 // Validation also covers direct links: arbitrary credentials cannot enter saved state.
-                else -> backStack.add(Route.Web(target.id, target.name, com.muyao.wanzaihyperos.nav.WebTarget.fromUrl(target.url)))
+                else -> {
+                    backStack.add(Route.Web(target.id, target.name, com.muyao.wanzaihyperos.nav.WebTarget.fromUrl(target.url)))
+                }
             }
         }
-
-        // 未读数角标。**未知（CountValue.Unknown）时不画角标**，
-        // 但也不显示 0 —— 具体「未读 —」由消息页用文字承担。
-        val unreadState by app.unread.state.collectAsState()
-        val unreadCount = if (unreadState.stale) null else (unreadState.value as? CountValue.Known)?.value?.takeIf { it >= 0 }
-
 
         // ── 上课提醒 ────────────────────────────────────────────────────
         //
@@ -415,10 +442,19 @@ fun WanzaiApp(
         //   **课表状态变了**，所以这里盯的是两个仓库的 state，而不是开关本身。
         val reminderOn = com.muyao.wanzaihyperos.data.UiPrefs.classReminderEnabled
         val reminderLead = com.muyao.wanzaihyperos.data.UiPrefs.classReminderLeadMinutes
-        val reminderJwState by app.jwTimetable.state.collectAsState()
-        val reminderTronState by app.schedule.state.collectAsState()
-        val reminderJwCrawling = app.jwTimetable.isCrawling.value
-        LaunchedEffect(app, reminderOn, reminderLead, reminderJwState, reminderTronState, reminderJwCrawling) {
+        val reminderJwState by activeApp.jwTimetable.state.collectAsState()
+        val reminderJwCrawling = activeApp.jwTimetable.isCrawling.value
+        val reminderWeekAnchor = com.muyao.wanzaihyperos.data.UiPrefs.weekAnchor
+        val reminderWeekManual = com.muyao.wanzaihyperos.data.UiPrefs.weekAnchorManual
+        LaunchedEffect(
+            app,
+            reminderOn,
+            reminderLead,
+            reminderJwState,
+            reminderJwCrawling,
+            reminderWeekAnchor,
+            reminderWeekManual,
+        ) {
             if (!reminderOn) {
                 // 关掉就该真的不响：不清的话，之前排上的那些还会在今天继续弹。
                 withContext(Dispatchers.IO) {
@@ -431,7 +467,6 @@ fun WanzaiApp(
                     com.muyao.wanzaihyperos.data.reminder.ReminderBrain.plan(
                         jwState = reminderJwState,
                         jwCrawling = reminderJwCrawling,
-                        tronState = reminderTronState,
                         times = com.muyao.wanzaihyperos.data.UiPrefs.periodTimes,
                         now = java.time.LocalDateTime.now(),
                         leadMinutes = reminderLead,
@@ -448,15 +483,8 @@ fun WanzaiApp(
             com.muyao.wanzaihyperos.data.UiPrefs.saveReminderCount(planned.size)
         }
 
-        LaunchedEffect(app, uiState.loggedIn) {
-            if (uiState.loggedIn) {
-                // force = false：自动刷新受 15 分钟下限约束；全 App 没有轮询定时器。
-                runCatching { app.unread.refresh(force = false) }
-            }
-        }
-
         fun openTronWeb() {
-            backStack.add(Route.Web(156, "学在城院", com.muyao.wanzaihyperos.nav.WebTarget.tronclass()))
+            backStack.add(Route.Web(156, AppI18n.s(R.string.i18n_app_0003), com.muyao.wanzaihyperos.nav.WebTarget.tronclass()))
         }
 
         // Messages and scanner share the same safe intake as application tiles.
@@ -469,6 +497,24 @@ fun WanzaiApp(
             backStack.add(Route.Web(0, title, target))
         }
 
+        fun handleSearchAction(action: com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction) {
+            when (action) {
+                is com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction.OpenPortalApp -> openApp(action.app)
+                is com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction.OpenTab -> {
+                    uiState.selectedTab = action.tabIndex
+                    backStack.resetTo(Route.Main)
+                }
+                is com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction.OpenRoute -> backStack.add(action.route)
+                is com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction.OpenShellOverlay -> {
+                    uiState.selectedTab = 0
+                    uiState.requestedShellOverlay = action.key
+                    backStack.resetTo(Route.Main)
+                }
+                is com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction.OpenWebUrl -> openUrlWithTempCode(action.url, action.title)
+                is com.muyao.wanzaihyperos.ui.search.UnifiedSearchAction.ShowInfo -> aiBallNotice.show(action.detail, AiBallNoticeTone.Information)
+            }
+        }
+
         // ── 容器背景风格：**根上读一次**，往下用 CompositionLocal 传 ─────────────
         //
         // 为什么不在每个页面各读一次 `UiPrefs.containerStyle`：那样开关切过去时，
@@ -479,138 +525,204 @@ fun WanzaiApp(
         )
 
         val searchMotion = remember { com.muyao.wanzaihyperos.ui.search.SearchMotionState() }
-        val homeMorph = remember { com.muyao.wanzaihyperos.nav.HomeMorphState() }
-        LaunchedEffect(backStack.lastOrNull(), homeMorph.target) {
+        LaunchedEffect(backStack.lastOrNull(), homeMorph.target, homeMorph.ballFlightInProgress) {
             if (homeMorph.target != null) {
                 val top = backStack.lastOrNull()
-                val isTarget = when (homeMorph.target) {
-                    "Route.TodoBoard" -> top == Route.TodoBoard
-                    "Route.Rollcall" -> top is Route.Rollcall
-                    "Route.Szty" -> top == Route.Szty
-                    else -> false
-                }
+                val isTarget = homeMorph.matchesActiveRoute(top)
                 when {
                     isTarget -> Unit // Retain the source for the matching route's reverse transition.
-                    top == Route.Main -> {
-                        delay(380) // Let the pop finish before releasing the origin.
-                        homeMorph.settled()
-                    }
+                    top == Route.Main -> Unit // The Main entry releases its source on actual settle.
                     else -> homeMorph.settled()
                 }
             }
         }
-        val feedback = com.muyao.wanzaihyperos.ui.design.rememberAppFeedback(app.inFlight, aiBallNotice)
+        val feedback = com.muyao.wanzaihyperos.ui.design.rememberAppFeedback(activeApp.inFlight, aiBallNotice)
+        val activeRoute = backStack.lastOrNull()
+        val navHostOriginInWindow = remember { mutableStateOf<Offset?>(null) }
+        // Keep the exact same NavTransition instance across push/pop while an origin is active
+        // so mid-flight back presses preserve spring velocity cleanly (true iOS interruptibility).
+        val morphTransitionKey = if (
+            homeMorph.origin != null && (homeMorph.matchesActiveRoute(activeRoute) || activeRoute == Route.Main)
+        ) homeMorph.origin else activeRoute
+        val navTransition = remember(homeMorph, morphTransitionKey, homeMorph.target, routeTransition, motion.animationsEnabled, predictiveBack) {
+            com.muyao.wanzaihyperos.nav.homeRouteTransitions(
+                state = homeMorph,
+                fallback = routeTransition,
+                reducedMotion = !motion.animationsEnabled,
+                activeRoute = activeRoute,
+                hostOriginInWindow = { navHostOriginInWindow.value },
+                predictiveBack = predictiveBack,
+            )
+        }
+        val morphNavTracker = remember(homeMorph) {
+            com.muyao.wanzaihyperos.nav.MorphNavTracker(homeMorph) { backStack.lastOrNull() }
+        }
         androidx.compose.runtime.CompositionLocalProvider(
             com.muyao.wanzaihyperos.ui.design.LocalContainerStyle provides containerStyle,
             com.muyao.wanzaihyperos.ui.design.LocalAppFeedback provides feedback,
             com.muyao.wanzaihyperos.ui.search.LocalSearchMotion provides searchMotion,
+            com.muyao.wanzaihyperos.nav.LocalMorphNavTracker provides morphNavTracker,
         ) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             com.muyao.wanzaihyperos.ui.search.SearchSourceContent(searchMotion) {
             NavDisplay(
+                modifier = Modifier.onGloballyPositioned { coordinates ->
+                    val measured = coordinates.positionInWindow()
+                    navHostOriginInWindow.value = measured.takeIf {
+                        it.x.isFinite() && it.y.isFinite() && coordinates.size.width > 0 && coordinates.size.height > 0
+                    }
+                },
                 backStack = backStack,
-                // 参考（变焦环）的推/退动效，见 `nav/RouteTransitions.kt` 的换算说明。
-                transition = com.muyao.wanzaihyperos.nav.homeRouteTransitions(
-                    state = homeMorph,
-                    fallback = routeTransition,
-                    reducedMotion = !motion.animationsEnabled,
-                    activeRoute = backStack.lastOrNull(),
-                ),
-                onBack = { backStack.removeLastOrNull() },
+                // javap: NavDisplayLayout already installs PredictiveBackHandlerWithSessions
+                // for stack.size > 1 and supplies a child dispatcher per active entry.
+                // Route preview stays here; local fullscreen states use that child scope.
+                effects = NavDisplayEffects(enableCornerClip = false, dimAmount = 0f),
+                // 统一纯 GPU 对称容器缩放一镜到底，见 `nav/RouteTransitions.kt`。
+                transition = navTransition,
+                onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             ) {
             entry<Route.Login> {
-                LoginPage(
-                    onLoggedIn = { account ->
-                        uiState.loggedIn = true
-                        uiState.displayAccount = account
-                        uiState.selectedTab = 0
-                        backStack.resetTo(Route.Main)
+                val enterDemo: () -> Unit = {
+                    UiPrefs.saveOnboardingSeen(true)
+                    uiState.showOnboardingOverride = false
+                    uiState.demoMode = true
+                    uiState.loggedIn = true
+                    uiState.displayAccount = AppI18n.f(R.string.i18n_app_0004, com.muyao.wanzaihyperos.data.demo.DemoCampusData.DEMO_ACCOUNT)
+                    uiState.selectedTab = 0
+                    showZySyncPrompt = false
+                    zySyncWebOpen = false
+                    backStack.resetTo(Route.Main)
+                }
+                val showOnboarding = !UiPrefs.onboardingSeen || uiState.showOnboardingOverride
+                val switchMs = if (motion.animationsEnabled) com.muyao.wanzaihyperos.ui.design.Motion.NORMAL_MS else 0
+                androidx.compose.animation.AnimatedContent(
+                    targetState = showOnboarding,
+                    transitionSpec = {
+                        androidx.compose.animation.ContentTransform(
+                            targetContentEnter = androidx.compose.animation.fadeIn(
+                                androidx.compose.animation.core.tween(switchMs),
+                            ),
+                            initialContentExit = androidx.compose.animation.fadeOut(
+                                androidx.compose.animation.core.tween(switchMs),
+                            ),
+                        )
                     },
-                    onSkip = {
-                        // 允许不登录先看界面（走查用），登录态保持 false。
-                        backStack.resetTo(Route.Main)
-                    },
-                    onAuthenticate = { account, password ->
-                        // 真实登录。密码只作为参数穿过，绝不落盘/进日志。
-                        // 返回 null = 成功；返回一句中文 = 给用户看的错。
-                        try {
-                            val result = app.casService.login(account, password)
-                            val lease = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch)
-                            lease.completeLogin {
-                            // 登录成功顺手拉一次未读（此时才有 token）。
-                            com.muyao.wanzaihyperos.data.repo.catchingActive { app.unread.refresh(force = true) }
-                            // ★ 学在城院的 identity token 对**必须在这一刻换**：
-                            //   密码不持久化，登录页一过就再没有机会拿它换 token 了。
-                            //   普通失败**不影响门户登录**；取消和换号仍向上传递。
-                            //   学在城院打不开只是降级到它自己的登录页，不该把门户也拖崩。
-                            com.muyao.wanzaihyperos.data.repo.catchingActive {
-                                var credentialRevision = -1L
-                                if (!lease.publish { credentialRevision = app.tronclassSession.credentialRevision() })
-                                    throw kotlinx.coroutines.CancellationException("Account changed")
-                                val tokens = app.casService.loginForTronclassTokens(account, password)
-                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                                var saved = false
-                                if (!lease.publish {
-                                        saved = app.tronclassSession.publishCredential(credentialRevision) {
-                                            val sso = TronclassBoot.pickSsoCookies(app.client.cookieJar)
-                                            app.tronclassSession.saveTokens(
-                                                accessToken = tokens.accessToken,
-                                                refreshToken = tokens.refreshToken,
-                                                ssoCookiesJson = sso.takeIf { it.isNotEmpty() }?.let(TronclassBoot::ssoCookiesToJson),
-                                            )
-                                        }
+                    label = "onboardingOrLogin",
+                ) { onboarding ->
+                    if (onboarding) {
+                        com.muyao.wanzaihyperos.ui.login.OnboardingGuide(
+                            onFinishToLogin = {
+                                UiPrefs.saveOnboardingSeen(true)
+                                uiState.showOnboardingOverride = false
+                            },
+                            onEnterDemo = enterDemo,
+                        )
+                    } else {
+                        LoginPage(
+                            onLoggedIn = { account ->
+                                uiState.demoMode = false
+                                uiState.loggedIn = true
+                                uiState.displayAccount = account
+                                uiState.selectedTab = 0
+                                backStack.resetTo(Route.Main)
+                                if (com.muyao.wanzaihyperos.data.zy.ZyFirstLoginSync.shouldPromptAfterLogin(
+                                        demoMode = false,
+                                        skipped = false,
+                                        alreadyPrompted = UiPrefs.zyFirstSyncPrompted,
+                                    )
+                                ) {
+                                    showZySyncPrompt = true
+                                }
+                            },
+                            onSkip = {
+                                uiState.demoMode = false
+                                showZySyncPrompt = false
+                                zySyncWebOpen = false
+                                backStack.resetTo(Route.Main)
+                            },
+                            onEnterDemo = enterDemo,
+                            onShowOnboarding = { uiState.showOnboardingOverride = true },
+                            onAuthenticate = { account, password ->
+                                // 真实登录。密码只作为参数穿过，绝不落盘/进日志。
+                                // 返回 null = 成功；返回一句中文 = 给用户看的错。
+                                try {
+                                    val result = app.casService.login(account, password)
+                                    val lease = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch)
+                                    lease.completeLogin {
+                                    com.muyao.wanzaihyperos.data.repo.catchingActive {
+                                        var credentialRevision = -1L
+                                        if (!lease.publish { credentialRevision = app.tronclassSession.credentialRevision() })
+                                            throw kotlinx.coroutines.CancellationException("Account changed")
+                                        val tokens = app.casService.loginForTronclassTokens(account, password)
+                                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                        var saved = false
+                                        if (!lease.publish {
+                                                saved = app.tronclassSession.publishCredential(credentialRevision) {
+                                                    val sso = TronclassBoot.pickSsoCookies(app.client.cookieJar)
+                                                    app.tronclassSession.saveTokens(
+                                                        accessToken = tokens.accessToken,
+                                                        refreshToken = tokens.refreshToken,
+                                                        ssoCookiesJson = sso.takeIf { it.isNotEmpty() }?.let(TronclassBoot::ssoCookiesToJson),
+                                                    )
+                                                }
+                                            }
+                                        ) throw kotlinx.coroutines.CancellationException("Account changed")
+                                        if (!saved) return@catchingActive
+                                        android.util.Log.i(
+                                            "WanzaiLogin",
+                                            AppI18n.f(R.string.i18n_app_0005, tokens.accessToken.length, if (tokens.refreshToken == null) AppI18n.s(R.string.i18n_app_0006) else AppI18n.s(R.string.i18n_app_0007)),
+                                        )
+                                    }.onFailure { error ->
+                                        android.util.Log.w(
+                                            "WanzaiLogin",
+                                            AppI18n.f(R.string.i18n_app_0008, error.javaClass.simpleName) +
+                                                (error as? HzcuException)?.details,
+                                        )
                                     }
-                                ) throw kotlinx.coroutines.CancellationException("Account changed")
-                                if (!saved) return@catchingActive
-                                android.util.Log.i(
-                                    "WanzaiLogin",
-                                    "学在城院 token 对已换取（access 长度=${tokens.accessToken.length}，" +
-                                        "${if (tokens.refreshToken == null) "无 refresh" else "有 refresh"}）",
-                                )
-                            }.onFailure { error ->
-                                // 换 token 对失败**不该让门户登录看起来失败**，
-                                // 但也不能静默 —— 否则用户点学在城院只会看到它自己的登录页，
-                                // 而我们无从知道是「没换到」还是「换了没用」。
-                                // 只记异常类型与脱敏 details（host/键名/状态码），不记凭据。
-                                android.util.Log.w(
-                                    "WanzaiLogin",
-                                    "学在城院 token 换取失败：${error.javaClass.simpleName} " +
-                                        (error as? HzcuException)?.details,
-                                )
-                            }
-                            // ★ 只记长度与探针名，绝不记 token 本身。
-                            android.util.Log.i(
-                                "WanzaiLogin",
-                                "登录成功：token 长度=${result.accessToken.length} " +
-                                    "探针=${result.probeName} 跳数=${result.chain.size}",
-                            )
-                            null
-                            }
-                        } catch (error: HzcuException) {
-                            // details 已脱敏（只有 host/键名/状态码），可以进日志帮排查。
-                            android.util.Log.w(
-                                "WanzaiLogin",
-                                "登录失败：${error.javaClass.simpleName} ${error.details}",
-                            )
-                            error.message ?: error.shortErrorText()
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Throwable) {
-                            android.util.Log.w("WanzaiLogin", "登录异常：${error.javaClass.simpleName}")
-                            error.shortErrorText()
-                        }
-                    },
-                )
+                                    android.util.Log.i(
+                                        "WanzaiLogin",
+                                        AppI18n.f(R.string.i18n_app_0009, result.accessToken.length, result.probeName, result.chain.size),
+                                    )
+                                    null
+                                    }
+                                } catch (error: HzcuException) {
+                                    android.util.Log.w(
+                                        "WanzaiLogin",
+                                        AppI18n.f(R.string.i18n_app_0010, error.javaClass.simpleName, error.details),
+                                    )
+                                    error.message ?: error.shortErrorText()
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Throwable) {
+                                    android.util.Log.w("WanzaiLogin", "登录异常：${error.javaClass.simpleName}")
+                                    error.shortErrorText()
+                                }
+                            },
+                        )
+                    }
+                }
             }
 
             entry<Route.Main> {
+                val transitionScope = top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope.current
+                LaunchedEffect(transitionScope, homeMorph.origin, homeMorph.ballFlightInProgress, backStack.lastOrNull()) {
+                    val origin = homeMorph.origin
+                    if (origin != null && backStack.lastOrNull() == Route.Main && !homeMorph.ballFlightInProgress) {
+                        androidx.compose.runtime.snapshotFlow {
+                            !transitionScope.isRunning && transitionScope.relativeDepth == 0f
+                        }.first { it }
+                        if (homeMorph.origin === origin && backStack.lastOrNull() == Route.Main && !homeMorph.ballFlightInProgress) {
+                            homeMorph.settled()
+                        }
+                    }
+                }
                 // ★ 新主殼：五個板塊 + 液態玻璃底欄。
                 //
                 // 舊的 `MainShell`（四 tab，Scaffold + NavigationBar）已被取代：
                 // 業主要求「把已重構和未重構分開、按功能分類」，
                 // 而舊版把原生頁與網頁入口混在一個宮格裡。
                 com.muyao.wanzaihyperos.ui.main.WanzaiMainShell(
-                    graph = app,
+                    graph = activeApp,
                     uiState = uiState,
                     onOpenApp = openApp,
                     onOpenSearch = {
@@ -625,7 +737,7 @@ fun WanzaiApp(
                     onOpenTron = { backStack.add(Route.TronHome(tileUrl = "https://" + HzcuHosts.TRONCLASS_MOBILE)) },
                     onOpenTimetable = { uiState.selectedTab = 1 },
                     onOpenMessages = { uiState.selectedTab = 2 },
-                    onOpenTodos = { homeMorph.open("Route.TodoBoard"); backStack.add(Route.TodoBoard) },
+                    onOpenTodos = { backStack.add(Route.TodoBoard) },
                     onOpenAbout = { backStack.add(Route.About) },
                     onOpenPreferences = { backStack.add(Route.Preferences) },
                     onOpenCrop = { backStack.add(Route.WallpaperCrop) },
@@ -633,7 +745,7 @@ fun WanzaiApp(
                     // 返回栈深度：设置页账号聚合行按它重算（B4-06 第 1 处真缺陷）
                     navDepth = backStack.size,
                     // 首頁「簽到」磁貼：兩步到掃碼（业主 2026-10-19）。
-                    onOpenRollcall = { homeMorph.open("Route.Rollcall"); backStack.add(Route.Rollcall()) },
+                    onOpenRollcall = { backStack.add(Route.Rollcall()) },
                     // 應用頁的掃一掃。進來先清一次中轉槽：
                     // 上一次掃到一半退出的碼不該在這次冒出來。
                     onOpenScan = {
@@ -644,10 +756,15 @@ fun WanzaiApp(
                     // 登入頁出口。v3 #8 之後只剩一處走它：「賬號」組的門戶那一行
                     // （舊的「去重新登錄」按鈕已並進去）。學在城院那一行只用文字指回這裡、
                     // 本身不可點 —— 它沒有自己的登入口，跳過去也是門戶登入頁。
-                    onOpenLogin = { backStack.add(Route.Login) },
+                    onOpenLogin = {
+                        uiState.demoMode = false
+                        uiState.loggedIn = app.portalSession.state == SessionState.LoggedIn
+                        uiState.displayAccount = if (uiState.loggedIn) app.displayAccount() else ""
+                        backStack.resetTo(Route.Login)
+                    },
                     // 设置页「帐号」那一组：智慧公寓只能他自己粘入口链接（App 取不到码）。
                     onOpenZhgy = { backStack.add(Route.Zhgy) },
-                    onOpenSzty = { homeMorph.open("Route.Szty"); backStack.add(Route.Szty) },
+                    onOpenSzty = { backStack.add(Route.Szty) },
                     onHomeMorphState = homeMorph,
                     // 消息裡點一條：門戶的 openurl 交給 WebView。
                     //
@@ -656,31 +773,22 @@ fun WanzaiApp(
                     //   一幀內容都不渲染 —— 使用者看到一片灰，還以為 App 壞了。
                     //   cjh52 的地址先換一枚一次性碼再打開（與「我的課程」網頁版同路）；
                     //   其餘域維持原樣：門戶自己也是丟給 WebView。
-                    onOpenUrl = { raw -> openUrlWithTempCode(raw, "消息详情") },
-                    // 點開一條消息之後標已讀（docs/B7-WALKTHROUGH.md 第 2 節的順序）：
-                    // ① 頁面已先把未讀點去掉、並發了 setmessageread；
-                    // ② 這裡只負責「寫成功就重取未讀總數」，③ 寫失敗就說一句並重取。
-                    //
-                    // 為什麼重取而不是本地減一：服務端 getmessagenoreadcount 的口徑未知
-                    // （只知它是標量），本地算術會長期越偏 —— 越用越不準比不更新更糟。
-                    // 底欄「消息」那顆 tab 的未讀角標。未知（CountValue.Unknown）時傳 0
-                    // —— 不畫 0 也不畫問號，與「此刻」卡對未知數的處置同一條口徑。
-                    unreadCount = unreadCount ?: 0,
+                    onOpenUrl = { raw -> openUrlWithTempCode(raw, AppI18n.s(R.string.i18n_app_0011)) },
+                    // 底栏 badge 恒为 0（不显示未读角标）。
+                    unreadCount = 0,
                     onReadMessage = { id ->
                         scope.launch {
-                            val ok = runCatching { app.messages.markRead(id) }.getOrDefault(false)
-                            app.unread.refresh(force = true)
+                            val ok = runCatching { activeApp.messages.markRead(id) }.getOrDefault(false)
                             if (!ok) {
-                                aiBallNotice.show("这条没标上已读，联网后会自动重标", AiBallNoticeTone.Warning)
+                                aiBallNotice.show(AppI18n.s(R.string.i18n_app_0012), AiBallNoticeTone.Warning)
                             }
                         }
                     },
                     onReadAllMessage = { group ->
                         scope.launch {
-                            val ok = runCatching { app.messages.markAllRead(group) }.getOrDefault(false)
-                            app.unread.refresh(force = true)
+                            val ok = runCatching { activeApp.messages.markAllRead(group) }.getOrDefault(false)
                             aiBallNotice.show(
-                                if (ok) "这一组都标已读了" else "没标上，联网后再试一次",
+                                if (ok) AppI18n.s(R.string.i18n_app_0013) else AppI18n.s(R.string.i18n_app_0014),
                                 if (ok) AiBallNoticeTone.Success else AiBallNoticeTone.Warning,
                             )
                         }
@@ -690,19 +798,25 @@ fun WanzaiApp(
 
             entry<Route.Search> {
                 SearchPage(
-                    graph = app,
+                    graph = activeApp,
                     onBack = { backStack.removeLastOrNull() },
                     onOpenApp = openApp,
+                    onAction = ::handleSearchAction,
                 )
             }
 
             // B4-06：账号二级页（设置首页只留一行聚合入口）。
             entry<Route.AccountSources> {
                 com.muyao.wanzaihyperos.ui.main.pages.AccountsPage(
-                    graph = app,
+                    graph = activeApp,
                     uiState = uiState,
                     onBack = { backStack.removeLastOrNull() },
-                    onOpenLogin = { backStack.add(Route.Login) },
+                    onOpenLogin = {
+                        uiState.demoMode = false
+                        uiState.loggedIn = app.portalSession.state == SessionState.LoggedIn
+                        uiState.displayAccount = if (uiState.loggedIn) app.displayAccount() else ""
+                        backStack.resetTo(Route.Login)
+                    },
                     onOpenJw = { backStack.add(Route.Jw) },
                     onOpenZhgy = { backStack.add(Route.Zhgy) },
                     onOpenSzty = { backStack.add(Route.Szty) },
@@ -715,7 +829,7 @@ fun WanzaiApp(
             // B4-10：关于 + 开源许可（外链与依赖清单都是真的，见 `AboutLinks` / `Credits`）。
             entry<Route.Preferences> {
                 com.muyao.wanzaihyperos.ui.main.pages.PreferencesPage(
-                    graph = app, uiState = uiState, onBack = { backStack.removeLastOrNull() },
+                    graph = activeApp, uiState = uiState, onBack = { backStack.removeLastOrNull() },
                 )
             }
 
@@ -749,7 +863,7 @@ fun WanzaiApp(
             // 用户协议与隐私政策：同一套渲染器，正文来自 LegalText。
             entry<Route.Terms> {
                 com.muyao.wanzaihyperos.ui.about.LegalPage(
-                    title = "用户协议",
+                    title = AppI18n.s(R.string.i18n_app_0015),
                     sections = com.muyao.wanzaihyperos.ui.about.LegalText.terms,
                     onBack = { backStack.removeLastOrNull() },
                     onSearch = { backStack.add(Route.Search) },
@@ -757,7 +871,7 @@ fun WanzaiApp(
             }
             entry<Route.Privacy> {
                 com.muyao.wanzaihyperos.ui.about.LegalPage(
-                    title = "隐私政策",
+                    title = AppI18n.s(R.string.i18n_app_0016),
                     sections = com.muyao.wanzaihyperos.ui.about.LegalText.privacy,
                     onBack = { backStack.removeLastOrNull() },
                     onSearch = { backStack.add(Route.Search) },
@@ -803,11 +917,11 @@ fun WanzaiApp(
                 //   （get_user_by_token 與 get_class_info_by_uid 都 200），
                 //   所以**所有 cjh52 原生頁共用同一個閘門**即可。
                 Cjh52WarmUpGate(
-                    recovery = app.cjh52Recovery,
-                    lease = remember(app) { com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch) },
+                    recovery = activeApp.cjh52Recovery,
+                    lease = remember(app) { com.muyao.wanzaihyperos.ui.web.WebDisplayLease(activeApp.accountEpoch) },
                 ) { ready ->
                     CoursesPage(
-                        repository = app.courses,
+                        repository = activeApp.courses,
                         onExit = { backStack.removeLastOrNull() },
                         ready = ready,
                         // 稿 `cjhCourses.png`：那顆「CJH52 查课表」通向門戶的查課表
@@ -816,7 +930,7 @@ fun WanzaiApp(
                         onOpenDirectory = { backStack.add(Route.CjhHome) },
                         // 原生拿不到資料時的出口：換回 WebView（那條是已驗證的路）。
                         onFallbackToWeb = {
-                            backStack.add(Route.Web(CJH52_COURSE_APP_ID, "我的课程",
+                            backStack.add(Route.Web(CJH52_COURSE_APP_ID, AppI18n.s(R.string.i18n_app_0017),
                                 com.muyao.wanzaihyperos.nav.WebTarget.fromUrl(HzcuEndpoints.CJH52_BASE_URL + "/course/student")))
                         },
                     )
@@ -829,8 +943,8 @@ fun WanzaiApp(
             // （實測同一枚 token 對多個接口都有效），所以這裡不必各開一次。
             entry<Route.Cjh52Feature> { route ->
                 Cjh52WarmUpGate(
-                    recovery = app.cjh52Recovery,
-                    lease = remember(app) { com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch) },
+                    recovery = activeApp.cjh52Recovery,
+                    lease = remember(app) { com.muyao.wanzaihyperos.ui.web.WebDisplayLease(activeApp.accountEpoch) },
                 ) { ready ->
                     // 網頁版出口：各頁共用同一個「回退」動作，但**回退到各自的頁面**
                     //（之前統一退回 cjh52 根，使用者從「班級」退回網頁卻落在首頁，
@@ -847,28 +961,28 @@ fun WanzaiApp(
                         // cjh52 的 token 必須先由 WebView 載入一次才生效，
                         // 這一支也一樣（探測時少了 Authorization 全回 code 401）。
                         "LECTURE" -> LecturePage(
-                            repository = app.lectures,
+                            repository = activeApp.lectures,
                             onBack = { backStack.removeLastOrNull() },
                             onOpenWeb = fallback,
                             modifier = Modifier,
                             onOpenDirectory = toDirectory,
                         )
                         "EXAM" -> ExamPage(
-                            repository = app.exams,
+                            repository = activeApp.exams,
                             onExit = { backStack.removeLastOrNull() },
                             ready = ready,
                             onFallbackToWeb = fallback,
                             onOpenDirectory = toDirectory,
                         )
                         "GROWTH" -> GrowthPage(
-                            repository = app.growth,
+                            repository = activeApp.growth,
                             onExit = { backStack.removeLastOrNull() },
                             ready = ready,
                             onFallbackToWeb = fallback,
                             onOpenDirectory = toDirectory,
                         )
                         "CLAZZ" -> ClazzPage(
-                            repository = app.clazz,
+                            repository = activeApp.clazz,
                             onExit = { backStack.removeLastOrNull() },
                             ready = ready,
                             onFallbackToWeb = fallback,
@@ -878,7 +992,7 @@ fun WanzaiApp(
                         // 導航狀態會被系統保存/恢復，用名字就是為了讓「枚舉改名」
                         // 只表現成「回到默認頁」。
                         else -> NoticePage(
-                            repository = app.notices,
+                            repository = activeApp.notices,
                             onExit = { backStack.removeLastOrNull() },
                             ready = ready,
                             onFallbackToWeb = fallback,
@@ -898,7 +1012,7 @@ fun WanzaiApp(
                     .firstOrNull { it.name == route.bucket }
                     ?: com.muyao.wanzaihyperos.data.portal.PortalBillBucket.TODO
                 BusynessPage(
-                    repository = app.bills,
+                    repository = activeApp.bills,
                     onExit = { backStack.removeLastOrNull() },
                     initialBucket = initial,
                 )
@@ -910,7 +1024,7 @@ fun WanzaiApp(
             // （A3 的會話就夠）。等學在城院那一路接上時再評估要不要包閘門。
             entry<Route.TodoBoard> {
                 TodoBoardPage(
-                    repository = app.todoBoard,
+                    repository = activeApp.todoBoard,
                     onExit = { backStack.removeLastOrNull() },
                     // ★ 作業那一類待辦點下去 → 詳情 + 提交
                     //（业主 2026-10-19：「我要在待办里实现查看作业详情并且提交作业」）。
@@ -941,16 +1055,16 @@ fun WanzaiApp(
             // 簽到／作業降為**板塊內部的二級頁**。
             entry<Route.TronHome> { route ->
                 TronShellPage(
-                    homeRepository = app.tronHome,
-                    feedRepository = app.tronFeed,
-                    meRepository = app.tronMe,
-                    homeworkRepository = app.homework,
-                    homeworkDetailRepository = app.homeworkDetail,
-                    rollcallRepository = app.rollcall,
-                    courseDetailRepository = app.courseDetail,
-                    scheduleRepository = app.schedule,
-                    membersRepository = app.tronMembers,
-                    resourcesRepository = app.tronResources,
+                    homeRepository = activeApp.tronHome,
+                    feedRepository = activeApp.tronFeed,
+                    meRepository = activeApp.tronMe,
+                    homeworkRepository = activeApp.homework,
+                    homeworkDetailRepository = activeApp.homeworkDetail,
+                    rollcallRepository = activeApp.rollcall,
+                    courseDetailRepository = activeApp.courseDetail,
+                    scheduleRepository = activeApp.schedule,
+                    membersRepository = activeApp.tronMembers,
+                    resourcesRepository = activeApp.tronResources,
                     onExit = { backStack.removeLastOrNull() },
                     onOpenWeb = { openTronWeb() },
                 )
@@ -964,9 +1078,11 @@ fun WanzaiApp(
             // 内容仍是同一份 `RollcallBody`（不会两处行为不一致）。
             entry<Route.Rollcall> { route ->
                 com.muyao.wanzaihyperos.ui.tronclass.RollcallStationPage(
-                    repository = app.rollcall,
+                    repository = activeApp.rollcall,
                     onExit = { backStack.removeLastOrNull() },
                     onOpenWeb = { openTronWeb() },
+                    ballOriginBounds = homeMorph.ballOrigin?.bounds,
+                    morphState = homeMorph,
                 )
             }
 
@@ -979,7 +1095,7 @@ fun WanzaiApp(
                     onExit = { backStack.removeLastOrNull() },
                     onWeb = { url ->
                         backStack.removeLastOrNull()
-                        openUrlWithTempCode(url, "扫到的网页")
+                        openUrlWithTempCode(url, AppI18n.s(R.string.i18n_app_0018))
                     },
                     onRollcall = { raw ->
                         ScanHandoff.put(raw)
@@ -995,11 +1111,11 @@ fun WanzaiApp(
                     // 取數交給 `graph.fetch`（應用級作用域）：組合被拆掉時不該把
                     // 在飞的请求一起带走（T54/T56 那条根因）。
                     if (route.courseId > 0) {
-                        app.fetch { app.homework.load(route.courseId, route.courseName) }
+                        activeApp.fetch { activeApp.homework.load(route.courseId, route.courseName) }
                     }
                 }
                 com.muyao.wanzaihyperos.ui.tronclass.HomeworkListPage(
-                    repository = app.homework,
+                    repository = activeApp.homework,
                     courseName = route.courseName,
                     onExit = { backStack.removeLastOrNull() },
                     onOpenWeb = { openTronWeb() },
@@ -1013,15 +1129,15 @@ fun WanzaiApp(
             entry<Route.HomeworkDetail> { route ->
                 LaunchedEffect(route.homeworkId) {
                     if (route.courseId > 0) {
-                        app.fetch {
-                            app.homeworkDetail.load(
+                        activeApp.fetch {
+                            activeApp.homeworkDetail.load(
                                 route.courseId, route.homeworkId, route.courseName, route.title,
                             )
                         }
                     }
                 }
                 com.muyao.wanzaihyperos.ui.tronclass.HomeworkDetailPage(
-                    repository = app.homeworkDetail,
+                    repository = activeApp.homeworkDetail,
                     courseId = route.courseId,
                     homeworkId = route.homeworkId,
                     courseName = route.courseName,
@@ -1035,9 +1151,9 @@ fun WanzaiApp(
                 // 愛講座（B16）：自帶頂欄與清單，不需要預熱閘門
                 //（它用的是已激活的 cjh52 會話，由前面的 NativeFeature 那條激活）。
                 com.muyao.wanzaihyperos.ui.cjh52.LecturePage(
-                    repository = app.lectures,
+                    repository = activeApp.lectures,
                     onBack = { backStack.removeLastOrNull() },
-                    onOpenWeb = { backStack.add(Route.Web(54, "爱讲座", com.muyao.wanzaihyperos.nav.WebTarget.fromUrl(
+                    onOpenWeb = { backStack.add(Route.Web(54, AppI18n.s(R.string.i18n_app_0019), com.muyao.wanzaihyperos.nav.WebTarget.fromUrl(
                         route.tileUrl.ifBlank { HzcuEndpoints.CJH52_BASE_URL + "/lecture/lectureList" }))) },
                 )
             }
@@ -1045,7 +1161,7 @@ fun WanzaiApp(
             // B17：智慧公寓 —— 沒憑據時問使用者要連結，有就直接開。
             entry<Route.Zhgy> {
                 com.muyao.wanzaihyperos.ui.web.ZhgyGatePage(
-                    session = app.zhgySession,
+                    session = activeApp.zhgySession,
                     onExit = { backStack.removeLastOrNull() },
                 )
             }
@@ -1053,9 +1169,9 @@ fun WanzaiApp(
             // B18：教務系統 —— 考試信息 / 學生成績（只讀）。
             entry<Route.Jw> {
                 com.muyao.wanzaihyperos.ui.jw.JwPage(
-                    repository = app.jw,
-                    engine = app.jwEngine,
-                    session = app.jwSession,
+                    repository = activeApp.jw,
+                    engine = activeApp.jwEngine,
+                    session = activeApp.jwSession,
                     onExit = { backStack.removeLastOrNull() },
                 )
             }
@@ -1063,8 +1179,8 @@ fun WanzaiApp(
             // B19：智雲課堂 —— 本週課表 + 回放入口。
             entry<Route.Zy> {
                 com.muyao.wanzaihyperos.ui.zy.ZyPage(
-                    repository = app.zy,
-                    engine = app.zyEngine,
+                    repository = activeApp.zy,
+                    engine = activeApp.zyEngine,
                     onOpenReplay = { item ->
                         backStack.add(
                             Route.ZyReplay(
@@ -1096,8 +1212,8 @@ fun WanzaiApp(
             // token 與數字 userId 在加密會話裡，不進導航狀態。
             entry<Route.Szty> {
                 com.muyao.wanzaihyperos.ui.szty.SztyPage(
-                    repository = app.szty,
-                    session = app.sztySession,
+                    repository = activeApp.szty,
+                    session = activeApp.sztySession,
                     onExit = { backStack.removeLastOrNull() },
                 )
             }
@@ -1115,16 +1231,150 @@ fun WanzaiApp(
             }
             }
             }
-            com.muyao.wanzaihyperos.ui.search.SearchMotionHost(searchMotion) { ready, close ->
+            RollcallFlyingBallOverlay(
+                homeMorph = homeMorph,
+                isRollcallTop = activeRoute is Route.Rollcall,
+                canMove = motion.canMove,
+            )
+            com.muyao.wanzaihyperos.ui.search.SearchMotionHost(searchMotion) { ready, bar, close, select ->
                 SearchPage(
-                    graph = app,
+                    graph = activeApp,
                     onBack = close,
-                    onOpenApp = { selected -> searchMotion.finish(restoreFocus = false); openApp(selected) },
+                    onOpenApp = { selected -> select { openApp(selected) } },
+                    onAction = { action -> select { handleSearchAction(action) } },
+                    barMotion = bar,
                     requestInputFocus = ready,
+                )
+            }
+            com.muyao.wanzaihyperos.ui.components.WanzaiOverlayDialog(
+                show = showZySyncPrompt && activeRoute == Route.Main && uiState.loggedIn && !uiState.demoMode && !zySyncWebOpen,
+                onDismissRequest = {
+                    UiPrefs.saveZyFirstSyncPrompted(true)
+                    showZySyncPrompt = false
+                },
+                title = AppI18n.s(R.string.i18n_app_0020),
+                summary = AppI18n.s(R.string.i18n_app_0021),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    com.muyao.wanzaihyperos.ui.components.WanzaiButton(
+                        onClick = {
+                            UiPrefs.saveZyFirstSyncPrompted(true)
+                            showZySyncPrompt = false
+                            zySyncWebOpen = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        prominent = true,
+                    ) {
+                        Text(AppI18n.s(R.string.i18n_app_0022))
+                    }
+                    com.muyao.wanzaihyperos.ui.components.WanzaiTextButton(
+                        text = AppI18n.s(R.string.i18n_app_0023),
+                        onClick = {
+                            UiPrefs.saveZyFirstSyncPrompted(true)
+                            showZySyncPrompt = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            if (zySyncWebOpen) {
+                WebShellPage(
+                    title = AppI18n.s(R.string.i18n_app_0024),
+                    url = com.muyao.wanzaihyperos.data.zy.ZyFirstLoginSync.LOGIN_URL,
+                    onExit = { zySyncWebOpen = false },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             AiBallNoticeHost(state = aiBallNotice)
             }
+        }
+    }
+}
+
+@Composable
+private fun RollcallFlyingBallOverlay(
+    homeMorph: com.muyao.wanzaihyperos.nav.HomeMorphState,
+    isRollcallTop: Boolean,
+    canMove: Boolean,
+) {
+    if (!canMove) return
+    val origin = homeMorph.ballOrigin?.bounds ?: return
+    if (origin.width <= 0f || origin.height <= 0f) return
+    if (!homeMorph.ballFlightInProgress && !isRollcallTop) return
+    val target = homeMorph.ballTargetBounds?.takeIf { it.width > 0f && it.height > 0f && it.bottom > 0f }
+    val originDiameter = minOf(origin.width, origin.height)
+    LaunchedEffect(origin, target != null, isRollcallTop) {
+        if (isRollcallTop) {
+            homeMorph.setBallReturning(false)
+            if (target == null) {
+                homeMorph.ballFlightAnim.snapTo(0f)
+                return@LaunchedEffect
+            }
+            if (homeMorph.ballFlightAnim.value <= 0.001f) {
+                homeMorph.ballFlightAnim.snapTo(0f)
+            }
+            homeMorph.ballFlightAnim.animateTo(
+                1f,
+                androidx.compose.animation.core.spring(
+                    dampingRatio = com.muyao.wanzaihyperos.nav.MORPH_OPEN_DAMPING,
+                    stiffness = com.muyao.wanzaihyperos.nav.MORPH_OPEN_STIFFNESS,
+                ),
+            )
+        } else {
+            homeMorph.setBallReturning(true)
+            try {
+                // Interruptible graceful curved glide back into Home's orb socket; Home's static orb
+                // stays hidden until finishBallReturn() runs after landing completes.
+                homeMorph.ballFlightAnim.animateTo(
+                    0f,
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = com.muyao.wanzaihyperos.nav.MORPH_CLOSE_DAMPING,
+                        stiffness = com.muyao.wanzaihyperos.nav.MORPH_CLOSE_STIFFNESS,
+                    ),
+                )
+            } finally {
+                if (homeMorph.ballFlightAnim.value <= 0.02f) {
+                    homeMorph.finishBallReturn()
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive provides false,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .size(64.dp)
+                .graphicsLayer {
+                    val p = if (target != null) homeMorph.ballFlightAnim.value.coerceIn(0f, 1f) else 0f
+                    val flying = homeMorph.ballFlightInProgress && (p < 0.996f || !isRollcallTop)
+                    alpha = if (flying) 1f else 0f
+                    if (!flying) return@graphicsLayer
+                    val dst = target ?: origin
+                    val arcLift = -kotlin.math.sin(p * kotlin.math.PI.toFloat()) * 22.dp.toPx()
+                    val cx = androidx.compose.ui.util.lerp(origin.center.x, dst.center.x, p)
+                    val cy = androidx.compose.ui.util.lerp(origin.center.y, dst.center.y, p) + arcLift
+                    translationX = cx - size.width * 0.5f
+                    translationY = cy - size.height * 0.5f
+                    // Overlay Box is 64.dp (exact 1:1 match with RollcallStationPage's 64.dp slot),
+                    // so endScale is strictly 1.0f with zero mid-flight overshoot or landing snap.
+                    val startScale = (originDiameter / size.width.coerceAtLeast(1f)).coerceIn(0.65f, 1.8f)
+                    val s = androidx.compose.ui.util.lerp(startScale, 1f, p)
+                    scaleX = s
+                    scaleY = s
+                },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            com.muyao.wanzaihyperos.ui.design.ai.AiBall(
+                state = com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Idle,
+                diameter = 56.dp,
+                hitSlop = 4.dp,
+                announceArrival = false,
+                presentation = null,
+            )
         }
     }
 }

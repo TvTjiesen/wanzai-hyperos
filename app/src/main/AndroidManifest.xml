@@ -23,6 +23,8 @@
       设置页那颗开关打开时会当场申请一次，被拒就把开关退回「关」，不留一个假的已开。
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16/17 原生实况更新（Live Updates / 灵动岛状态栏胶囊）权限 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!--
       精确闹钟：8:00 的课要在 7:50 响。不精确的窗口闹钟会被系统攒到一起，
@@ -59,8 +61,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.WanzaiHyperOS">
         <activity
             android:name=".MainActivity"
@@ -106,6 +110,11 @@
         -->
         <receiver
             android:name=".data.reminder.ClassReminderReceiver"
+            android:exported="false" />
+
+        <!-- 灵动岛实况通知「收起实况」快捷按钮接收器（仅本 App 内部 PendingIntent 可触发） -->
+        <receiver
+            android:name=".data.reminder.LiveIslandDismissReceiver"
             android:exported="false" />
 
         <!-- 开机 / 覆盖安装后照清单把闹钟重挂一遍（这两条广播是系统发的，必须 exported）。 -->

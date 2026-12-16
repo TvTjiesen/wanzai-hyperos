@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.muyao.wanzaihyperos.data.ListMeta
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.tronclass.HomeworkRepository
@@ -37,6 +39,8 @@ import com.muyao.wanzaihyperos.ui.design.infoItems
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.muyao.wanzaihyperos.R
+import com.muyao.wanzaihyperos.data.AppI18n
 
 /**
  * 「我的課」板塊的內容（原 [TronHomePage] 的內臟，去掉頂欄）。
@@ -60,8 +64,8 @@ fun TronHomeBody(
     val content = state as? ListState.Content
     val home = content?.items?.firstOrNull()
     val failures = listOfNotNull(
-        home?.coursesError?.let { TronSourceFailure("我的课程", it) },
-        home?.todosError?.let { TronSourceFailure("待交作业", it) },
+        home?.coursesError?.let { TronSourceFailure(AppI18n.s(R.string.i18n_app_0017), it) },
+        home?.todosError?.let { TronSourceFailure(AppI18n.s(R.string.i18n_tron_0235), it) },
     )
     val meta = content?.meta ?: (state as? ListState.Empty)?.meta ?: ListMeta()
     val hasProblem = tronHasPartialProblem(meta, failures)
@@ -72,27 +76,27 @@ fun TronHomeBody(
                 state = com.muyao.wanzaihyperos.ui.design.ai.AiBallStates.ofList(state),
                 diameter = 72.dp,
                 modifier = Modifier.padding(horizontal = Dims.screenH),
-                stateDescription = "学习资料状态",
+                stateDescription = AppI18n.s(R.string.i18n_tron_0236),
             ) })
             CjhChipFlow(
                 modifier = Modifier.padding(horizontal = Dims.screenH),
                 chips = listOf(
-                    CjhChipSpec("学在课表", onOpenSchedule),
-                    CjhChipSpec("扫一扫", onOpenScanner),
-                    CjhChipSpec("签到站", onOpenRollcall),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_tron_0215), onOpenSchedule),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_data_0071), onOpenScanner),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_tron_0237), onOpenRollcall),
                 ),
             )
             if (hasProblem) {
                 AppList(modifier = Modifier.weight(1f)) {
                     item { TronPartialNotice(meta, failures, repository::refresh) }
-                    item { HintText("课程与待交尚未确认，不能据此判断没有数据。") }
+                    item { HintText(AppI18n.s(R.string.i18n_tron_0238)) }
                 }
             } else {
                 StatePlaceholder(
                     state = pageState,
                     modifier = Modifier.weight(1f),
                     onAction = onOpenWeb,
-                    actionLabel = "改用网页版",
+                    actionLabel = AppI18n.s(R.string.i18n_cjh_0013),
                 )
             }
         }
@@ -111,14 +115,14 @@ fun TronHomeBody(
                     else com.muyao.wanzaihyperos.ui.design.ai.AiBallStates.ofList(state),
                 diameter = 72.dp,
                 modifier = Modifier.padding(horizontal = Dims.screenH),
-                stateDescription = if (hasProblem) "部分学习资料尚未确认" else "学习资料状态",
+                stateDescription = if (hasProblem) AppI18n.s(R.string.i18n_tron_0239) else AppI18n.s(R.string.i18n_tron_0236),
             ) })
         }
         item {
             TronHero(
-                eyebrow = "LEARNING / 学在城院",
-                title = "学习，有条不紊",
-                sub = "课程、待交与课堂动态，各有归处。",
+                eyebrow = AppI18n.s(R.string.i18n_tron_0240),
+                title = AppI18n.s(R.string.i18n_tron_0241),
+                sub = AppI18n.s(R.string.i18n_tron_0242),
                 icon = MarkIcon.Course,
             )
         }
@@ -130,11 +134,11 @@ fun TronHomeBody(
             CjhChipFlow(
                 modifier = Modifier.padding(horizontal = Dims.screenH),
                 chips = listOf(
-                    CjhChipSpec("学在课表", onOpenSchedule),
-                    CjhChipSpec("扫一扫", onOpenScanner),
-                    CjhChipSpec("签到站", onOpenRollcall),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_tron_0215), onOpenSchedule),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_data_0071), onOpenScanner),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_tron_0237), onOpenRollcall),
                     CjhChipSpec(
-                        "刷新",
+                        AppI18n.s(R.string.action_refresh),
                         { scope.launch { tronRetryRead { repository.refresh() } } },
                     ),
                 ),
@@ -143,15 +147,15 @@ fun TronHomeBody(
 
         item {
             TronSection(
-                text = "我的课程",
+                text = AppI18n.s(R.string.i18n_app_0017),
                 icon = MarkIcon.Course,
                 trailing = {
-                    SectionMeta(if (home.coursesError != null) "课程尚未确认" else "本学期 · ${home.courses.size} 门")
+                    SectionMeta(if (home.coursesError != null) AppI18n.s(R.string.i18n_tron_0243) else AppI18n.f(R.string.i18n_tron_0244, home.courses.size))
                 },
             )
         }
         if (home.courses.isEmpty()) {
-            item { HintText(tronSourceEmptyText("课程", home.coursesError, meta.hasRefreshProblem)) }
+            item { HintText(tronSourceEmptyText(AppI18n.s(R.string.i18n_data_0058), home.coursesError, meta.hasRefreshProblem)) }
         } else {
             infoItems(home.courses, key = { it.id }) { c ->
                 DisposableEffect(c.id) {
@@ -174,13 +178,13 @@ fun TronHomeBody(
 
         item {
             TronSection(
-                text = "最近要交",
+                text = AppI18n.s(R.string.i18n_ui_0055),
                 icon = MarkIcon.Todo,
-                trailing = { SectionMeta("截止优先") },
+                trailing = { SectionMeta(AppI18n.s(R.string.i18n_tron_0245)) },
             )
         }
         if (home.todos.isEmpty()) {
-            item { HintText(tronSourceEmptyText("待交作业", home.todosError, meta.hasRefreshProblem)) }
+            item { HintText(tronSourceEmptyText(AppI18n.s(R.string.i18n_tron_0235), home.todosError, meta.hasRefreshProblem)) }
         } else {
             infoItems(home.todos, key = { it.id }) { t ->
                 InfoItem(
@@ -197,17 +201,17 @@ fun TronHomeBody(
             }
         }
 
-        item { TronSection(text = "完整学习入口", icon = MarkIcon.App) }
+        item { TronSection(text = AppI18n.s(R.string.i18n_tron_0246), icon = MarkIcon.App) }
         item {
             CjhChipFlow(
                 modifier = Modifier.padding(horizontal = Dims.screenH),
                 chips = listOf(
-                    CjhChipSpec("讨论 / 测验 / 学习记录网页版", onOpenWeb),
+                    CjhChipSpec(AppI18n.s(R.string.i18n_tron_0247), onOpenWeb),
                 ),
             )
         }
 
-        item { HintText("来源：学在城院接口 · 以原站为准") }
+        item { HintText(AppI18n.s(R.string.i18n_tron_0105)) }
     }
 }
 
@@ -242,7 +246,7 @@ fun RollcallContent(
         repository = repository,
         onOpenWeb = onOpenWeb,
         modifier = modifier,
-        header = { item { BackRow("返回", onBack) } },
+        header = { item { BackRow(AppI18n.s(R.string.action_back), onBack) } },
     )
 }
 
@@ -260,6 +264,7 @@ fun HomeworkContent(
     onOpenWeb: () -> Unit,
     onOpenHomework: (courseId: Int, homeworkId: Int, courseName: String, title: String) -> Unit,
     modifier: Modifier = Modifier,
+    topInset: Dp = 0.dp,
 ) {
     val state by repository.state.collectAsState()
     val courseName by repository.courseName.collectAsState()
@@ -270,20 +275,20 @@ fun HomeworkContent(
         if (state is ListState.FirstLoad) runCatching { repository.refresh() }
     }
 
-    AppList(modifier = modifier) {
-        item { BackRow("返回", onBack) }
+    AppList(modifier = modifier, topInset = topInset) {
+        item { BackRow(AppI18n.s(R.string.action_back), onBack) }
         if (courseName.isNotBlank()) {
-            item { KeyValueRow("课程", courseName, labelWidth = Dims.labelColumnWide) }
+            item { KeyValueRow(AppI18n.s(R.string.i18n_data_0058), courseName, labelWidth = Dims.labelColumnWide) }
         }
 
         if (items.isEmpty()) {
             item {
                 HintText(
-                    if (pageState == PageState.Empty) "这门课没有作业"
-                    else "作业没有取到，请稍后重试。",
+                    if (pageState == PageState.Empty) AppI18n.s(R.string.i18n_tron_0248)
+                    else AppI18n.s(R.string.i18n_tron_0249),
                 )
             }
-            item { ActionRow(title = "改用网页版", action = "打开", onClick = onOpenWeb) }
+            item { ActionRow(title = AppI18n.s(R.string.i18n_cjh_0013), action = AppI18n.s(R.string.i18n_tron_0006), onClick = onOpenWeb) }
             return@AppList
         }
 
@@ -291,12 +296,12 @@ fun HomeworkContent(
             val hw = row.homework
             val st = row.myStatus
             InfoItem(
-                title = hw.title.ifBlank { "（无标题）" },
+                title = hw.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                 subtitle = listOfNotNull(
-                    "截止 ${hw.deadlineLocal}",
+                    AppI18n.f(R.string.i18n_main_0198, hw.deadlineLocal),
                     hw.submitLimitLabel,
                     hw.scorePercentage.toDoubleOrNull()?.takeIf { it > 0.0 }
-                        ?.let { "占比 ${hw.scorePercentage}%" },
+                        ?.let { AppI18n.f(R.string.i18n_tron_0250, hw.scorePercentage) },
                     hw.homeworkType.takeIf { it.isNotBlank() },
                 ).joinToString("　"),
                 trailing = when {
@@ -322,11 +327,10 @@ fun HomeworkContent(
 
         item {
             HintText(
-                "点一行能看完整要求并直接交（正文提交）。" +
-                    "需要传文件的作业还在用网页版 —— 那条上传链我们没验证过，不敢拿成绩试。",
+                AppI18n.s(R.string.i18n_tron_0251),
             )
         }
-        item { ActionRow(title = "网页版（交文件）", action = "打开", onClick = onOpenWeb) }
+        item { ActionRow(title = AppI18n.s(R.string.i18n_tron_0252), action = AppI18n.s(R.string.i18n_tron_0006), onClick = onOpenWeb) }
     }
 }
 
@@ -347,8 +351,8 @@ fun HomeworkListPage(
     modifier: Modifier = Modifier,
 ) {
     com.muyao.wanzaihyperos.ui.design.SecondaryScaffold(
-        title = "作业",
-        subtitle = courseName.ifBlank { "学在城院" },
+        title = AppI18n.s(R.string.i18n_data_tron_0005),
+        subtitle = courseName.ifBlank { AppI18n.s(R.string.i18n_app_0003) },
         onBack = onExit,
         modifier = modifier,
         // 這一層沒有自己的資料：刷新由裡面的 [HomeworkContent] 自己管
@@ -360,10 +364,8 @@ fun HomeworkListPage(
             onBack = onExit,
             onOpenWeb = onOpenWeb,
             onOpenHomework = onOpenHomework,
-            modifier = Modifier
-                .fillMaxSize()
-                // 安全區只讓一次：頂欄高度（含狀態列）由殼給。
-                .padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
+            topInset = innerPadding.calculateTopPadding(),
         )
     }
 }
