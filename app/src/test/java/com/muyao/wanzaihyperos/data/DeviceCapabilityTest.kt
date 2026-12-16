@@ -30,4 +30,23 @@ class DeviceCapabilityTest {
         assertEquals(RenderTier.MID, DeviceCapability.tierFor(34, 8_000))
         assertEquals(RenderTier.HIGH, DeviceCapability.tierFor(35, 6_000))
     }
+
+    @Test fun `device marketing aliases resolve real model names`() {
+        assertEquals("Xiaomi 17 Ultra", resolveDeviceMarketingName("Xiaomi", "25128PNA1C"))
+        assertEquals("Xiaomi 18", resolveDeviceMarketingName("Xiaomi", "M261DB"))
+        assertEquals("Xiaomi 10 Ultra", resolveDeviceMarketingName("Xiaomi", "M2007J1SC"))
+        assertEquals("OnePlus 15T", resolveDeviceMarketingName("OnePlus", "PLZ110"))
+    }
+
+    @Test fun `market name overrides codename aliases`() {
+        assertEquals("My Xiaomi Phone", resolveDeviceMarketingName("Xiaomi", "25128PNA1C", marketName = "My Xiaomi Phone"))
+    }
+
+    @Test fun `soc codes resolve marketing names`() {
+        assertEquals("高通骁龙 8 Elite", resolveSocMarketingName("SM8750"))
+        assertEquals("高通骁龙 8 Elite (二代)", resolveSocMarketingName("SM8850"))
+        assertEquals("高通骁龙 8 Elite (新一代旗舰)", resolveSocMarketingName("SM8950"))
+        assertEquals("高通骁龙 865", resolveSocMarketingName("SM8250"))
+        assertEquals("联发科天玑 9400", resolveSocMarketingName("MT6991"))
+    }
 }

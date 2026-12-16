@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0 | Original work by TvTjiesen (https://github.com/TvTjiesen/wanzai-hyperos) — retain attribution on reuse.
 package com.muyao.wanzaihyperos.nav
 
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -84,11 +85,13 @@ fun wanzaiRouteTransitions(
 private const val ROUTE_CLOSE_STIFFNESS = 760f
 private const val ROUTE_CANCEL_STIFFNESS = 780f
 
+private val MORPH_WIDGET_CORNER_SHAPE = RoundedCornerShape(28.dp)
+
 internal const val MORPH_OPEN_DAMPING = Spring.DampingRatioNoBouncy
-internal const val MORPH_OPEN_STIFFNESS = 580f
+internal const val MORPH_OPEN_STIFFNESS = 300f
 internal const val MORPH_CLOSE_DAMPING = Spring.DampingRatioNoBouncy
-internal const val MORPH_CLOSE_STIFFNESS = 760f
-internal const val MORPH_CANCEL_STIFFNESS = 780f
+internal const val MORPH_CLOSE_STIFFNESS = 380f
+internal const val MORPH_CANCEL_STIFFNESS = 460f
 private const val MORPH_CONTENT_IN_START = 0.38f
 private const val MORPH_CONTENT_IN_END = 0.82f
 private const val MORPH_CONTENT_OUT_START = 0.22f
@@ -191,9 +194,15 @@ internal data class HomeMorphClipShape(
     }
 }
 
+internal fun homeWidgetStartScale(source: Rect, destination: Rect): Float {
+    if (!validMorphRect(source) || !validMorphRect(destination)) return 0.86f
+    val ratio = minOf(source.width / destination.width, source.height / destination.height)
+    return (ratio * 0.45f + 0.48f).coerceIn(0.76f, 0.90f)
+}
+
 /**
- * Morph only the clip outline; page content keeps its final layout size and unit scale.
- * Read NavDisplay's measured window origin at draw time without rebuilding the transition.
+ * HyperOS widget-launch transition: isotropic scale + source-center glide + continuous rounded
+ * corners on a single physical spring (no double-easing, no empty bottom-rect crop flash).
  */
 internal fun homeRouteTransitions(
     state: HomeMorphState,
@@ -219,8 +228,18 @@ internal fun homeRouteTransitions(
         scrim = { 0f },
     ) { scope ->
         resetRouteLayer()
-        // Covered underlying route (Route.Main) stays full-screen and unclipped during push/pop.
-        if (!scope.relativeDepth.isFinite() || scope.relativeDepth > 0f) return@navGraphicsTransition
+        if (!scope.relativeDepth.isFinite()) return@navGraphicsTransition
+        // Covered underlying Home screen gently breathes back in depth using pure GPU scale
+        // (strictly alpha = 1f so Android never allocates a full-screen saveLayerAlpha offscreen buffer).
+        if (scope.relativeDepth > 0f) {
+            if (!reducedMotion) {
+                val cover = scope.relativeDepth.coerceIn(0f, 1f)
+                val backScale = androidx.compose.ui.util.lerp(1f, 0.96f, cover)
+                scaleX = backScale
+                scaleY = backScale
+            }
+            return@navGraphicsTransition
+        }
         val width = scope.layoutSize.width.toFloat().coerceAtLeast(1f)
         val height = scope.layoutSize.height.toFloat().coerceAtLeast(1f)
         val destination = Rect(0f, 0f, width, height)
@@ -236,16 +255,22 @@ internal fun homeRouteTransitions(
             return@navGraphicsTransition
         }
         val source = origin.bounds.translate(-host.x, -host.y)
-        val frame = interpolateHomeMorphBounds(source, destination, p)
-        if (frame == null) {
+        if (!validMorphRect(source)) {
             alpha = rawProgress
             return@navGraphicsTransition
         }
-        shape = HomeMorphClipShape(frame, morphCornerRadius(
-            origin.corners.radiusPx(origin.bounds, scope.density.density), p, isPop, scope.density.density,
-        ))
-        clip = p < 0.999f
-        alpha = if (isPop) (rawProgress / 0.22f).coerceIn(0f, 1f) else 1f
+        val startScale = homeWidgetStartScale(source, destination)
+        val s = androidx.compose.ui.util.lerp(startScale, 1f, p)
+        scaleX = s
+        scaleY = s
+        translationX = (source.center.x - width * 0.5f) * (1f - p)
+        translationY = (source.center.y - height * 0.5f) * (1f - p)
+        // Fixed hardware-accelerated rounded outline avoids per-frame clip mask re-uploads on RenderThread.
+        shape = MORPH_WIDGET_CORNER_SHAPE
+        clip = p < 0.995f
+        // Open stays opaque (alpha = 1f) so the whole page never triggers saveLayerAlpha bitmap uploads;
+        // Close dissolves cleanly only in the final landing tail.
+        alpha = if (isPop && rawProgress < 0.22f) (rawProgress / 0.22f).coerceIn(0f, 1f) else 1f
     }
     val pop = transition(true)
     return navDirectionalTransition(transition(false), pop, pop)
@@ -257,10 +282,9 @@ internal fun homeDetailProgress(depth: Float): Float? {
 }
 
 internal fun morphTransformProgress(depth: Float, isPop: Boolean, isGesture: Boolean): Float {
-    val raw = if (!depth.isFinite() || depth > 0f) return if (isPop) 0f else 1f else (1f + depth).coerceIn(0f, 1f)
-    return if (isGesture) raw else androidx.compose.ui.util.lerp(
-        0f, 1f, FastOutSlowInEasing.transform(raw),
-    )
+    if (!depth.isFinite() || depth > 0f) return if (isPop) 0f else 1f
+    // Use Miuix's physical spring progress directly without double-easing.
+    return (1f + depth).coerceIn(0f, 1f)
 }
 
 private fun reducedMotionBackMotion(): NavMotion = NavMotion(

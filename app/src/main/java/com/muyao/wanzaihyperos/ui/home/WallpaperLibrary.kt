@@ -216,7 +216,7 @@ class WallpaperLibrary(context: Context) {
             UiPrefs.publishRecoveredWallpaper(entry.panX, entry.panY, entry.zoom, revision)
         }
 
-        private const val BUNDLED_WALLPAPER_VERSION = "zucc-campus-anime-v3"
+        private const val BUNDLED_WALLPAPER_VERSION = "zucc-campus-anime-v4"
 
         internal fun discardPendingApply(context: Context) = synchronized(lock) {
             val pending = File(context.filesDir, "wallpaper_library/pending-apply.json")

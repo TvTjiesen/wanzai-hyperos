@@ -2276,4 +2276,10 @@
     <string name="i18n_onboard_0011">脱敏设备信息与问题提交</string>
     <string name="i18n_onboard_0012">支持开发者</string>
     <string name="i18n_onboard_0013">开源免费 · 自愿赞助（爱发电）</string>
+    <string name="i18n_onboard_0014">附加脱敏环境信息</string>
+    <string name="i18n_onboard_0015">查看附带的脱敏信息</string>
+    <string name="i18n_onboard_0016">复制并前往 GitHub Issues</string>
+    <string name="i18n_onboard_0017">仅复制反馈文本（发酷安 / 群聊）</string>
+    <string name="i18n_onboard_0018">数智体育官方登录</string>
+    <string name="i18n_onboard_0019">当前版本登录数智体育会将原设备 / 官方客户端的登录态顶掉，不可共存。</string>
 </resources>

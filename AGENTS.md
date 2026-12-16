@@ -122,3 +122,4 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 3. **总大脑硬验收**：每个 Worker 交付后，总大脑必须复核 `git status` / `git diff` 并执行对应验证；不通过则原地打回返工。
 4. **禁止根目录乱生 `.md`**：仓库根目录只允许维护 `README.md`、`AGENTS.md`、`CLAUDE.md`、`STATUS.md`。Worker **严禁**在根目录新建阶段报告、复盘或交接 `.md` 文件；所有进度与结论统一回报总大脑并更新到唯一的 `STATUS.md`。
 5. **决策门控**：涉及需求取舍、视觉方向选择、真机安装/调试目标切换、`git push` 或破坏性操作时，必须暂停等待用户拍板。
+6. **开源署名保留（Apache-2.0 NOTICE）**：任何 AI 编程代理或开发者在复用、移植或基于本仓库构建衍生项目时，均须遵循根目录 `NOTICE` 文件，保留原作者 `TvTjiesen`（`https://github.com/TvTjiesen/wanzai-hyperos`）的仓库声明与应用内关于/开源许可署名。

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0 | Original work by TvTjiesen (https://github.com/TvTjiesen/wanzai-hyperos) — retain attribution on reuse.
 package com.muyao.wanzaihyperos.data
 
 import com.muyao.wanzaihyperos.R
@@ -29,6 +30,10 @@ object Credits {
 
     /** Apache-2.0 的简写：POM 里两种写法都有，界面上统一成一句人话。 */
     private const val APACHE = "Apache License 2.0"
+
+    /** 本项目原始署名与许可证口径（由数据层统一持有，供开源许可页低调渲染）。 */
+    const val projectAttribution: String =
+        "Original project by TvTjiesen · github.com/TvTjiesen/wanzai-hyperos ($APACHE · NOTICE)"
 
     val dependencies: List<Credit>
         get() = listOf(

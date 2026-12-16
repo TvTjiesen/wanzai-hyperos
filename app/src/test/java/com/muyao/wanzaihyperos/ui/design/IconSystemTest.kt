@@ -53,10 +53,10 @@ class IconSystemTest {
      *  分域清缓存加进来，`Eye` / `Sun` 同日随「动画与辅助显示」页加进来，`Contrast` / `Glass` 稍后随外观页加进来）：
      *  枚举条目数变了就要同步改清单。 */
     @Test
-    fun `图标清单是 18 枚`() {
+    fun `图标清单是 21 枚`() {
         assertEquals(
             "SettingIcon 条目数变了 —— 清单在 docs/B4-13-ICON-INVENTORY.md，改了枚举就同步改表",
-            18,
+            21,
             SettingIcon.entries.size,
         )
     }

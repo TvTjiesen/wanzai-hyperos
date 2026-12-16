@@ -62,7 +62,10 @@ class HomeMorphState {
 
     internal fun reportBallTarget(bounds: Rect?) {
         if (bounds == null || !bounds.left.isFinite() || !bounds.top.isFinite() || bounds.width <= 0f || bounds.height <= 0f) return
-        ballTargetBounds = bounds
+        // Lock the first settled resting slot per flight so page scroll/re-layout never yanks the ball mid-air.
+        if (ballTargetBounds == null) {
+            ballTargetBounds = bounds
+        }
     }
 
     private fun HomeRouteOrigin?.validBallOnly(): HomeRouteOrigin? {

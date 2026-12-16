@@ -546,6 +546,7 @@ fun SecondaryScaffold(
     val statusTop = statusBarTopPadding()
     val fadeRangePx = with(density) { TOP_VEIL_SCROLL_RANGE.toPx() }.coerceAtLeast(1f)
     var nestedScrollPx by remember { mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(topBarScrim) { nestedScrollPx = 0f }
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     val nestedScrollConnection = remember(fadeRangePx) {
         object : NestedScrollConnection {
@@ -643,7 +644,7 @@ fun SecondaryScaffold(
                 },
             ) {
                 TopVeil(
-                    progress = veilProgress,
+                    progress = if (topBarScrim) veilProgress * 0.65f else veilProgress,
                     source = pageSource,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -651,7 +652,8 @@ fun SecondaryScaffold(
                             val placeable = measurable.measure(constraints)
                             layout(placeable.width, 0) { placeable.placeRelative(0, 0) }
                         },
-                    heightDp = headerHeight + 28.dp,
+                    heightDp = if (topBarScrim) headerHeight + 12.dp else headerHeight + 28.dp,
+                    maxRadiusDp = if (topBarScrim) 6.dp else null,
                 )
                 if (topBarScrim) {
                     val scrimBg = MiuixTheme.colorScheme.background
@@ -663,12 +665,12 @@ fun SecondaryScaffold(
                                 layout(placeable.width, 0) { placeable.placeRelative(0, 0) }
                             }
                             .fillMaxWidth()
-                            .height(headerHeight + 24.dp)
+                            .height(headerHeight + 8.dp)
                             .background(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    0f to scrimBg.copy(alpha = 0.94f),
-                                    0.72f to scrimBg.copy(alpha = 0.86f),
-                                    0.90f to scrimBg.copy(alpha = 0.45f),
+                                    0f to scrimBg.copy(alpha = 0.36f),
+                                    0.55f to scrimBg.copy(alpha = 0.18f),
+                                    0.85f to scrimBg.copy(alpha = 0.04f),
                                     1f to Color.Transparent,
                                 ),
                             ),
@@ -736,7 +738,7 @@ fun SecondaryScaffold(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .scrollEdgeContentFade(veilProgress, headerHeight, headerTop = statusTop)
+                        .scrollEdgeContentFade(if (topBarScrim) veilProgress * 0.35f else veilProgress, headerHeight, headerTop = statusTop)
                         .graphicsLayer {
                             val s = morphContentScaleReader()
                             scaleX = s

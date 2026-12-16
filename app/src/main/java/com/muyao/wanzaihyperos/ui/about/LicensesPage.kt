@@ -97,7 +97,14 @@ fun LicensesPage(
                     }
                 }
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = Credits.projectAttribution,
+                fontSize = Type.caption,
+                color = colors.onSurfaceVariantSummary.copy(alpha = 0.72f),
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

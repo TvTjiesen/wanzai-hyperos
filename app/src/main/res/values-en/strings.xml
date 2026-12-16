@@ -2276,4 +2276,10 @@
     <string name="i18n_onboard_0011">Redacted diagnostics and issue reporting</string>
     <string name="i18n_onboard_0012">Support Developer</string>
     <string name="i18n_onboard_0013">Free &amp; open source · Voluntary Afdian sponsorship</string>
+    <string name="i18n_onboard_0014">Attach redacted diagnostics</string>
+    <string name="i18n_onboard_0015">Preview redacted details</string>
+    <string name="i18n_onboard_0016">Copy &amp; Open GitHub Issues</string>
+    <string name="i18n_onboard_0017">Copy feedback text only (CoolApk / Chat)</string>
+    <string name="i18n_onboard_0018">SZTY Official Login</string>
+    <string name="i18n_onboard_0019">Signing in to SZTY here will log out your existing official app / device session and cannot coexist.</string>
 </resources>

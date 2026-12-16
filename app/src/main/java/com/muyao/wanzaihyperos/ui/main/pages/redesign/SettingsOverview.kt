@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.main.pages.redesign
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,6 +147,7 @@ fun SettingsOverviewRow(
     onClick: (() -> Unit)? = null,
     trailingChevron: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    badgeGradient: Pair<Color, Color>? = null,
 ) {
     val colors = GlasmioTheme.colors
     val largeText = LocalDensity.current.fontScale >= 1.2f
@@ -163,10 +165,30 @@ fun SettingsOverviewRow(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(30.dp).background(tint.copy(alpha = 0.10f), GlasmioTheme.shapes.small),
-                contentAlignment = Alignment.Center,
-            ) { SettingGlyph(icon = icon, tint = tint) }
+            if (badgeGradient != null) {
+                val badgeShape = com.kyant.capsule.ContinuousRoundedRectangle(9.5.dp)
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(badgeGradient.first, badgeGradient.second),
+                            ),
+                            badgeShape,
+                        )
+                        .border(
+                            0.6.dp,
+                            Color.White.copy(alpha = 0.28f),
+                            badgeShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) { SettingGlyph(icon = icon, tint = Color.White) }
+            } else {
+                Box(
+                    Modifier.size(30.dp).background(tint.copy(alpha = 0.10f), GlasmioTheme.shapes.small),
+                    contentAlignment = Alignment.Center,
+                ) { SettingGlyph(icon = icon, tint = tint) }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(title, style = IosTypography.body, color = colors.content)
                 subtitle?.let { Text(it, style = IosTypography.subheadline, color = colors.secondaryContent) }

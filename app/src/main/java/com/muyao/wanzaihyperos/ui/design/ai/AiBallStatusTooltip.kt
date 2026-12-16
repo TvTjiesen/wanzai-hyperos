@@ -49,6 +49,9 @@ import kotlin.math.roundToInt
 
 internal val LocalAiBallTipBounds = staticCompositionLocalOf<Rect?> { null }
 
+/** Global shared liquid-glass long-press host; any AiBall without an explicit host attaches here. */
+val LocalAiBallStatusTipHost = staticCompositionLocalOf<AiBallStatusTipHost?> { null }
+
 /**
  * A page-owned handoff for the status panel that takes over the ball's long press.
  *
@@ -69,11 +72,38 @@ class AiBallStatusTipHost {
         internal set
     var description by mutableStateOf("")
         internal set
+    internal var activeOwner: Any? = null
+
+    internal fun beginHold(owner: Any, bounds: Rect?, desc: String) {
+        activeOwner = owner
+        if (bounds != null) screenBounds = bounds
+        description = desc
+        isHeld = true
+    }
+
+    internal fun updateBounds(owner: Any, bounds: Rect?) {
+        if (activeOwner === owner) {
+            screenBounds = bounds
+        }
+    }
+
+    internal fun updateDescription(owner: Any, desc: String) {
+        if (activeOwner === owner) {
+            description = desc
+        }
+    }
+
+    internal fun endHold(owner: Any) {
+        if (activeOwner === owner) {
+            isHeld = false
+        }
+    }
 
     /** Called when the host is switched off mid-gesture (glass mode / motion switched off). */
     internal fun reset() {
         isHeld = false
         screenBounds = null
+        activeOwner = null
     }
 }
 

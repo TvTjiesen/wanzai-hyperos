@@ -148,6 +148,7 @@ import com.muyao.wanzaihyperos.ui.design.ai.HomeFeedbackSource
 import com.muyao.wanzaihyperos.ui.design.ai.HomeHeroMotion
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallResponse
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -426,14 +427,17 @@ fun HomeSectionPage(
         active = activeHome && !previewOnly && allowStatusBarIcons,
     )
     val pageActive = LocalPageActive.current
-    // ★ 第 9 轮审计必修 4：把"列表正在滚"报给玻璃层（滚动期降采样；见 `PageChrome.scrolling`）。
-    //   只报滚动状态、不动进度 —— 进度那支仍然只由在场页写。
-    val scrolling = listState.isScrollInProgress
-    androidx.compose.runtime.SideEffect { if (!previewOnly) chrome.onScroll(scrolling) }
-    // 状态球融球/拖动时，快捷按钮阵列与「此刻」卡不再逐帧重画整面玻璃：
-    // 把已画好的一帧冻进 GraphicsLayer 复用像素，视觉逐位不变，但每帧不再各采一次全屏 backdrop。
-    // 列表滚动必须立刻解冻（位置在变，缓存帧会滞后）；球静止后自动恢复动态采样。
-    val freezeStaticGlass = liquidStatusPanel && ballLiquidInteracting && !scrolling
+    // Observe scroll state via snapshotFlow instead of direct composition read so scroll start/stop
+    // never forces a full 2500-line recomposition of HomeSectionPage.
+    LaunchedEffect(listState, previewOnly) {
+        if (previewOnly) return@LaunchedEffect
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { isScrolling -> chrome.onScroll(isScrolling) }
+    }
+    val freezeStaticGlass by remember(liquidStatusPanel, ballLiquidInteracting, listState) {
+        derivedStateOf { liquidStatusPanel && ballLiquidInteracting && !listState.isScrollInProgress }
+    }
     val collapsePx = with(LocalDensity.current) { 120.dp.toPx() }
     LaunchedEffect(listState, pageActive, collapsePx, previewOnly) {
         if (!pageActive || previewOnly) return@LaunchedEffect
@@ -694,7 +698,7 @@ fun HomeSectionPage(
                     when (section) {
                         "hero" -> if (previewOnly || "hero" !in UiPrefs.hiddenHomeSections) item(key = "hero") {
                             HomeLayoutEditableBlock("hero", layoutEditing, listState) {
-                                Box(Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "hero", sectionIndex))) {
+                                Box(Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "hero", sectionIndex))) {
                                     HomeSkyHeader(
                                         now = now,
                                         look = look,
@@ -752,7 +756,7 @@ fun HomeSectionPage(
                                 HomeQuickActions(
                                     backdrop = skyBackdrop, compact = compact,
                                     actions = (layoutEditing?.settings?.customization?.homeQuickActions ?: LocalThemeCustomization.current.homeQuickActions),
-                                    modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "quick-actions", sectionIndex)).homeFreezeWhile(freezeStaticGlass),
+                                    modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "quick-actions", sectionIndex)).homeFreezeWhile(freezeStaticGlass),
                                     onOpenTimetable = if (previewOnly) ({}) else onOpenTimetable,
                                     onOpenJw = if (previewOnly) ({}) else onOpenJw,
                                     onOpenMessages = if (previewOnly) ({}) else onOpenMessages,
@@ -771,7 +775,7 @@ fun HomeSectionPage(
                         }
                         "todos" -> if (previewOnly || ("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) item(key = "todos") {
                             HomeLayoutEditableBlock("todos", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     TodoSummaryCard(state = todoState,
                                         fetching = todoState is ListState.FirstLoad && inFlight > 0,
                                         onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
@@ -781,7 +785,7 @@ fun HomeSectionPage(
                         }
                         "rollcall" -> if (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections)) item(key = "rollcall") {
                             HomeLayoutEditableBlock("rollcall", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RollcallSection(open = openRollcall,
                                         onOpen = { if (!previewOnly) { morphState?.prepare("rollcall"); onOpenRollcall() } },
                                         narrow = false,
@@ -791,7 +795,7 @@ fun HomeSectionPage(
                         }
                         "szty" -> if (previewOnly || ("szty" in UiPrefs.homeModules && "szty" !in UiPrefs.hiddenHomeSections)) item(key = "szty") {
                             HomeLayoutEditableBlock("szty", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "szty", sectionIndex)).homeMorphSource("szty", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "szty", sectionIndex)).homeMorphSource("szty", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RunSummaryCard(state = sztyState, fetching = sztyState is ListState.FirstLoad && inFlight > 0,
                                         onClick = { if (!previewOnly) { morphState?.prepare("szty"); onOpenSzty() } }, narrow = false,
                                     )
@@ -800,7 +804,7 @@ fun HomeSectionPage(
                         }
                         "timeline" -> if (previewOnly || ("timeline" !in UiPrefs.hiddenHomeSections && "courses" in UiPrefs.homeModules && !timelineHasNothingToSay)) item(key = "timeline") {
                             HomeLayoutEditableBlock("timeline", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && !previewOnly) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "timeline", sectionIndex))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "timeline", sectionIndex))) {
                                     TodayTimelineCard(slots = todaySlots, week = week, now = now, times = times,
                                         loading = loading, failure = shownFailure,
                                         onOpenTimetable = if (previewOnly) ({}) else onOpenTimetable,

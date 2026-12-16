@@ -2276,4 +2276,10 @@
     <string name="i18n_onboard_0011">脫敏裝置資訊與問題提交</string>
     <string name="i18n_onboard_0012">支持開發者</string>
     <string name="i18n_onboard_0013">開源免費 · 自願贊助（愛發電）</string>
+    <string name="i18n_onboard_0014">附加脫敏環境資訊</string>
+    <string name="i18n_onboard_0015">查看附帶的脫敏資訊</string>
+    <string name="i18n_onboard_0016">複製並前往 GitHub Issues</string>
+    <string name="i18n_onboard_0017">僅複製回饋文字（發酷安 / 群組）</string>
+    <string name="i18n_onboard_0018">數智體育官方登入</string>
+    <string name="i18n_onboard_0019">目前版本登入數智體育會將原裝置 / 官方用戶端的登入狀態頂掉，無法共存。</string>
 </resources>

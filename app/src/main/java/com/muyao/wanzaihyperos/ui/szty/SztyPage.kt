@@ -120,6 +120,8 @@ fun SztyPage(
     var tokenInput by remember { mutableStateOf("") }
     var userIdInput by remember { mutableStateOf("") }
     var inputError by remember { mutableStateOf<String?>(null) }
+    var showWebLogin by remember { mutableStateOf(false) }
+    var showManualFallback by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val context = LocalContext.current
@@ -205,16 +207,22 @@ fun SztyPage(
                     )
                 }
                 if (!hasCredential) {
-                    item(key = "gate-intro") {
-                        HintText(
-                            AppI18n.s(R.string.i18n_szty_0008),
-                        )
+                    item(key = "gate-intro") { HintText(AppI18n.s(R.string.i18n_szty_0008)) }
+                    item(key = "gate-notice") { SecNotice(AppI18n.s(R.string.i18n_szty_0009)) }
+                    item(key = "gate-official-login") {
+                        Column(verticalArrangement = Arrangement.spacedBy(Dims.normal)) {
+                            HintText(AppI18n.s(R.string.i18n_szty_0009))
+                            val officialLoginLabel = "登录数智体育（官方网页认证）"
+                            Button(onClick = { showWebLogin = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(officialLoginLabel)
+                            }
+                            val manualLabel = "手动粘贴 token 与 userId（高级兜底）"
+                            Text(manualLabel, color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.fillMaxWidth().clickable { showManualFallback = !showManualFallback }
+                                    .padding(vertical = Dims.normal))
+                        }
                     }
-                    item(key = "gate-notice") {
-                        SecNotice(
-                            AppI18n.s(R.string.i18n_szty_0009),
-                        )
-                    }
+                    if (showManualFallback) {
                     inputError?.let { msg ->
                         item(key = "gate-error") { ResultBanner(message = msg, ok = false) }
                     }
@@ -286,6 +294,7 @@ fun SztyPage(
                             AppI18n.s(R.string.i18n_szty_0017),
                         )
                     }
+                    }
                 } else {
                     sztyContent(
                         state = state,
@@ -299,6 +308,19 @@ fun SztyPage(
                 }
             }
         }
+    }
+    if (showWebLogin) {
+        SztyWebLoginOverlay(
+            onSuccess = { token, userId ->
+                session.save(token, userId, System.currentTimeMillis())
+                showWebLogin = false
+                hasCredential = true
+                tokenInput = ""
+                userIdInput = ""
+                inputError = null
+            },
+            onClose = { showWebLogin = false },
+        )
     }
 }
 

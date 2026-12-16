@@ -298,16 +298,7 @@ fun NotifySectionPage(
         }
     }
 
-    // 副行只显示当前通知来源最近成功取数的时间。
-    val heroClock: String = (if (noticeSource == NOTICE_SOURCE_DAILY) noticeState else lectureState)
-        .let { (it as? ListState.Content)?.meta?.updatedAtMillis }
-        ?.let { millis ->
-        java.time.Instant.ofEpochMilli(millis)
-            .atZone(java.time.ZoneId.systemDefault())
-            .toLocalTime()
-            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    }.orEmpty()
-    val heroSubtitle = heroClock
+    val heroSubtitle = ""
 
     // 下拉只更新当前分类，通知保留已加载窗口，内容原地不动。
     // ⚠️ contentPadding 只影响下拉指示器的位置，不给内容加 padding ——
@@ -341,6 +332,7 @@ fun NotifySectionPage(
                     state = ballState, diameter = AiBall.DIAMETER_PAGE, hitSlop = AiBall.INLINE_SLOP,
                     stateDescription = sourceLabel + "。" + sourceDescription,
                     presentation = com.muyao.wanzaihyperos.ui.design.ai.AiBallPresentation.Home,
+                    onDoubleTap = ::refreshCurrent,
                     work = com.muyao.wanzaihyperos.ui.design.ai.AiBallWork(
                         phase = when {
                             sourceError -> com.muyao.wanzaihyperos.ui.design.ai.AiBallWorkPhase.Error
@@ -979,7 +971,7 @@ private fun StatusError(
 @Composable
 private fun ListFreshness(meta: ListMeta, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        com.muyao.wanzaihyperos.ui.design.RefreshStatusCapsule(meta, notifyFreshnessLabel(meta))
+        // 更新时间提示已移除，刷新状态统一由顶栏小球驱动（双击小球刷新）。
         meta.lastRefreshError?.let { error ->
             StatusError(AppI18n.s(R.string.i18n_main_0280), error.userText, AppI18n.s(R.string.i18n_main_0281), onRetry)
         }

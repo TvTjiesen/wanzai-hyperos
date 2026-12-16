@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0 | Original work by TvTjiesen (https://github.com/TvTjiesen/wanzai-hyperos) — retain attribution on reuse.
 package com.muyao.wanzaihyperos
 
 import com.muyao.wanzaihyperos.ui.cjh52.GrowthPage
@@ -13,6 +14,8 @@ import com.muyao.wanzaihyperos.ui.web.Cjh52WarmUpGate
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallNoticeHost
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallNoticeState
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallNoticeTone
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -557,13 +560,39 @@ fun WanzaiApp(
         val morphNavTracker = remember(homeMorph) {
             com.muyao.wanzaihyperos.nav.MorphNavTracker(homeMorph) { backStack.lastOrNull() }
         }
+        val globalBallLiquidEnabled = motion.glassIsTranslucent && motion.canMove &&
+            UiPrefs.glassMode != "off"
+        val globalBallTipHost = remember { com.muyao.wanzaihyperos.ui.design.ai.AiBallStatusTipHost() }
+        val globalBallMorphAnimating = remember { mutableStateOf(false) }
+        val globalBallShaderPrograms = remember { mutableStateOf<io.github.neoruaa.glasmio.glass.LiquidMenuShaderPrograms?>(null) }
+        val globalBallBackdrop = io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop()
+        LaunchedEffect(globalBallLiquidEnabled) {
+            if (!globalBallLiquidEnabled) {
+                globalBallTipHost.reset()
+                globalBallShaderPrograms.value = null
+            } else if (globalBallShaderPrograms.value == null) {
+                kotlinx.coroutines.delay(1200)
+                if (globalBallLiquidEnabled && globalBallShaderPrograms.value == null) {
+                    globalBallShaderPrograms.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        io.github.neoruaa.glasmio.glass.LiquidMenuShaderPrograms()
+                    }
+                }
+            }
+        }
+        val globalBallRecording = globalBallLiquidEnabled && (globalBallTipHost.isHeld || globalBallMorphAnimating.value)
         androidx.compose.runtime.CompositionLocalProvider(
             com.muyao.wanzaihyperos.ui.design.LocalContainerStyle provides containerStyle,
             com.muyao.wanzaihyperos.ui.design.LocalAppFeedback provides feedback,
             com.muyao.wanzaihyperos.ui.search.LocalSearchMotion provides searchMotion,
             com.muyao.wanzaihyperos.nav.LocalMorphNavTracker provides morphNavTracker,
+            com.muyao.wanzaihyperos.ui.design.ai.LocalAiBallStatusTipHost provides if (globalBallLiquidEnabled) globalBallTipHost else null,
         ) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (globalBallRecording) Modifier.layerBackdrop(globalBallBackdrop) else Modifier),
+            ) {
             com.muyao.wanzaihyperos.ui.search.SearchSourceContent(searchMotion) {
             NavDisplay(
                 modifier = Modifier.onGloballyPositioned { coordinates ->
@@ -627,6 +656,9 @@ fun WanzaiApp(
                                 UiPrefs.applyRecommendedGlass(mode, quality)
                                 com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
                                 com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
+                            },
+                            onToggleScrollSpring = { enabled ->
+                                UiPrefs.saveScrollSpringEnabled(enabled)
                             },
                             onOpenAccountSetup = { target ->
                                 UiPrefs.saveOnboardingSeen(true)
@@ -890,6 +922,9 @@ fun WanzaiApp(
                         com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
                         com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
                     },
+                    onToggleScrollSpring = { enabled ->
+                        UiPrefs.saveScrollSpringEnabled(enabled)
+                    },
                     onOpenAccountSetup = { target ->
                         when (target) {
                             com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS -> backStack.add(Route.AccountSources)
@@ -928,11 +963,11 @@ fun WanzaiApp(
                             versionName = BuildConfig.VERSION_NAME,
                             versionCode = BuildConfig.VERSION_CODE.toLong(),
                             buildType = BuildConfig.BUILD_TYPE,
-                            manufacturer = hw.manufacturer,
-                            model = hw.model,
+                            manufacturer = "",
+                            model = hw.displayDeviceName,
                             androidRelease = hw.androidRelease,
                             apiLevel = hw.sdkInt,
-                            soc = hw.socModel.ifBlank { "unknown" },
+                            soc = hw.displaySocName,
                             screenDensity = dm.density,
                             densityBucket = bucket,
                             glassMode = UiPrefs.glassMode,
@@ -1347,6 +1382,7 @@ fun WanzaiApp(
                 homeMorph = homeMorph,
                 isRollcallTop = activeRoute is Route.Rollcall,
                 canMove = motion.canMove,
+                hostOriginInWindow = { navHostOriginInWindow.value },
             )
             com.muyao.wanzaihyperos.ui.search.SearchMotionHost(searchMotion) { ready, bar, close, select ->
                 SearchPage(
@@ -1402,6 +1438,15 @@ fun WanzaiApp(
             }
             AiBallNoticeHost(state = aiBallNotice)
             }
+            if (globalBallLiquidEnabled) {
+                com.muyao.wanzaihyperos.ui.design.ai.AiBallLiquidStatusOverlay(
+                    host = globalBallTipHost,
+                    backdrop = globalBallBackdrop,
+                    shaderPrograms = globalBallShaderPrograms,
+                    morphAnimating = globalBallMorphAnimating,
+                )
+            }
+            }
         }
     }
 }
@@ -1411,21 +1456,25 @@ private fun RollcallFlyingBallOverlay(
     homeMorph: com.muyao.wanzaihyperos.nav.HomeMorphState,
     isRollcallTop: Boolean,
     canMove: Boolean,
+    hostOriginInWindow: () -> Offset?,
 ) {
     if (!canMove) return
-    val origin = homeMorph.ballOrigin?.bounds ?: return
-    if (origin.width <= 0f || origin.height <= 0f) return
+    val rawOrigin = homeMorph.ballOrigin?.bounds ?: return
+    if (rawOrigin.width <= 0f || rawOrigin.height <= 0f) return
     if (!homeMorph.ballFlightInProgress && !isRollcallTop) return
+    val hostOrigin = hostOriginInWindow() ?: Offset.Zero
+    val origin = rawOrigin.translate(-hostOrigin.x, -hostOrigin.y)
     val target = homeMorph.ballTargetBounds?.takeIf { it.width > 0f && it.height > 0f && it.bottom > 0f }
     val originDiameter = minOf(origin.width, origin.height)
-    LaunchedEffect(origin, target != null, isRollcallTop) {
+    LaunchedEffect(rawOrigin, isRollcallTop) {
         if (isRollcallTop) {
             homeMorph.setBallReturning(false)
-            if (target == null) {
+            if (homeMorph.ballTargetBounds == null) {
                 homeMorph.ballFlightAnim.snapTo(0f)
-                return@LaunchedEffect
-            }
-            if (homeMorph.ballFlightAnim.value <= 0.001f) {
+                androidx.compose.runtime.snapshotFlow { homeMorph.ballTargetBounds }
+                    .filterNotNull()
+                    .first { it.width > 0f && it.height > 0f && it.bottom > 0f }
+            } else if (homeMorph.ballFlightAnim.value <= 0.001f) {
                 homeMorph.ballFlightAnim.snapTo(0f)
             }
             homeMorph.ballFlightAnim.animateTo(
@@ -1438,8 +1487,6 @@ private fun RollcallFlyingBallOverlay(
         } else {
             homeMorph.setBallReturning(true)
             try {
-                // Interruptible graceful curved glide back into Home's orb socket; Home's static orb
-                // stays hidden until finishBallReturn() runs after landing completes.
                 homeMorph.ballFlightAnim.animateTo(
                     0f,
                     androidx.compose.animation.core.spring(
@@ -1448,9 +1495,7 @@ private fun RollcallFlyingBallOverlay(
                     ),
                 )
             } finally {
-                if (homeMorph.ballFlightAnim.value <= 0.02f) {
-                    homeMorph.finishBallReturn()
-                }
+                homeMorph.finishBallReturn()
             }
         }
     }
@@ -1466,13 +1511,11 @@ private fun RollcallFlyingBallOverlay(
                     alpha = if (flying) 1f else 0f
                     if (!flying) return@graphicsLayer
                     val dst = target ?: origin
-                    val arcLift = -kotlin.math.sin(p * kotlin.math.PI.toFloat()) * 22.dp.toPx()
+                    val arcLift = -kotlin.math.sin(p * kotlin.math.PI.toFloat()) * 18.dp.toPx()
                     val cx = androidx.compose.ui.util.lerp(origin.center.x, dst.center.x, p)
                     val cy = androidx.compose.ui.util.lerp(origin.center.y, dst.center.y, p) + arcLift
                     translationX = cx - size.width * 0.5f
                     translationY = cy - size.height * 0.5f
-                    // Overlay Box is 64.dp (exact 1:1 match with RollcallStationPage's 64.dp slot),
-                    // so endScale is strictly 1.0f with zero mid-flight overshoot or landing snap.
                     val startScale = (originDiameter / size.width.coerceAtLeast(1f)).coerceIn(0.65f, 1.8f)
                     val s = androidx.compose.ui.util.lerp(startScale, 1f, p)
                     scaleX = s

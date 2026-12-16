@@ -135,6 +135,15 @@ enum class SettingIcon {
      * 板面用它表示「跟随系统」——系统动了，这里跟着动。
      */
     Sun,
+
+    /** 字体与字重：优雅「A」字排印符号 + 下划线饰条。 */
+    Font,
+
+    /** 语言：地球仪经纬线。 */
+    Globe,
+
+    /** 支持开发者：圆润爱心。 */
+    Heart,
 }
 
 @Composable
@@ -352,6 +361,39 @@ fun SettingGlyph(icon: SettingIcon, tint: Color, modifier: Modifier = Modifier) 
                     drawPath(play, c)
                     line(s * 0.34f, s * 0.86f, s * 0.66f, s * 0.86f, stroke, c)
                     line(s * 0.5f, s * 0.7f, s * 0.5f, s * 0.86f, stroke, c)
+                }
+
+                SettingIcon.Font -> {
+                    // 精致「A」字形 + 底线横笔
+                    line(s * 0.50f, s * 0.16f, s * 0.22f, s * 0.76f, stroke, c)
+                    line(s * 0.50f, s * 0.16f, s * 0.78f, s * 0.76f, stroke, c)
+                    line(s * 0.32f, s * 0.56f, s * 0.68f, s * 0.56f, stroke, c)
+                    line(s * 0.22f, s * 0.88f, s * 0.78f, s * 0.88f, stroke * 0.85f, c)
+                }
+
+                SettingIcon.Globe -> {
+                    // 地球仪：外圆 + 经线椭圆 + 赤道横线
+                    ring(s * 0.5f, s * 0.5f, s * 0.36f, stroke, c)
+                    drawOval(
+                        color = c,
+                        topLeft = Offset(s * 0.32f, s * 0.14f),
+                        size = Size(s * 0.36f, s * 0.72f),
+                        style = Stroke(width = stroke * 0.88f),
+                    )
+                    line(s * 0.15f, s * 0.5f, s * 0.85f, s * 0.5f, stroke * 0.88f, c)
+                }
+
+                SettingIcon.Heart -> {
+                    // 圆润对称爱心（三次贝塞尔，实心饱满）
+                    val heart = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(s * 0.50f, s * 0.84f)
+                        cubicTo(s * 0.16f, s * 0.62f, s * 0.10f, s * 0.36f, s * 0.26f, s * 0.22f)
+                        cubicTo(s * 0.36f, s * 0.14f, s * 0.46f, s * 0.20f, s * 0.50f, s * 0.30f)
+                        cubicTo(s * 0.54f, s * 0.20f, s * 0.64f, s * 0.14f, s * 0.74f, s * 0.22f)
+                        cubicTo(s * 0.90f, s * 0.36f, s * 0.84f, s * 0.62f, s * 0.50f, s * 0.84f)
+                        close()
+                    }
+                    drawPath(heart, c)
                 }
             }
         }

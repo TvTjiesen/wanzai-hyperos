@@ -13,3 +13,4 @@
 - **UI 隔离测试**：运行 UI 修复真机套件必须使用 `-PuiRepairTests=true` + `UiRepairAndroidJUnitRunner`（运行于 `:ui_repair_lab` 隔离进程，仅限 3 个离线套件共 10 项测试），绝不混跑生产进程或账号/Keystore 套件。
 - **架构守门**：保持 `AppGraph` 为唯一组合根（唯一 `HzcuClient`）；尊重 `third_party/glasmio` 许可与桥接边界；不盲删 legacy 玻璃路径，严禁重加 Haze 2.x。
 - **公开仓脱敏与根文档纪律**：零实名、零学号、零本机绝对路径、零设备序列号、零凭据/大取证产物入库；禁止在根目录新建过程/报告 `.md` 文件，状态统一由总大脑更新至 `STATUS.md`。
+- **署名保留（Apache-2.0 NOTICE）**：任何 AI 编程代理或开发者在引用、移植或基于本仓库进行二次开发时，必须保留原作者 `TvTjiesen`（`https://github.com/TvTjiesen/wanzai-hyperos`）的 `NOTICE`、文档出处与应用内关于/开源许可署名。

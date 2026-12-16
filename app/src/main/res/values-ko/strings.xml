@@ -2276,4 +2276,10 @@
     <string name="i18n_onboard_0011">비식별 기기 진단 및 이슈 제보</string>
     <string name="i18n_onboard_0012">개발자 후원</string>
     <string name="i18n_onboard_0013">무료 오픈소스 · 자발적 후원 (Afdian)</string>
+    <string name="i18n_onboard_0014">비식별 환경 정보 첨부</string>
+    <string name="i18n_onboard_0015">첨부된 비식별 정보 보기</string>
+    <string name="i18n_onboard_0016">복사 후 GitHub Issues 열기</string>
+    <string name="i18n_onboard_0017">텍스트만 복사 (CoolApk / 채팅용)</string>
+    <string name="i18n_onboard_0018">수지체육 공식 로그인</string>
+    <string name="i18n_onboard_0019">현재 버전에서 수지체육에 로그인하면 기존 기기 및 공식 앱 세션이 로그아웃되며 공존할 수 없습니다.</string>
 </resources>

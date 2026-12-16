@@ -261,12 +261,15 @@ fun SettingsSectionPage(
             Column(Modifier.springListEntrance(entrance, "personal-preferences"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsGroupTitle(AppI18n.s(R.string.i18n_data_0070))
                 GlasmioGroupedList {
-                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_data_0069),
-                        onClick = onOpenAppearance, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0120),
-                        onClick = onOpenFont, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0221),
-                        onClick = onOpenLanguage, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.ok, title = AppI18n.s(R.string.i18n_data_0069),
+                        onClick = onOpenAppearance, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.appearance)
+                    SettingsOverviewRow(icon = SettingIcon.Font, tint = Tone.warn, title = AppI18n.s(R.string.i18n_main_0120),
+                        onClick = onOpenFont, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.font)
+                    SettingsOverviewRow(icon = SettingIcon.Globe, tint = Tone.ok, title = AppI18n.s(R.string.i18n_main_0221),
+                        onClick = onOpenLanguage, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.language)
                 }
             }
         }
@@ -275,14 +278,17 @@ fun SettingsSectionPage(
                 SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0337))
                 GlasmioGroupedList {
                     SettingsOverviewRow(icon = SettingIcon.Timetable, tint = Tone.ok, title = AppI18n.s(R.string.i18n_data_0034),
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.timetable,
                         trailing = { PillSwitch(checked = uiState.timetableGrid, label = AppI18n.s(R.string.i18n_data_0034)) {
                             uiState.timetableGrid = !uiState.timetableGrid
                             UiPrefs.saveTimetableGrid(uiState.timetableGrid)
                         } })
-                    SettingsOverviewRow(icon = SettingIcon.Clock, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0338),
-                        onClick = onOpenPeriods, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.Alarm, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_data_rem_0006),
-                        subtitle = reminderSubtitle(context), onClick = onOpenReminders, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Clock, tint = Tone.warn, title = AppI18n.s(R.string.i18n_main_0338),
+                        onClick = onOpenPeriods, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.periods)
+                    SettingsOverviewRow(icon = SettingIcon.Alarm, tint = Tone.warn, title = AppI18n.s(R.string.i18n_data_rem_0006),
+                        subtitle = reminderSubtitle(context), onClick = onOpenReminders, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.reminders)
                 }
             }
         }
@@ -290,14 +296,18 @@ fun SettingsSectionPage(
             Column(Modifier.springListEntrance(entrance, "settings-more"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0339))
                 GlasmioGroupedList {
-                    SettingsOverviewRow(icon = SettingIcon.Info, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0300),
-                        onClick = onOpenPreferences, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.Doc, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_onboard_0010),
-                        subtitle = AppI18n.s(R.string.i18n_onboard_0011), onClick = onOpenFeedback, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.Badge, tint = Tone.ok, title = AppI18n.s(R.string.i18n_onboard_0012),
-                        subtitle = AppI18n.s(R.string.i18n_onboard_0013), onClick = onOpenDonate, trailingChevron = true)
-                    SettingsOverviewRow(icon = SettingIcon.School, tint = Tone.quiet, title = AppI18n.s(R.string.i18n_main_0340),
-                        subtitle = AppI18n.f(R.string.i18n_main_0341, BuildConfig.VERSION_NAME), onClick = onOpenAbout, trailingChevron = true)
+                    SettingsOverviewRow(icon = SettingIcon.Sun, tint = Tone.ok, title = AppI18n.s(R.string.i18n_main_0300),
+                        onClick = onOpenPreferences, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.preferences)
+                    SettingsOverviewRow(icon = SettingIcon.Doc, tint = Tone.ok, title = AppI18n.s(R.string.i18n_onboard_0010),
+                        subtitle = AppI18n.s(R.string.i18n_onboard_0011), onClick = onOpenFeedback, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.feedback)
+                    SettingsOverviewRow(icon = SettingIcon.Heart, tint = Tone.warn, title = AppI18n.s(R.string.i18n_onboard_0012),
+                        subtitle = AppI18n.s(R.string.i18n_onboard_0013), onClick = onOpenDonate, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.donate)
+                    SettingsOverviewRow(icon = SettingIcon.School, tint = Tone.ok, title = AppI18n.s(R.string.i18n_main_0340),
+                        subtitle = AppI18n.f(R.string.i18n_main_0341, BuildConfig.VERSION_NAME), onClick = onOpenAbout, trailingChevron = true,
+                        badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.about)
                 }
             }
         }

@@ -117,15 +117,20 @@ fun AiBall(
      * screen bounds and hold state instead of opening the local `Popup`; null keeps the old path.
      */
     statusTipHost: AiBallStatusTipHost? = null,
+    /** Optional double-tap callback (e.g. Messages page refresh driven by the ball). */
+    onDoubleTap: (() -> Unit)? = null,
     /** Only the actual Home hero opts into buoyancy and shares its pixel offset/contact with its header. */
     onMotion: ((Offset, Float) -> Unit)? = null,
 ) {
     val motion = rememberMotion()
+    val ballHaptics = com.muyao.wanzaihyperos.ui.design.rememberHaptics()
+    val effectiveTipHost = statusTipHost ?: LocalAiBallStatusTipHost.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pageActive = LocalPageActive.current
     val density = LocalDensity.current
     val view = LocalView.current
     val latestMotionReporter = rememberUpdatedState(onMotion)
+    val latestOnDoubleTap = rememberUpdatedState(onDoubleTap)
 
     val arrival = rememberArrivalState(state)
     val shown = if (announceArrival) arrival else state
@@ -217,20 +222,25 @@ fun AiBall(
             }
         }
     }
-    // The page-owned host is the only extra writer. It must see the release on the same frame as
-    // the scene so the native morph can reverse mid-flight instead of waiting for the spring tail.
-    LaunchedEffect(statusTipHost, enabled) {
-        val host = statusTipHost ?: return@LaunchedEffect
-        host.isHeld = false
+    // The page-owned or global liquid host sees hold rising/falling edges immediately while
+    // scoping ownership to this ball so sibling balls never clobber an active hold.
+    LaunchedEffect(effectiveTipHost, enabled) {
+        val host = effectiveTipHost ?: return@LaunchedEffect
+        host.endHold(captureOwner)
         if (!enabled) return@LaunchedEffect
-        snapshotFlow { interaction.action == AiBallAction.HOLD }.collect { held -> host.isHeld = held }
+        snapshotFlow { interaction.action == AiBallAction.HOLD }.collect { held ->
+            if (held) {
+                host.beginHold(captureOwner, aiBallSourceScreenBounds(view, ballCoordinates), description)
+            } else {
+                host.endHold(captureOwner)
+            }
+        }
     }
-    LaunchedEffect(statusTipHost, description) {
-        statusTipHost?.description = description
+    LaunchedEffect(effectiveTipHost, description) {
+        effectiveTipHost?.updateDescription(captureOwner, description)
     }
-    // A disposed hero must not leave the page-owned panel alive with a stale hold.
-    DisposableEffect(statusTipHost) {
-        onDispose { statusTipHost?.isHeld = false }
+    DisposableEffect(effectiveTipHost) {
+        onDispose { effectiveTipHost?.endHold(captureOwner) }
     }
     // The page-owned panel replaces the local Popup only once it has a real source rect. Reading
     // the bounds here (only while a tip is eligible) keeps scrolling from recomposing the ball.
@@ -360,6 +370,7 @@ fun AiBall(
             .size(diameter + hitSlop * 2)
             .pointerInput(enabled, motion.canMove, diameter, hitSlop) {
                 if (!enabled) return@pointerInput
+                var lastTapUptimeMs = 0L
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Main)
                     val half = size.width / 2f
@@ -413,6 +424,17 @@ fun AiBall(
                             released = true
                             observe(tap.position)
                             if (motion.canMove) interaction = interaction.tap(tap.uptimeMillis, tap.position.x, tap.position.y, viewConfiguration.touchSlop * 2)
+                            val doubleTapCb = latestOnDoubleTap.value
+                            if (doubleTapCb != null) {
+                                val delta = tap.uptimeMillis - lastTapUptimeMs
+                                if (lastTapUptimeMs > 0L && delta in 1L..viewConfiguration.doubleTapTimeoutMillis) {
+                                    lastTapUptimeMs = 0L
+                                    ballHaptics.commit()
+                                    doubleTapCb()
+                                } else {
+                                    lastTapUptimeMs = tap.uptimeMillis
+                                }
+                            }
                         } else if (confirmed) {
                             HorizontalDragZones.claimPointer(down.id.value, captureOwner)
                             held = true; autoDismissStatus = false; tipVisible = true
@@ -467,12 +489,13 @@ fun AiBall(
         val tipBounds = ballCoordinates?.takeIf { it.isAttached }?.boundsInWindow()
         CompositionLocalProvider(LocalAiBallTipBounds provides tipBounds) {
             if (enabled) {
+                val handledByLiquid = effectiveTipHost != null &&
+                    effectiveTipHost.activeOwner === captureOwner &&
+                    effectiveTipHost.screenBounds != null
                 if (statusTipScene == null) {
-                    if (tipVisible && statusTipHost?.screenBounds == null) AiBallStatusTooltip(description) { tipAlpha.value }
+                    if (tipVisible && !handledByLiquid) AiBallStatusTooltip(description) { tipAlpha.value }
                 } else if (sceneTipVisible) {
-                    // The page-owned liquid panel replaces this lightweight Popup when it is ready;
-                    // bounds unavailable mid-layout still fall back to the proven solid tooltip.
-                    if (statusTipHost?.screenBounds == null) AiBallStatusTooltip(description) { statusTipScene.progress }
+                    if (!handledByLiquid) AiBallStatusTooltip(description) { statusTipScene.progress }
                 }
             }
         }
@@ -498,7 +521,7 @@ fun AiBall(
                 }
                 .onGloballyPositioned { ballCoordinates = it
                     val coordinates = it
-                    statusTipHost?.let { host -> host.screenBounds = aiBallSourceScreenBounds(view, coordinates) }
+                    effectiveTipHost?.updateBounds(captureOwner, aiBallSourceScreenBounds(view, coordinates))
                 }
                 .then(
                     if (castShadow) {

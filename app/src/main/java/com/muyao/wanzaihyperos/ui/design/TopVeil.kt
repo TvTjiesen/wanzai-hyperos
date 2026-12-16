@@ -33,10 +33,12 @@ fun TopVeil(
     modifier: Modifier = Modifier,
     heightDp: Dp = Dims.barHeight + VEIL_TAIL,
     applyDeadZone: Boolean = false,
+    maxRadiusDp: Dp? = null,
 ) {
     val settled = rememberSampleSettled(source)
     val rawBlur = LocalThemeCustomization.current.topBlur
-    val radius = (if (rawBlur <= 0) 14 else rawBlur).toFloat() * .55f
+    val computedRadius = (if (rawBlur <= 0) 14 else rawBlur).toFloat() * .55f
+    val radius = maxRadiusDp?.let { minOf(computedRadius, it.value) } ?: computedRadius
     val alpha = if (applyDeadZone) AppColors.veilAlpha(progress) else progress.coerceIn(0f, 1f)
     if (radius <= 0f || alpha <= 0f || !settled) return
     if (source == null || !backdropIsLive(source)) return

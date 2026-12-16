@@ -2276,4 +2276,10 @@
     <string name="i18n_onboard_0011">匿名化診断情報と不具合報告</string>
     <string name="i18n_onboard_0012">開発者を支援</string>
     <string name="i18n_onboard_0013">無料・オープンソース · 任意の支援 (Afdian)</string>
+    <string name="i18n_onboard_0014">匿名化環境情報を添付</string>
+    <string name="i18n_onboard_0015">添付される匿名化情報を確認</string>
+    <string name="i18n_onboard_0016">コピーして GitHub Issues を開く</string>
+    <string name="i18n_onboard_0017">テキストのみコピー（CoolApk / チャット用）</string>
+    <string name="i18n_onboard_0018">数智体育 公式ログイン</string>
+    <string name="i18n_onboard_0019">このバージョンで数智体育にログインすると、他の端末や公式アプリのセッションが切断され共存できません。</string>
 </resources>

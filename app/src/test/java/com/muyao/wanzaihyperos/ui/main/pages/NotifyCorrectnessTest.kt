@@ -69,7 +69,8 @@ class NotifyCorrectnessTest {
     @Test fun notificationHeroSubtitleIsOnlyTheSourceClock() {
         val src = page()
         assertFalse("通知页不得读取 unread 状态", src.contains("graph.unread"))
-        assertTrue("副行必须直接使用来源更新时间", "val heroSubtitle = heroClock" in src)
+        assertTrue("副行不再放置更新时间文本，改由顶栏小球驱动", "val heroSubtitle = \"\"" in src)
+        assertTrue("消息页刷新改由双击小球触发", "onDoubleTap = ::refreshCurrent" in src)
         assertTrue("通知页不应请求 unread", !src.contains("graph.unread.refresh"))
     }
 

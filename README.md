@@ -76,4 +76,4 @@ tools/gen_ai_ball_glyphs.py   AI 小球字形生成器（单元测试会读取�
   AndroidLiquidGlass / Backdrop / Capsule / Shapes、AndroidX、Reorderable、Miuix 等）。
 - 依赖库各自的许可证随其分发包提供。
 
-你可以依据 Apache License 2.0 使用、修改和分发本项目；第三方服务（学校门户、教务系统）的访问权限及使用仍须遵守其自身条款。本项目不授予这些服务的数据或账号权限。
+你可以依据 Apache License 2.0 使用、修改和分发本项目；依据 Apache-2.0 第 4(d) 条与根目录 [NOTICE](NOTICE)，任何衍生作品、二次分发或代码引用须保留原作者 **TvTjiesen**（`https://github.com/TvTjiesen/wanzai-hyperos`）的署名与出处。第三方服务（学校门户、教务系统）的访问权限及使用仍须遵守其自身条款，本项目不授予这些服务的数据或账号权限。

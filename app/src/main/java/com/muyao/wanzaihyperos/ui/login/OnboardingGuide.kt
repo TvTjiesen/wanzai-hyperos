@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0 | Original work by TvTjiesen (https://github.com/TvTjiesen/wanzai-hyperos) — retain attribution on reuse.
 package com.muyao.wanzaihyperos.ui.login
 
 import android.graphics.BitmapFactory
@@ -80,11 +81,14 @@ import com.muyao.wanzaihyperos.ui.components.WanzaiButton
 import com.muyao.wanzaihyperos.ui.design.BodyMark
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.Motion
+import com.muyao.wanzaihyperos.ui.design.PillSwitch
+import com.muyao.wanzaihyperos.ui.design.SettingBadgeColors
 import com.muyao.wanzaihyperos.ui.design.Tone
 import com.muyao.wanzaihyperos.ui.design.Type
 import com.muyao.wanzaihyperos.ui.design.pressScaleFeedback
 import com.muyao.wanzaihyperos.ui.design.rememberHaptics
 import com.muyao.wanzaihyperos.ui.design.rememberMotion
+import com.muyao.wanzaihyperos.ui.main.pages.LiquidGlassIntensityControl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -197,6 +201,7 @@ fun OnboardingGuide(
     onSelectLanguage: ((String) -> Unit)? = null,
     onOpenAccountSetup: ((OnboardingAccountTarget) -> Unit)? = null,
     onApplyGlassPreset: ((mode: String, quality: String) -> Unit)? = null,
+    onToggleScrollSpring: ((Boolean) -> Unit)? = null,
     onOpenFullTerms: (() -> Unit)? = null,
     onOpenFullPrivacy: (() -> Unit)? = null,
 ) {
@@ -211,6 +216,7 @@ fun OnboardingGuide(
     var selectedLanguage by remember { mutableStateOf(UiPrefs.appLanguage) }
     var selectedMode by remember(report) { mutableStateOf(report.recommendedGlassMode) }
     var selectedQuality by remember(report) { mutableStateOf(report.recommendedGlassQuality) }
+    var scrollSpringEnabled by remember { mutableStateOf(UiPrefs.themeCustomization.scrollSpringEnabled) }
     var presetAppliedNotice by remember { mutableStateOf(false) }
     var scanNonce by remember { mutableIntStateOf(0) }
 
@@ -391,6 +397,7 @@ fun OnboardingGuide(
                             palette = palette,
                             selectedMode = selectedMode,
                             selectedQuality = selectedQuality,
+                            scrollSpringEnabled = scrollSpringEnabled,
                             presetAppliedNotice = presetAppliedNotice,
                             scanNonce = scanNonce,
                             motionCanMove = motion.canMove,
@@ -403,6 +410,12 @@ fun OnboardingGuide(
                                 selectedQuality = quality
                                 presetAppliedNotice = false
                                 haptics.commit()
+                            },
+                            onToggleScrollSpring = { enabled ->
+                                scrollSpringEnabled = enabled
+                                UiPrefs.saveScrollSpringEnabled(enabled)
+                                onToggleScrollSpring?.invoke(enabled)
+                                if (enabled) haptics.commit() else haptics.tick()
                             },
                             onApplyRecommended = {
                                 selectedMode = report.recommendedGlassMode
@@ -430,6 +443,7 @@ fun OnboardingGuide(
                             selectedLanguage = selectedLanguage,
                             selectedMode = selectedMode,
                             selectedQuality = selectedQuality,
+                            scrollSpringEnabled = scrollSpringEnabled,
                             motionCanMove = motion.canMove,
                             onArrived = { haptics.success() },
                         )
@@ -789,11 +803,13 @@ private fun HardwareCheckStep(
     palette: OnboardingPalette,
     selectedMode: String,
     selectedQuality: String,
+    scrollSpringEnabled: Boolean,
     presetAppliedNotice: Boolean,
     scanNonce: Int,
     motionCanMove: Boolean,
     onRescan: () -> Unit,
     onSelectTier: (mode: String, quality: String) -> Unit,
+    onToggleScrollSpring: (Boolean) -> Unit,
     onApplyRecommended: () -> Unit,
     onRowTick: () -> Unit,
     onScanComplete: () -> Unit,
@@ -922,7 +938,7 @@ private fun HardwareCheckStep(
 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = if (revealPhase < 5) "实时硬件画像扫描中" else "${report.manufacturer} ${report.model}".trim().ifBlank { "当前 Android 设备" },
+                    text = if (revealPhase < 5) "实时硬件画像扫描中" else report.displayDeviceName.ifBlank { "当前 Android 设备" },
                     fontSize = Type.rowTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.title,
@@ -946,14 +962,14 @@ private fun HardwareCheckStep(
         } else {
             "未知"
         }
-        val socLabel = report.socModel.ifBlank { "未公开型号（按系统/内存估算）" }
+        val socLabel = report.displaySocName.ifBlank { "未公开型号（按系统/内存估算）" }
 
         HardwareSpecRow(
             visible = revealPhase >= 1,
             motionCanMove = motionCanMove,
             palette = palette,
             label = AppI18n.s(R.string.i18n_onboard_0006),
-            value = "${report.manufacturer} ${report.model}".trim().ifBlank { "未知型号" },
+            value = report.displayDeviceName.ifBlank { "未知型号" },
         )
         HardwareSpecRow(
             visible = revealPhase >= 2,
@@ -1052,84 +1068,286 @@ private fun HardwareCheckStep(
                 }
             }
 
-            // 3-Tier Manual Override Selector
+            // Glass mode selector and shared intensity control.
             OnboardingCard(palette) {
                 Text(
-                    text = "手动选择液态玻璃档位",
+                    text = "玻璃显示模式",
                     fontSize = Type.bodyEmphasis,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.title,
                 )
-                val tiers = listOf(
-                    Triple("液态玻璃 · 最高", "liquid" to "max", "实时 AGSL 折射与高光色散，适合 8E+ 旗舰芯片"),
-                    Triple("磨砂柔光 · 均衡", "frost" to "default", "细腻高斯磨砂通透感，兼顾质感与帧率"),
-                    Triple("关闭玻璃 · 流畅", "off" to "low", "实色轻盈表面，最低 GPU 负载与更稳续航"),
+                val modes = listOf("liquid" to "液态玻璃", "frost" to "磨砂柔光", "off" to "关闭玻璃")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    modes.forEach { (mode, label) ->
+                        val active = selectedMode == mode
+                        Box(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                                .background(if (active) palette.accent else palette.accentSoft)
+                                .clickable {
+                                    val quality = if (mode == "off") "low" else selectedQuality
+                                    onSelectTier(mode, quality)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, fontSize = Type.summary, fontWeight = FontWeight.SemiBold,
+                                color = if (active) Color.White else palette.title)
+                        }
+                    }
+                }
+                LiquidGlassIntensityControl(
+                    selectedKey = selectedQuality,
+                    reduceTransparency = selectedMode == "off",
+                    enabled = selectedMode != "off",
+                    onSelect = { quality -> onSelectTier(selectedMode, quality.key) },
                 )
-                tiers.forEach { (title, pair, desc) ->
-                    val (mode, quality) = pair
-                    val isSelected = selectedMode == mode
-                    val isRec = report.recommendedGlassMode == mode
-                    val rowBg by animateColorAsState(
-                        targetValue = if (isSelected) palette.accentSoft else Color.Transparent,
-                        animationSpec = tween(180),
-                        label = "tierBg",
+            }
+
+            // Global elastic scroll stretch animation showcase & toggle
+            ScrollSpringShowcaseCard(
+                palette = palette,
+                enabled = scrollSpringEnabled,
+                motionCanMove = motionCanMove,
+                onToggle = onToggleScrollSpring,
+                onPulseTick = onRowTick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScrollSpringShowcaseCard(
+    palette: OnboardingPalette,
+    enabled: Boolean,
+    motionCanMove: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onPulseTick: () -> Unit,
+) {
+    val elasticMix by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0f,
+        animationSpec = if (motionCanMove) {
+            spring(Motion.FEEDBACK_DAMPING, Motion.FEEDBACK_STIFFNESS)
+        } else {
+            tween(Motion.FAST_MS)
+        },
+        label = "scrollSpringElasticMix",
+    )
+    var impulseNonce by remember { mutableIntStateOf(0) }
+    var phaseRad by remember { mutableStateOf(0f) }
+    var springVelocity by remember { mutableStateOf(0f) }
+    var impulseBoost by remember { mutableStateOf(0f) }
+
+    LaunchedEffect(motionCanMove, impulseNonce) {
+        if (!motionCanMove) {
+            phaseRad = 0f
+            springVelocity = 0f
+            impulseBoost = 0f
+            return@LaunchedEffect
+        }
+        val startNs = withFrameNanos { it }
+        var lastNs = startNs
+        var boost = if (impulseNonce > 0) 1f else 0f
+        while (true) {
+            withFrameNanos { now ->
+                val dt = ((now - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.032f)
+                lastNs = now
+                val elapsed = ((now - startNs) / 1_000_000_000.0).toFloat()
+                // Smooth 3.2s organic glide cadence (pause gently at peaks like a human thumb)
+                val omega = (2.0 * kotlin.math.PI / 3.2).toFloat()
+                val rawPhase = elapsed * omega
+                phaseRad = rawPhase
+                // Derivative of sin(t) + 0.18*sin(2t) gives smooth acceleration/deceleration profile
+                val waveVel = kotlin.math.cos(rawPhase) + 0.36f * kotlin.math.cos(2f * rawPhase)
+                boost = (boost * kotlin.math.exp(-4.2f * dt)).let { if (it < 0.004f) 0f else it }
+                impulseBoost = boost
+                springVelocity = waveVel + boost * 1.45f
+            }
+        }
+    }
+
+    val previewItems = remember {
+        listOf(
+            Triple("高等数学 · 教三 204", "08:00 – 09:35 · 正在进行", SettingBadgeColors.appearance),
+            Triple("数据结构实验报告", "今日 23:59 截止 · 学在城院", SettingBadgeColors.timetable),
+            Triple("课堂签到提醒", "实时响应 · 一键扫码直达", SettingBadgeColors.reminders),
+            Triple("数智体育阳光长跑", "本周已完成 3/4 次目标", SettingBadgeColors.periods),
+        )
+    }
+
+    OnboardingCard(palette) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = AppI18n.s(R.string.i18n_main_0057),
+                    fontSize = Type.bodyEmphasis,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.title,
+                )
+                Text(
+                    text = "列表滑动时的物理弹簧惯性拖尾与回弹手感，可随时在设置中开关。",
+                    fontSize = Type.summary,
+                    lineHeight = Type.summary * 1.4f,
+                    color = palette.muted,
+                )
+            }
+            PillSwitch(
+                checked = enabled,
+                label = AppI18n.s(R.string.i18n_main_0057),
+                onToggle = { onToggle(!enabled) },
+            )
+        }
+
+        val stageShape = RoundedCornerShape(18.dp)
+        val stageBg by animateColorAsState(
+            targetValue = if (enabled) palette.accentSoft.copy(alpha = 0.55f) else palette.cardBg,
+            animationSpec = tween(220),
+            label = "scrollStageBg",
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(194.dp)
+                .clip(stageShape)
+                .background(stageBg)
+                .border(
+                    width = 1.dp,
+                    color = if (enabled) palette.accent.copy(alpha = 0.28f) else palette.cardBorder,
+                    shape = stageShape,
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        onPulseTick()
+                        impulseNonce++
+                    },
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            // Subtle top status pill inside preview stage
+            Row(
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (enabled) palette.accent else palette.muted.copy(alpha = 0.45f)),
                     )
+                    Text(
+                        text = if (enabled) "弹簧阻尼拖尾已开启" else "标准刚性滚动",
+                        fontSize = Type.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (enabled) palette.accent else palette.muted,
+                    )
+                }
+                Text(
+                    text = if (motionCanMove) "轻触试滑体验" else "已遵循减弱动效",
+                    fontSize = Type.caption,
+                    color = palette.muted,
+                )
+            }
+
+            // Cascading 4-card list preview driven by real spring-lag weight distribution
+            // (reads animation state inside graphicsLayer only -> zero per-frame recomposition)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(top = 24.dp, end = 18.dp, bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                previewItems.forEachIndexed { index, (itemTitle, itemSub, gradient) ->
+                    val weight = 0.18f + 0.82f * (index / 3f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .pressScaleFeedback()
-                            .background(rowBg)
-                            .border(
-                                width = if (isSelected) 1.2.dp else 1.dp,
-                                color = if (isSelected) palette.accent else palette.cardBorder,
-                                shape = RoundedCornerShape(14.dp),
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelectTier(mode, quality) },
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AnimatedCheckBadge(checked = isSelected, accent = palette.accent, border = palette.muted)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = title,
-                                    fontSize = Type.bodyEmphasis,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.title,
-                                )
-                                if (isRec) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(palette.accent.copy(alpha = 0.16f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = "推荐",
-                                            fontSize = Type.caption,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.accent,
-                                        )
-                                    }
-                                }
+                            .graphicsLayer {
+                                val baseShiftPx = if (motionCanMove) {
+                                    (kotlin.math.sin(phaseRad) + 0.18f * kotlin.math.sin(2f * phaseRad)) * 13f
+                                } else 0f
+                                val lagBasePx = if (motionCanMove) (springVelocity * 11.5f * elasticMix) else 0f
+                                val stretchAmt = (kotlin.math.abs(lagBasePx) * 0.0024f * (0.5f + 0.5f * weight)).coerceIn(0f, 0.045f)
+                                translationY = baseShiftPx + lagBasePx * weight
+                                scaleY = 1f + stretchAmt
+                                scaleX = 1f - stretchAmt * 0.35f
                             }
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(palette.cardBg.copy(alpha = 0.96f))
+                            .border(0.75.dp, palette.cardBorder.copy(alpha = 0.7f), RoundedCornerShape(11.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(width = 4.dp, height = 20.dp)
+                                .clip(CircleShape)
+                                .background(Brush.verticalGradient(listOf(gradient.first, gradient.second))),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = desc,
-                                fontSize = Type.summary,
+                                text = itemTitle,
+                                fontSize = Type.caption,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.title,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = itemSub,
+                                fontSize = Type.caption,
                                 color = palette.muted,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
+            }
+
+            // Sleek virtual finger-glide track on right edge
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 24.dp, end = 2.dp)
+                    .width(10.dp)
+                    .height(132.dp),
+            ) {
+                val trackX = size.width / 2f
+                drawLine(
+                    color = palette.muted.copy(alpha = 0.18f),
+                    start = Offset(trackX, 10.dp.toPx()),
+                    end = Offset(trackX, size.height - 10.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                val baseShiftPx = if (motionCanMove) {
+                    (kotlin.math.sin(phaseRad) + 0.18f * kotlin.math.sin(2f * phaseRad)) * 13f
+                } else 0f
+                val normY = 0.5f + (baseShiftPx / 28f).coerceIn(-0.42f, 0.42f)
+                val dotY = size.height * normY
+                val orbColor = if (enabled) palette.accent else palette.muted
+                if (enabled && motionCanMove) {
+                    drawCircle(
+                        color = orbColor.copy(alpha = 0.22f + impulseBoost * 0.25f),
+                        radius = (7.dp.toPx() + impulseBoost * 3.dp.toPx()),
+                        center = Offset(trackX, dotY),
+                    )
+                }
+                drawCircle(
+                    color = orbColor,
+                    radius = 3.6.dp.toPx(),
+                    center = Offset(trackX, dotY),
+                )
             }
         }
     }
@@ -1235,6 +1453,7 @@ private fun ReadyStep(
     selectedLanguage: String,
     selectedMode: String,
     selectedQuality: String,
+    scrollSpringEnabled: Boolean,
     motionCanMove: Boolean,
     onArrived: () -> Unit,
 ) {
@@ -1287,6 +1506,7 @@ private fun ReadyStep(
     OnboardingCard(palette) {
         SummaryKeyValue(palette, "界面语言", languageDisplayName(selectedLanguage))
         SummaryKeyValue(palette, "液态玻璃档位", "${glassLabel(selectedMode)} · ${qualityLabel(selectedQuality)}")
+        SummaryKeyValue(palette, "全局伸缩动画", if (scrollSpringEnabled) "已开启（物理弹簧拖尾）" else "已关闭（标准滚动）")
         SummaryKeyValue(
             palette,
             "硬件检测建议",

@@ -784,9 +784,19 @@ object UiPrefs {
     /** Applies an explicit onboarding choice to both the mode and persisted quality. */
     fun applyRecommendedGlass(mode: String, quality: String) {
         val safeMode = mode.takeIf { it in GLASS_MODES } ?: "frost"
-        val safeQuality = quality.takeIf { it in setOf("low", "default", "max") } ?: "default"
+        val safeQuality = quality.takeIf { it in setOf("off", "low", "default", "high", "xhigh", "max") } ?: "default"
         saveGlassMode(safeMode)
         themeCustomization = themeCustomization.copy(glassQuality = safeQuality)
+        prefs()?.edit()?.putString(
+            "theme_customization_v1",
+            kotlinx.serialization.json.Json.encodeToString(ThemeCustomization.serializer(), themeCustomization),
+        )?.apply()
+    }
+
+    /** Persists the global list-scroll elastic stretch toggle from onboarding or settings. */
+    fun saveScrollSpringEnabled(enabled: Boolean) {
+        if (themeCustomization.scrollSpringEnabled == enabled) return
+        themeCustomization = themeCustomization.copy(scrollSpringEnabled = enabled)
         prefs()?.edit()?.putString(
             "theme_customization_v1",
             kotlinx.serialization.json.Json.encodeToString(ThemeCustomization.serializer(), themeCustomization),
