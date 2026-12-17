@@ -87,15 +87,15 @@ private const val ROUTE_CANCEL_STIFFNESS = 780f
 
 private val MORPH_WIDGET_CORNER_SHAPE = RoundedCornerShape(28.dp)
 
-internal const val MORPH_OPEN_DAMPING = Spring.DampingRatioNoBouncy
-internal const val MORPH_OPEN_STIFFNESS = 300f
-internal const val MORPH_CLOSE_DAMPING = Spring.DampingRatioNoBouncy
-internal const val MORPH_CLOSE_STIFFNESS = 380f
-internal const val MORPH_CANCEL_STIFFNESS = 460f
-private const val MORPH_CONTENT_IN_START = 0.38f
-private const val MORPH_CONTENT_IN_END = 0.82f
-private const val MORPH_CONTENT_OUT_START = 0.22f
-private const val MORPH_CONTENT_OUT_END = 0.68f
+internal const val MORPH_OPEN_DAMPING = 0.90f
+internal const val MORPH_OPEN_STIFFNESS = 340f
+internal const val MORPH_CLOSE_DAMPING = 0.94f
+internal const val MORPH_CLOSE_STIFFNESS = 440f
+internal const val MORPH_CANCEL_STIFFNESS = 500f
+private const val MORPH_CONTENT_IN_START = 0.10f
+private const val MORPH_CONTENT_IN_END = 0.52f
+private const val MORPH_CONTENT_OUT_START = 0.35f
+private const val MORPH_CONTENT_OUT_END = 0.80f
 
 private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
     if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
@@ -261,14 +261,28 @@ internal fun homeRouteTransitions(
             return@navGraphicsTransition
         }
         val sourceRadius = origin.corners.radiusPx(source, density).takeIf { it > 0f } ?: (26f * density)
-        val displayRadius = morphDisplayRadius(28f * density, sourceRadius, p, validSource = true)
-        // Pixel-exact hardware rounded-rect container reveal from the tapped button/card bounds
-        // (capsule radius for 「去签到」, card radius for home cards) -> full screen.
-        shape = HomeMorphClipShape(bounds = rect, cornerRadius = displayRadius)
+        val displayRadius = morphDisplayRadius(32f * density, sourceRadius, p, validSource = true)
+        // Authentic HyperOS desktop widget launch: top-anchored isotropic content scale + glide
+        // coupled to the exact screen-space container rect & capsule/card corner morph in 1 GPU layer.
+        val s = maxOf(rect.width / width, rect.height / height).coerceIn(0.42f, 1f)
+        val localW = (rect.width / s).coerceIn(1f, width)
+        val localH = (rect.height / s).coerceIn(1f, height)
+        val localClip = Rect(
+            left = (width - localW) * 0.5f,
+            top = 0f,
+            right = (width + localW) * 0.5f,
+            bottom = localH,
+        )
+        scaleX = s
+        scaleY = s
+        transformOrigin = TransformOrigin(0.5f, 0f)
+        translationX = rect.center.x - width * 0.5f
+        translationY = rect.top
+        shape = HomeMorphClipShape(bounds = localClip, cornerRadius = displayRadius / s)
         clip = p < 0.995f
         // Open stays opaque (alpha = 1f) so the whole page never triggers saveLayerAlpha bitmap uploads;
         // Close dissolves cleanly only in the final landing tail.
-        alpha = if (isPop && rawProgress < 0.16f) (rawProgress / 0.16f).coerceIn(0f, 1f) else 1f
+        alpha = if (isPop && rawProgress < 0.14f) (rawProgress / 0.14f).coerceIn(0f, 1f) else 1f
     }
     val pop = transition(true)
     return navDirectionalTransition(transition(false), pop, pop)
@@ -302,6 +316,7 @@ private fun GraphicsLayerScope.resetRouteLayer() {
     translationY = 0f
     scaleX = 1f
     scaleY = 1f
+    transformOrigin = TransformOrigin.Center
     alpha = 1f
     clip = false
     shape = RectangleShape

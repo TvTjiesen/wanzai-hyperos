@@ -323,6 +323,9 @@ fun HomeSectionPage(
             currentCoroutineContext().ensureActive()
             if (UiPrefs.wallpaperRev != wallpaperRev || SkyPreset.of(UiPrefs.wallpaperPreset) != requestedPreset) return@LaunchedEffect
             loadedWallpaper = loaded
+            if (loaded != null) {
+                com.muyao.wanzaihyperos.ui.home.HomePreviewSnapshotStore.notifyWallpaperReady()
+            }
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
         catch (_: Exception) {
             // Keep the last valid bitmap on a transient return/reload failure; replacing it

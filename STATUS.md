@@ -5,6 +5,14 @@
 
 ---
 
+- **v1.0.0 第一版正式版发布（2026-12-17，Release `3c2a366c...`，`com.muyao.wanzaihyperos` `versionCode=3`）**：
+  - **收口修复**：
+    1. **HyperOS 桌面组件展开曲线与内容联动缩放**：[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 将展开动画从静态矩形裁剪升级为「顶部锚定等比缩放 + 源容器像素对齐裁剪 + 圆角过渡」单 GPU 层联动（开 `0.90 / 340f`、关 `0.94 / 440f` 临界收束，内容 `0.10..0.52` 提前浮现），`resetRouteLayer()` 显式重置 `TransformOrigin.Center` 避免影响底层 `1.00 → 1.03` 景深。
+    2. **彻底消除退出顶栏模糊消失与偶发闪白**：[WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 移除导致空背板竞争的 `holdFreezeForBackdrop` / `freezeRecordPaused`，保持 `pageBackdrop` 在卡片覆盖期间 `recordEnabled` 不断链（由 `homeFreezeWhile` 与 `NavDisplay(opaqueDepth=1f)` 跳过底层重绘），退场落地首帧 `activeBackdrop` 即就绪、零失糊零闪白。
+    3. **恢复主题设置顶部预览壁纸**：[HomePreviewSnapshotStore.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/home/HomePreviewSnapshotStore.kt)、[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 与 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 增加壁纸就绪闸门 `wallpaperReady` + `notifyWallpaperReady()`，杜绝冷启动壁纸解码前误抓无壁纸空快照，同时保留首页滚动期零 `homeSnapshotLayer.record` 优化。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`252 suites / 1755 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 通过；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.0`，`versionCode=3`，`56,855,665 B`，SHA-256 `3c2a366c78c0cb8aab6204b0b6abf3066691ed4dc49179f01a8890b98568a12c`），`apksigner verify` 签名校验通过。
+  - **发布与待验边界**：本轮正式版未覆写测试机既有正式包；已同步推送 GitHub `glasmio-visual` 与 `v1.0.0` Release，并向微信网关投递正式包供真机实装体验。
+
 - **v18 首页展开/滚屏/底栏磁吸/引导页联动/玻璃球气泡与顶栏精简全量落地 + 10U 实测闭环（2026-12-17，Demo `a854bd3b...`）**：
   - **本轮已合入改动**：
     1. **首页卡片与「去签到」展开重做 + 去白边去顶栏模糊闪**：[HomeMorph.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/HomeMorph.kt) 移除 `"focus-rollcall"` 偷换成整卡 `"focus"` 的逻辑，严格从「去签到」按钮自身胶囊边界展开；[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 改用 `HomeMorphClipShape` 硬件圆角真实容器裁剪展开 + 底层首页 `1.00 -> 1.03` 微放大景深，配合 [WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 绘制期压暗罩层（零白边、零 `saveLayerAlpha`）并透传 `navTransitionRunning` 至 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt)，修复进/退场时顶栏模糊提前停录/解冻闪烁。

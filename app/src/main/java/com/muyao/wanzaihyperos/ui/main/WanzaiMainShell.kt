@@ -329,28 +329,6 @@ fun WanzaiMainShell(
         val activeBackdrop = remember { mutableStateOf<LayerBackdrop?>(null) }
         val freezeShellUnderOverlay = baseOverlaysVisible ||
             (searchActive && com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == true)
-        var holdFreezeForBackdrop by remember { mutableStateOf(false) }
-        LaunchedEffect(freezeShellUnderOverlay, activeBackdrop.value, recorderOff) {
-            if (freezeShellUnderOverlay) {
-                holdFreezeForBackdrop = true
-            } else if (holdFreezeForBackdrop) {
-                if (recorderOff || activeBackdrop.value != null) {
-                    holdFreezeForBackdrop = false
-                } else {
-                    kotlinx.coroutines.delay(90L)
-                    holdFreezeForBackdrop = false
-                }
-            }
-        }
-        var freezeRecordPaused by remember { mutableStateOf(false) }
-        LaunchedEffect(freezeShellUnderOverlay) {
-            if (freezeShellUnderOverlay) {
-                kotlinx.coroutines.delay(16L)
-                freezeRecordPaused = true
-            } else {
-                freezeRecordPaused = false
-            }
-        }
         var luminanceSamplingEnabled by remember { mutableStateOf(!freezeShellUnderOverlay) }
         LaunchedEffect(freezeShellUnderOverlay) {
             if (freezeShellUnderOverlay) {
@@ -362,9 +340,14 @@ fun WanzaiMainShell(
         }
         val shellFreezeKey = Triple(section, UiPrefs.wallpaperRev, Triple(UiPrefs.glassMode, isDark, UiPrefs.containerStyle))
         val homeSnapshotLayer = rememberGraphicsLayer()
+        val wallpaperReadyRev = HomePreviewSnapshotStore.wallpaperReadyRev.value
+        val wallpaperReady = UiPrefs.wallpaperPreset != com.muyao.wanzaihyperos.ui.home.SkyPreset.ALBUM.id ||
+            UiPrefs.themeCustomization.useSystemWallpaper ||
+            com.muyao.wanzaihyperos.ui.home.cachedWallpaper(com.muyao.wanzaihyperos.ui.home.wallpaperFile(context)) != null
         val snapshotKey = HomePreviewSnapshotKey(
             appearance = UiPrefs.appearanceSnapshot(),
             wallpaperRevision = UiPrefs.wallpaperRev,
+            wallpaperReadyRevision = wallpaperReadyRev,
         )
         val homeSnapshotMissing = HomePreviewSnapshotStore.bitmap.value == null ||
             HomePreviewSnapshotStore.key.value != snapshotKey
@@ -375,6 +358,7 @@ fun WanzaiMainShell(
             requestedPage == null &&
             !overlaysVisible &&
             !freezeShellUnderOverlay &&
+            wallpaperReady &&
             homeSnapshotMissing
         LaunchedEffect(snapshotKey, canCaptureHomeSnapshot) {
             if (!canCaptureHomeSnapshot) return@LaunchedEffect
@@ -408,7 +392,7 @@ fun WanzaiMainShell(
             CompositionLocalProvider(
                 io.github.neoruaa.glasmio.glass.render.LocalBackdropLuminanceSamplingEnabled provides luminanceSamplingEnabled,
             ) {
-            Box(Modifier.fillMaxSize().homeFreezeWhile(freezeShellUnderOverlay || holdFreezeForBackdrop, shellFreezeKey)) {
+            Box(Modifier.fillMaxSize().homeFreezeWhile(freezeShellUnderOverlay, shellFreezeKey)) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -465,7 +449,10 @@ fun WanzaiMainShell(
                 val isCurrent = s == pagerState.currentPage
                 val returnFrameReady = searchActive &&
                     com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == false
-                val recordEnabled = !recorderOff && isCurrent && (!freezeRecordPaused || returnFrameReady)
+                // Keep pageBackdrop armed across card/overlay freeze (homeFreezeWhile + NavDisplay
+                // already skip drawing Home while covered) so exiting a card never clears activeBackdrop
+                // or resets the 2-frame warm-up (zero top-blur disappearance / zero white flash).
+                val recordEnabled = !recorderOff && isCurrent && (!searchActive || returnFrameReady)
                 val sampleReady = remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }
                 LaunchedEffect(pageBackdrop, recordEnabled) {
                     if (recordEnabled) {
