@@ -801,9 +801,10 @@ internal fun Modifier.navigationGlassBackgroundResolved(
                         highlightAngle = highlightAngle, darkFraction = darkFraction, pressGlow = pressGlow)
                 }
                 val completionBand = completion?.shadow?.let { (it.radius * 2f + 8f) * density + 2f } ?: 0f
+                val fieldScale = storage?.samplingScale ?: 1f
                 val nativeField = if (nativeOptics || completion != null) when (surfaceShape) {
-                    is LiquidContactShape -> navigationContainerGlassField(surfaceShape, opticalCenter?.invoke(), completionBand)
-                    is ToolbarActionShape -> navigationToolbarGlassField(surfaceShape, completionBand)
+                    is LiquidContactShape -> navigationContainerGlassField(surfaceShape, opticalCenter?.invoke(), completionBand, fieldScale)
+                    is ToolbarActionShape -> navigationToolbarGlassField(surfaceShape, completionBand, fieldScale)
                     is NavigationGlassUnionShape -> surfaceShape.nativeField()
                     else -> null
                 } else null

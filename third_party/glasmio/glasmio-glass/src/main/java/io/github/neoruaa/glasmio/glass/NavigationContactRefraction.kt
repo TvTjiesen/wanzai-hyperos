@@ -25,11 +25,14 @@ internal fun navigationContainerGlassField(
     shape: LiquidContactShape,
     opticalCenter: Offset? = null,
     minimumBand: Float = 0f,
+    samplingScale: Float = 1f,
 ): NativeGlassFilterField {
-    val scale = shape.outlineScale.let { Offset(it.x.coerceAtLeast(.0001f), it.y.coerceAtLeast(.0001f)) }
+    val s = samplingScale.coerceAtLeast(.0001f)
+    val scale = shape.outlineScale.let { Offset((it.x * s).coerceAtLeast(.0001f), (it.y * s).coerceAtLeast(.0001f)) }
+    val translation = shape.outlineTranslation * s
     // A tab platter keeps the server's native primitive union and its mixed gradient.
     // An optical center is an explicit custom contour effect, not a native union input.
-    shape.nativeUnion?.let { return it.shaderField(scale, shape.outlineTranslation) }
+    shape.nativeUnion?.let { return it.shaderField(scale, translation) }
     val contour = shape.refractionContour()
     val field = shape.refractionField()
     val grid = field.grid(contour, maxOf(shape.refractionBand, contour.bounds.size.minDimension * .5f, minimumBand))
@@ -38,10 +41,10 @@ internal fun navigationContainerGlassField(
         shader.setInputBuffer("contour", input)
         shader.setFloatUniform("fieldScale", 1f / (scale.x * grid.step), 1f / (scale.y * grid.step))
         shader.setFloatUniform("fieldOffset",
-            (-shape.outlineTranslation.x / scale.x - grid.origin.x) / grid.step + .5f,
-            (-shape.outlineTranslation.y / scale.y - grid.origin.y) / grid.step + .5f)
+            (-translation.x / scale.x - grid.origin.x) / grid.step + .5f,
+            (-translation.y / scale.y - grid.origin.y) / grid.step + .5f)
         shader.setFloatUniform("normalScale", 1f / scale.x, 1f / scale.y)
-        shader.setFloatUniform("opticalCenter", opticalCenter?.x ?: 0f, opticalCenter?.y ?: 0f)
+        shader.setFloatUniform("opticalCenter", (opticalCenter?.x ?: 0f) * s, (opticalCenter?.y ?: 0f) * s)
         shader.setFloatUniform("depthCenterEnabled", if (opticalCenter == null) 0f else 1f)
     }
 }
@@ -50,17 +53,19 @@ internal fun navigationContainerGlassField(
 internal fun navigationToolbarGlassField(
     shape: ToolbarActionShape,
     minimumBand: Float,
+    samplingScale: Float = 1f,
 ): NativeGlassFilterField {
-    shape.nativeUnion?.let { return it.shaderField(Offset(1f, 1f), Offset.Zero) }
+    val s = samplingScale.coerceAtLeast(.0001f)
+    shape.nativeUnion?.let { return it.shaderField(Offset(s, s), Offset.Zero) }
     val contour = shape.refractionContour()
     val field = shape.refractionField()
     val grid = field.grid(contour, maxOf(contour.bounds.size.minDimension * .5f, minimumBand))
     val input = field.input(grid)
     return NativeGlassFilterField(NavigationContainerGlassFieldShader) { shader ->
         shader.setInputBuffer("contour", input)
-        shader.setFloatUniform("fieldScale", 1f / grid.step, 1f / grid.step)
+        shader.setFloatUniform("fieldScale", 1f / (s * grid.step), 1f / (s * grid.step))
         shader.setFloatUniform("fieldOffset", -grid.origin.x / grid.step + .5f, -grid.origin.y / grid.step + .5f)
-        shader.setFloatUniform("normalScale", 1f, 1f)
+        shader.setFloatUniform("normalScale", 1f / s, 1f / s)
         shader.setFloatUniform("opticalCenter", 0f, 0f)
         shader.setFloatUniform("depthCenterEnabled", 0f)
     }
@@ -109,8 +114,9 @@ internal fun BackdropEffectScope.navigationContainerLens(
     val scale = shape.outlineScale
     val distanceScale = minOf(scale.x, scale.y)
     if (distanceScale <= 0f) return
+    val lensScale = (this as? io.github.neoruaa.glasmio.glass.render.BackdropEffectScopeImpl)?.samplingScale ?: 1f
     val field = navigationContainerGlassField(shape, opticalCenter,
-        maxOf(refractionHeight, outerRefractionHeight) / distanceScale)
+        maxOf(refractionHeight, outerRefractionHeight) / distanceScale, lensScale)
     val native = shape.nativeUnion != null
     val functions = field.shaderFunctions + (if (native) "\nuniform float2 opticalCenter;\n" else "")
     runtimeShaderEffect(if (native) "NativeNavigationContainerLens" else "NavigationContainerLens",

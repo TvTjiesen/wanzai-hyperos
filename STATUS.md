@@ -5,6 +5,14 @@
 
 ---
 
+- **v1.0.4 正式版更新（2026-12-17，Release `ba22a633...`，`com.muyao.wanzaihyperos` `versionCode=7`，10U 实机 4 屏视觉审阅全通过）**：
+  - **本轮核心修复**：
+    1. **根治 Glasmio `BottomNavigationContact` 低/中/高画质发糊放大 Bug**：定位 [NavigationContactRefraction.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/NavigationContactRefraction.kt) 与 [GlassSurface.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/GlassSurface.kt) 未向 `NavigationNativeUnion.shaderField` 传入 `samplingScale`（`Low=0.72 / Default=0.85 / High=0.94`），导致 `NativeGlassCompletion` 着色器在非 Max 档下将左侧胶囊放大至 `1.39x` 并糊成平顶矩形；补齐 `samplingScale` 缩放对齐，使 Glasmio 原生 AGSL SDF 合层在全画质档位 1:1 像素对齐。
+    2. **底栏 100% 切回 Glasmio 原生 `BottomNavigationContact` 液态吸附**：[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 移除自绘 Canvas 桥接，直接复用 Glasmio 原生 `BottomNavigationContact` + `neighborRecordingModifier` + 拖拽动态缝隙与 `contactMergeState`（静止 `10dp` 缝隙 `0.15` 严格分离、拖拽靠近 `1dp` 缝隙 `1.0` 形成原生 AGSL 液态折射桥接与触觉回弹）。
+  - **宿主、正式包与 10U 真机终验（已验证事实）**：
+    * `git -c core.whitespace=cr-at-eol diff --check` 通过；`:glasmio-glass:testDebugUnitTest` + `:app:testDebugUnitTest` 全绿；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 通过；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.4`，`versionCode=7`，`56,888,181 B`，SHA-256 `ba22a6330875c0449baa9da273b6b31112a2575e45838931835f828f7eed5f30`），`apksigner verify` v2 签名通过。
+    * 小米 10U（Demo 包，未触碰既有正式包，`FATAL_LINES=0`）在 `Low` 磨砂档与 `液态玻璃` 档实拍 4 屏（首页/消息/设置/液态玻璃首页）经独立视觉审阅 **4/4 PASS**：原生 `BottomNavigationContact` 双胶囊与设置球锐利分离零放大发糊，含真实边缘折射与清透间隙。
+
 - **v1.0.3 正式版更新（2026-12-17，Release `64d5a3a5...`，`com.muyao.wanzaihyperos` `versionCode=6`，10U 实机 + 5 张截屏视觉审阅全通过）**：
   - **本轮 9 项修复**：
     1. **修复首页卡片点击闪退**：真机复现定位 [RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 中 `NavSettleSpec.Spring(0.90f/0.94f, ..., clampOvershoot = true)` 触发 `IllegalArgumentException`；改为 `clampOvershoot = false` 保留欠阻尼弹簧并补齐 [RouteTransitionsTest.kt](app/src/test/java/com/muyao/wanzaihyperos/nav/RouteTransitionsTest.kt) 构造回归测试。
