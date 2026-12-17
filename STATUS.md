@@ -5,6 +5,16 @@
 
 ---
 
+- **v1.0.2 正式版更新（2026-12-17，Release `ff56496a...`，`com.muyao.wanzaihyperos` `versionCode=5`）**：
+  - **本轮 6 项修复**：
+    1. **修复引导页登录完一项重播欢迎动画**：[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 将 `onboardingStep` / `onboardingConsent` / `onboardingGlassTouched` 提升至 `NavDisplay` 与 `AnimatedContent` 外侧，并透传给 [OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt)，任意子服务登录返回后直接落回第 3 步校园服务登录列表。
+    2. **修复底栏液态玻璃糊成一团**：[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 移除造成静态融合发糊的 `BottomNavigationContact` 整条合层，恢复清晰独立主胶囊与右侧设置玻璃球，并以纯 GPU `graphicsLayer` 保留边缘拖拽/跨页滑动/按压靠近磁吸贴近与触觉切页。
+    3. **移除数智体育误指向教学门户的网页入口**：实测 `ty.hzcu.edu.cn/` 为体育教学管理门户而非学生数智体育登录页，[SztyPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/szty/SztyPage.kt) 移除该误导按钮并直接展示 `SPORT_API_` token + 数字 `userId` + 一键粘贴表单与单端互斥提醒。
+    4. **引导页玻璃强度实时原子同步到主题设置**：[UiPrefs.kt](app/src/main/java/com/muyao/wanzaihyperos/data/UiPrefs.kt) `applyRecommendedGlass` 同步写入 `glassMode`、`reduceTransparency`、`glassOpacity` 与 `themeCustomization.glassQuality` 并 `commit()` 落盘；[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 每次拖动滑块或点按钮立即落盘并同步运行态。
+    5. **`cjh52` 应用级协程真实激活同步**：[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 改由 `app.fetch` 应用级作用域调用 `cjh52Recovery.ensure(owner, manual = true)` 并订阅 `status` 流，切换引导步骤或进入主页不再取消激活任务。
+    6. **引导登录完成后立即后台预刷新校园数据**：[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 在统一认证及子服务登录成功瞬间立即后台预刷签到、待办、消息、课表与数智体育，落地首页即见数据。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`252 suites / 1755 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 通过；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.2`，`versionCode=5`，`56,822,897 B`，SHA-256 `ff56496ac2ad1922eff88a435e10784ee7a5204e3f1411499789eafa7631f2b6`），`apksigner verify` 签名校验通过。
+
 - **v1.0.1 正式版更新（2026-12-17，Release `fe0459e8...`，`com.muyao.wanzaihyperos` `versionCode=4`）**：
   - **本轮修复**：
     1. **引导页登录闭环 + 取消残留登录弹窗**：[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 步骤与选项改 `rememberSaveable` 持久保持，[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 将统一身份认证收进引导页内完成，登录成功返回第 3 步并自动同步 `cjh52`（各服务实时显示「已登录 ✓」），不再中途踢出引导页，也不再在进入主页后弹出残留同步弹窗；点「cjh52」直接在引导页内完成同步。

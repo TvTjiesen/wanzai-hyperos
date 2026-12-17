@@ -776,16 +776,31 @@ object UiPrefs {
             ?.apply()
     }
 
-    /** Applies an explicit onboarding choice to both the mode and persisted quality. */
+    /** Applies an explicit onboarding choice to mode, opacity, and persisted quality atomically. */
     fun applyRecommendedGlass(mode: String, quality: String) {
         val safeMode = mode.takeIf { it in GLASS_MODES } ?: "frost"
         val safeQuality = quality.takeIf { it in setOf("off", "low", "default", "high", "xhigh", "max") } ?: "default"
-        saveGlassMode(safeMode)
-        themeCustomization = themeCustomization.copy(glassQuality = safeQuality)
-        prefs()?.edit()?.putString(
-            "theme_customization_v1",
-            kotlinx.serialization.json.Json.encodeToString(ThemeCustomization.serializer(), themeCustomization),
-        )?.apply()
+        val off = safeMode == "off"
+        val qualitySpec = io.github.neoruaa.glasmio.core.GlassQuality.fromKey(safeQuality)
+        val nextCustomization = themeCustomization.copy(
+            glassQuality = safeQuality,
+            navigationBlur = !off,
+        )
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            glassMode = safeMode
+            reduceTransparency = off
+            glassOpacity = qualitySpec.defaultOpacity
+            themeCustomization = nextCustomization
+        }
+        prefs()?.edit()
+            ?.putString(KEY_GLASS_MODE, safeMode)
+            ?.putBoolean(KEY_REDUCE_TRANSPARENCY, off)
+            ?.putInt(KEY_GLASS_OPACITY, qualitySpec.defaultOpacity)
+            ?.putString(
+                "theme_customization_v1",
+                kotlinx.serialization.json.Json.encodeToString(ThemeCustomization.serializer(), nextCustomization),
+            )
+            ?.commit()
     }
 
     /** Persists the global list-scroll elastic stretch toggle from onboarding or settings. */

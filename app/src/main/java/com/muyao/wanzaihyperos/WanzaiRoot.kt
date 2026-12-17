@@ -194,6 +194,16 @@ fun WanzaiApp(
     val aiBallNotice = remember { AiBallNoticeState() }
     var showZySyncPrompt by remember { mutableStateOf(false) }
     var zySyncWebOpen by remember { mutableStateOf(false) }
+    // Hoisted above NavDisplay & AnimatedContent so logging into any service during onboarding
+    // returns directly to Step 3 (Accounts) instead of replaying the welcome animation.
+    var onboardingStep by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(com.muyao.wanzaihyperos.ui.login.OnboardingFlowRules.STEP_WELCOME)
+    }
+    var onboardingConsent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var onboardingGlassTouched by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var onboardingCasLoginOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var onboardingAccountNote by remember { mutableStateOf<String?>(null) }
+    var onboardingStatusTick by remember { mutableIntStateOf(0) }
 
     // 键是整次投递（含序号）而不是那个 Int：同值重放要能再落一次（#42）。
     LaunchedEffect(debugSection) {
@@ -249,6 +259,39 @@ fun WanzaiApp(
         if (app == null) {
             StartupScreen()
             return@WanzaiTheme
+        }
+        val cjh52RecoveryStatus by app.cjh52Recovery.status.collectAsState()
+
+        fun prewarmCampusData() {
+            app.fetch { runCatching { app.rollcall.refresh() } }
+            app.fetch { runCatching { app.todoBoard.refresh() } }
+            app.fetch {
+                runCatching { app.messages.refreshGroups() }
+                runCatching { app.messages.refreshMessages() }
+            }
+            if (app.tronclassSession.accessToken() != null) {
+                app.fetch { runCatching { app.schedule.refreshIfNeeded() } }
+            }
+            if (app.jwEngine.isAttached) {
+                app.fetch { runCatching { app.jwTimetable.refresh() } }
+            }
+            if (app.sztySession.hasCredentialPair) {
+                app.fetch { runCatching { app.szty.refresh() } }
+            }
+        }
+
+        fun triggerCjh52SyncInAppScope() {
+            val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation ?: return
+            onboardingAccountNote = "正在后台同步登录 cjh52，并预加载首页数据…"
+            app.fetch {
+                val tok = runCatching { app.cjh52Recovery.ensure(owner, manual = true) }.getOrNull()
+                onboardingStatusTick++
+                onboardingAccountNote = if (tok != null) {
+                    "统一身份认证与 cjh52 已同步登录 ✓，首页数据已在后台预加载"
+                } else {
+                    "统一身份认证已登录 ✓（cjh52 暂未同步成功，可点 cjh52 行重试）"
+                }
+            }
         }
 
         // 上次已经登录过：直接反映到界面状态上（凭据在加密存储里，不是这里读的）。
@@ -624,14 +667,10 @@ fun WanzaiApp(
                     backStack.resetTo(Route.Main)
                 }
                 val showOnboarding = !UiPrefs.onboardingSeen || uiState.showOnboardingOverride
-                var onboardingCasLoginOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                var onboardingBusyTarget by remember { mutableStateOf<com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget?>(null) }
-                var onboardingAccountNote by remember { mutableStateOf<String?>(null) }
-                var onboardingStatusTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 var onboardingConnected by remember {
                     mutableStateOf<Set<com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget>>(emptySet())
                 }
-                LaunchedEffect(showOnboarding, backStack.size, uiState.loggedIn, onboardingCasLoginOpen, onboardingStatusTick) {
+                LaunchedEffect(showOnboarding, backStack.size, uiState.loggedIn, onboardingCasLoginOpen, onboardingStatusTick, cjh52RecoveryStatus) {
                     if (!showOnboarding) return@LaunchedEffect
                     onboardingConnected = withContext(Dispatchers.IO) {
                         runCatching {
@@ -658,6 +697,9 @@ fun WanzaiApp(
                                 }
                             }
                         }.getOrDefault(emptySet())
+                    }
+                    if (backStack.lastOrNull() == Route.Login && uiState.loggedIn) {
+                        prewarmCampusData()
                     }
                 }
                 val authenticateCas: suspend (String, String) -> String? = { account, password ->
@@ -739,9 +781,11 @@ fun WanzaiApp(
                                     UiPrefs.saveOnboardingSeen(true)
                                     UiPrefs.saveZyFirstSyncPrompted(true)
                                     uiState.showOnboardingOverride = false
+                                    onboardingStep = com.muyao.wanzaihyperos.ui.login.OnboardingFlowRules.STEP_WELCOME
                                     if (uiState.loggedIn) {
                                         uiState.demoMode = false
                                         uiState.selectedTab = 0
+                                        prewarmCampusData()
                                         backStack.resetTo(Route.Main)
                                     }
                                 },
@@ -753,6 +797,7 @@ fun WanzaiApp(
                                     )
                                 },
                                 onApplyGlassPreset = { mode, quality ->
+                                    onboardingGlassTouched = true
                                     UiPrefs.applyRecommendedGlass(mode, quality)
                                     com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
                                     com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
@@ -761,6 +806,7 @@ fun WanzaiApp(
                                     UiPrefs.saveScrollSpringEnabled(enabled)
                                 },
                                 onOpenAccountSetup = { target ->
+                                    onboardingStep = com.muyao.wanzaihyperos.ui.login.OnboardingFlowRules.STEP_ACCOUNTS
                                     when (target) {
                                         com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS -> {
                                             onboardingAccountNote = null
@@ -771,21 +817,7 @@ fun WanzaiApp(
                                                 onboardingAccountNote = "请先完成统一身份认证，登录成功后将自动同步 cjh52"
                                                 onboardingCasLoginOpen = true
                                             } else {
-                                                scope.launch {
-                                                    onboardingBusyTarget = target
-                                                    onboardingAccountNote = "正在引导页内同步 cjh52 会话…"
-                                                    val token = runCatching {
-                                                        val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation
-                                                        if (owner != null) app.cjh52Recovery.ensure(owner) else null
-                                                    }.getOrNull()
-                                                    onboardingBusyTarget = null
-                                                    onboardingStatusTick++
-                                                    onboardingAccountNote = if (token != null) {
-                                                        "cjh52 学生服务已完成同步登录 ✓"
-                                                    } else {
-                                                        "cjh52 暂未拿到有效会话，请检查校园网后重试"
-                                                    }
-                                                }
+                                                triggerCjh52SyncInAppScope()
                                             }
                                         }
                                         com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.TRONCLASS -> backStack.add(Route.TronHome())
@@ -796,9 +828,16 @@ fun WanzaiApp(
                                 onOpenFullTerms = { backStack.add(Route.Terms) },
                                 onOpenFullPrivacy = { backStack.add(Route.Privacy) },
                                 connectedTargets = onboardingConnected,
-                                busyTarget = onboardingBusyTarget,
+                                busyTarget = if (cjh52RecoveryStatus == com.muyao.wanzaihyperos.ui.web.Cjh52Recovery.Status.Connecting) {
+                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52
+                                } else null,
                                 accountStatusNote = onboardingAccountNote,
                                 isMainAccountLoggedIn = uiState.loggedIn,
+                                externalStep = onboardingStep,
+                                onStepChange = { onboardingStep = it },
+                                externalConsent = onboardingConsent,
+                                onConsentChange = { onboardingConsent = it },
+                                preserveSavedGlass = onboardingGlassTouched,
                             )
                         }
                         1 -> {
@@ -809,25 +848,18 @@ fun WanzaiApp(
                                     uiState.loggedIn = true
                                     uiState.displayAccount = account
                                     UiPrefs.saveZyFirstSyncPrompted(true)
+                                    onboardingStep = com.muyao.wanzaihyperos.ui.login.OnboardingFlowRules.STEP_ACCOUNTS
                                     onboardingCasLoginOpen = false
                                     onboardingStatusTick++
-                                    onboardingAccountNote = "统一身份认证已登录 ✓，正在同步 cjh52…"
-                                    scope.launch {
-                                        onboardingBusyTarget = com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52
-                                        val tok = runCatching {
-                                            val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation
-                                            if (owner != null) app.cjh52Recovery.ensure(owner) else null
-                                        }.getOrNull()
-                                        onboardingBusyTarget = null
-                                        onboardingStatusTick++
-                                        onboardingAccountNote = if (tok != null) {
-                                            "统一身份认证与 cjh52 均已登录 ✓，可继续配置其他服务或点底部「继续」"
-                                        } else {
-                                            "统一身份认证已登录 ✓，可继续配置其他服务或点底部「继续」"
-                                        }
-                                    }
+                                    // Immediately pre-warm campus data + activate cjh52 in app-level scope
+                                    // so navigating between onboarding steps never cancels them.
+                                    prewarmCampusData()
+                                    triggerCjh52SyncInAppScope()
                                 },
-                                onSkip = { onboardingCasLoginOpen = false },
+                                onSkip = {
+                                    onboardingStep = com.muyao.wanzaihyperos.ui.login.OnboardingFlowRules.STEP_ACCOUNTS
+                                    onboardingCasLoginOpen = false
+                                },
                                 skipLabel = "返回开机引导",
                                 onAuthenticate = authenticateCas,
                             )
@@ -856,7 +888,10 @@ fun WanzaiApp(
                                     backStack.resetTo(Route.Main)
                                 },
                                 onEnterDemo = enterDemo,
-                                onShowOnboarding = { uiState.showOnboardingOverride = true },
+                                onShowOnboarding = {
+                                    onboardingStep = com.muyao.wanzaihyperos.ui.login.OnboardingFlowRules.STEP_WELCOME
+                                    uiState.showOnboardingOverride = true
+                                },
                                 onAuthenticate = authenticateCas,
                             )
                         }

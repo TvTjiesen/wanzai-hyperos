@@ -209,6 +209,11 @@ fun OnboardingGuide(
     busyTarget: OnboardingAccountTarget? = null,
     accountStatusNote: String? = null,
     isMainAccountLoggedIn: Boolean = false,
+    externalStep: Int? = null,
+    onStepChange: ((Int) -> Unit)? = null,
+    externalConsent: Boolean? = null,
+    onConsentChange: ((Boolean) -> Unit)? = null,
+    preserveSavedGlass: Boolean = false,
 ) {
     val context = LocalContext.current
     val report = remember(context) { DeviceCapability.inspect(context) }
@@ -216,17 +221,28 @@ fun OnboardingGuide(
     val haptics = rememberHaptics()
     val palette = rememberOnboardingPalette()
 
-    var step by rememberSaveable { mutableIntStateOf(OnboardingFlowRules.STEP_WELCOME) }
-    var consent by rememberSaveable { mutableStateOf(replayMode) }
-    var selectedLanguage by rememberSaveable { mutableStateOf(UiPrefs.appLanguage) }
-    // Fresh onboarding always starts from the lowest glass tier (frost / low) so the user can
-    // visibly adopt the hardware recommendation or drag higher manually; replay preserves current prefs.
-    var selectedMode by rememberSaveable(replayMode) {
-        mutableStateOf(if (replayMode) UiPrefs.glassMode else "frost")
+    var internalStep by rememberSaveable { mutableIntStateOf(OnboardingFlowRules.STEP_WELCOME) }
+    val step = externalStep ?: internalStep
+    fun setStep(next: Int) {
+        internalStep = next
+        onStepChange?.invoke(next)
     }
-    var selectedQuality by rememberSaveable(replayMode) {
+    var internalConsent by rememberSaveable { mutableStateOf(replayMode) }
+    val consent = if (replayMode) true else (externalConsent ?: internalConsent)
+    fun setConsent(next: Boolean) {
+        internalConsent = next
+        onConsentChange?.invoke(next)
+    }
+    var selectedLanguage by rememberSaveable { mutableStateOf(UiPrefs.appLanguage) }
+    // Fresh onboarding starts from the lowest glass tier (frost / low) until touched; once adjusted
+    // or in replay mode, keep synced with UiPrefs so returning from Step 3 login preserves the choice.
+    val useSavedGlass = replayMode || preserveSavedGlass
+    var selectedMode by rememberSaveable(useSavedGlass) {
+        mutableStateOf(if (useSavedGlass) UiPrefs.glassMode else "frost")
+    }
+    var selectedQuality by rememberSaveable(useSavedGlass) {
         mutableStateOf(
-            if (replayMode) {
+            if (useSavedGlass) {
                 if (UiPrefs.glassMode == "off") "off" else UiPrefs.themeCustomization.glassQuality
             } else {
                 "low"
@@ -402,7 +418,7 @@ fun OnboardingGuide(
                             accepted = consent,
                             replayMode = replayMode,
                             onToggleAccept = { next ->
-                                consent = next
+                                setConsent(next)
                                 haptics.commit()
                             },
                             onOpenFullTerms = onOpenFullTerms,
@@ -426,6 +442,8 @@ fun OnboardingGuide(
                                 selectedMode = mode
                                 selectedQuality = quality
                                 presetAppliedNotice = false
+                                UiPrefs.applyRecommendedGlass(mode, quality)
+                                onApplyGlassPreset?.invoke(mode, quality)
                                 haptics.commit()
                             },
                             onToggleScrollSpring = { enabled ->
@@ -497,7 +515,7 @@ fun OnboardingGuide(
                                 indication = null,
                                 onClick = {
                                     haptics.tick()
-                                    step = OnboardingFlowRules.prevStep(step)
+                                    setStep(OnboardingFlowRules.prevStep(step))
                                 },
                             )
                             .padding(vertical = 15.dp),
@@ -532,7 +550,7 @@ fun OnboardingGuide(
                                 UiPrefs.applyRecommendedGlass(selectedMode, selectedQuality)
                                 onApplyGlassPreset?.invoke(selectedMode, selectedQuality)
                                 haptics.commit()
-                                step = OnboardingFlowRules.nextStep(step)
+                                setStep(OnboardingFlowRules.nextStep(step))
                             }
                             OnboardingFlowRules.STEP_READY -> {
                                 haptics.success()
@@ -540,7 +558,7 @@ fun OnboardingGuide(
                             }
                             else -> {
                                 haptics.tick()
-                                step = OnboardingFlowRules.nextStep(step)
+                                setStep(OnboardingFlowRules.nextStep(step))
                             }
                         }
                     },
@@ -1398,7 +1416,7 @@ private fun AccountsHubStep(
         Triple(OnboardingAccountTarget.TRONCLASS, "学在城院（TronClass）", "实时查看课程作业、课件资料与课堂扫码签到。"),
         Triple(OnboardingAccountTarget.JW, "教务系统（ZFSoft）", "同步完整学期课表、考试安排与成绩查询。"),
         Triple(OnboardingAccountTarget.CJH52, "cjh52 学生服务", "聚合校园通知、爱讲座、班级与第二课堂成长记录，在本页直接完成同步登录。"),
-        Triple(OnboardingAccountTarget.SZTY, "数智体育（SZTY）", "只读查看体测成绩、校园跑进度与体育课签到。"),
+        Triple(OnboardingAccountTarget.SZTY, "数智体育（SZTY）", "只读查看体测成绩、校园跑与体育课签到（需粘贴官方 App 的 SPORT_API_ token 与 userId，可跳过）。"),
     )
 
     services.forEach { (target, title, desc) ->
