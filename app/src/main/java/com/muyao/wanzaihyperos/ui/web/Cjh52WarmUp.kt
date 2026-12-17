@@ -1,8 +1,13 @@
 package com.muyao.wanzaihyperos.ui.web
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.net.http.SslError
+import android.util.Log
+import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -19,7 +24,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Let the official SPA activate a fresh portal code without accepting an older storage value. */
+private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivityOrNull()
+    else -> null
+}
+
+/**
+ * Let the official SPA activate a fresh portal code without accepting an older storage value.
+ * Attaches an invisible 1x1 WebView to the live Activity decorView when available so Android 14-17
+ * Chromium WebView runs its JS renderer, storage, and SPA boot reliably without throttling.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 internal suspend fun activateCjh52InWebView(
     context: Context,
@@ -27,39 +42,73 @@ internal suspend fun activateCjh52InWebView(
     expected: String,
     lease: WebDisplayLease,
 ): Boolean = withContext(Dispatchers.Main) {
-    if (!isCjh52Origin(url) || expected.isBlank() || !lease.isCurrent()) return@withContext false
-    val view = WebView(context)
+    if (!isCjh52Origin(url) || expected.isBlank() || !lease.isCurrent()) {
+        Log.w("WanzaiCjh52", "warmup skipped: invalid origin/expected/lease")
+        return@withContext false
+    }
+    val activity = context.findActivityOrNull()?.takeUnless { it.isFinishing || it.isDestroyed }
+    val view = WebView(activity ?: context)
     var registration: AutoCloseable? = null
+    val hostRoot = activity?.window?.decorView as? ViewGroup
     try {
         registration = WebViewCleanup.register(view) { WebViewCleanup.stop(view) }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
-        if (!awaitCjh52Document(view, url, lease)) return@withContext false
+        @Suppress("DEPRECATION")
+        view.settings.databaseEnabled = true
+        view.alpha = 0f
+        view.isFocusable = false
+        view.isClickable = false
+        if (hostRoot != null) {
+            hostRoot.addView(view, ViewGroup.LayoutParams(1, 1))
+        } else {
+            view.layout(0, 0, 1, 1)
+        }
+        view.onResume()
+        view.resumeTimers()
+        if (!awaitCjh52Document(view, url, lease)) {
+            Log.w("WanzaiCjh52", "warmup document load failed/timed out (attached=${hostRoot != null})")
+            return@withContext false
+        }
         val literal = JsonPrimitive(expected).toString()
         val script = """
             (function() {
                 if (location.origin !== '${HzcuEndpoints.CJH52_BASE_URL}') return false;
                 try {
                     var expected = $literal;
-                    return localStorage.getItem('token') === expected || sessionStorage.getItem('token') === expected;
+                    function norm(v) {
+                        if (!v) return '';
+                        return String(v).trim().replace(/^"+|"+$/g, '');
+                    }
+                    return norm(localStorage.getItem('token')) === expected ||
+                        norm(sessionStorage.getItem('token')) === expected;
                 } catch(e) { return false; }
             })()
         """.trimIndent()
-        withTimeoutOrNull(5_000) {
+        val activated = withTimeoutOrNull(15_000) {
             while (lease.isCurrent() && !WebViewCleanup.isStopped(view) && isCjh52Origin(view.url)) {
-                val matches = withTimeoutOrNull(1_500) {
+                val matches = withTimeoutOrNull(2_000) {
                     suspendCancellableCoroutine<Boolean> { continuation ->
                         view.evaluateJavascript(script) { value ->
                             if (continuation.isActive) continuation.resume(value == "true")
                         }
                     }
-                } ?: return@withTimeoutOrNull false
+                } ?: false
                 if (matches && lease.isCurrent() && isCjh52Origin(view.url)) return@withTimeoutOrNull true
                 delay(250)
             }
             false
         } ?: false
+        if (!activated) {
+            Log.w("WanzaiCjh52", "warmup token poll timed out (attached=${hostRoot != null})")
+        } else {
+            Log.i("WanzaiCjh52", "warmup SPA token confirmed (attached=${hostRoot != null})")
+        }
+        activated
     } finally {
+        (view.parent as? ViewGroup)?.removeView(view)
         try { WebViewCleanup.stop(view) } finally {
             registration?.close()
             view.destroy()
@@ -68,7 +117,7 @@ internal suspend fun activateCjh52InWebView(
 }
 
 private suspend fun awaitCjh52Document(view: WebView, url: String, lease: WebDisplayLease): Boolean =
-    withTimeoutOrNull(12_000) {
+    withTimeoutOrNull(20_000) {
         suspendCancellableCoroutine { continuation ->
             fun finish(success: Boolean) {
                 if (continuation.isActive) continuation.resume(success)
@@ -77,20 +126,33 @@ private suspend fun awaitCjh52Document(view: WebView, url: String, lease: WebDis
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (!request.isForMainFrame) return false
                     val allowed = lease.isCurrent() && isCjh52Origin(request.url.toString())
-                    if (!allowed) finish(false)
+                    if (!allowed) {
+                        Log.w("WanzaiCjh52", "warmup blocked redirect off origin")
+                        finish(false)
+                    }
                     return !allowed
                 }
 
-                override fun onPageFinished(view: WebView, url: String) {
-                    if (view.url == url) finish(lease.isCurrent() && isCjh52Origin(url))
+                override fun onPageFinished(view: WebView, finishedUrl: String) {
+                    // Vue SPA may rewrite query/hash via history.replaceState before onPageFinished;
+                    // accept any completed document still on the official cjh52 origin.
+                    if (isCjh52Origin(finishedUrl)) {
+                        finish(lease.isCurrent())
+                    }
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame) finish(false)
+                    if (request.isForMainFrame) {
+                        Log.w("WanzaiCjh52", "warmup main-frame error code=${error.errorCode}")
+                        finish(false)
+                    }
                 }
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
-                    if (request.isForMainFrame) finish(false)
+                    if (request.isForMainFrame) {
+                        Log.w("WanzaiCjh52", "warmup main-frame http=${error.statusCode}")
+                        finish(false)
+                    }
                 }
 
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {

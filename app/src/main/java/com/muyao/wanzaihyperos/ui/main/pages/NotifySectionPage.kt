@@ -110,8 +110,8 @@ fun NotifySectionPage(
     val rollState by graph.rollcall.state.collectAsVisibleStateWithLifecycle()
     val todoState by graph.todoBoard.state.collectAsVisibleStateWithLifecycle()
 
-    // The shell owns selection across detail routes; standalone previews retain a local fallback.
-    var localFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(4) }
+    // The shell owns selection across detail routes; standalone previews retain a local fallback (2 = 通知 -> 日常通知).
+    var localFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(2) }
     val filter = selectedFilter ?: localFilter
     // 当前组刷新已加载页，成功后整体替换；请求期间保留原列表。
     var refreshing by remember { mutableStateOf(false) }
@@ -970,14 +970,10 @@ private fun StatusError(
 
 @Composable
 private fun ListFreshness(meta: ListMeta, onRetry: () -> Unit) {
+    val error = meta.lastRefreshError ?: return
     Column(Modifier.fillMaxWidth()) {
-        // 更新时间提示已移除，刷新状态统一由顶栏小球驱动（双击小球刷新）。
-        meta.lastRefreshError?.let { error ->
-            StatusError(AppI18n.s(R.string.i18n_main_0280), error.userText, AppI18n.s(R.string.i18n_main_0281), onRetry)
-        }
-        if (meta.stale && meta.lastRefreshError == null && !meta.refreshing) {
-            TextButton(AppI18n.s(R.string.i18n_main_0282), onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp))
-        }
+        // 更新时间与手动刷新按钮已移除，刷新状态统一由顶栏小球驱动（双击小球或下拉刷新）。
+        StatusError(AppI18n.s(R.string.i18n_main_0280), error.userText, AppI18n.s(R.string.i18n_main_0281), onRetry)
     }
 }
 

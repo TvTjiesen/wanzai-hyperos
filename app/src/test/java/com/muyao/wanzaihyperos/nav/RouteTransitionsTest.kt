@@ -1,6 +1,9 @@
 package com.muyao.wanzaihyperos.nav
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,5 +62,29 @@ class RouteTransitionsTest {
         assertEquals(28f, morphCornerRadius(18f, 1f, closing = false, density = 1f), 0f)
         assertEquals(18f, morphCornerRadius(18f, 0f, closing = true, density = 1f), 0f)
         assertEquals(28f, morphCornerRadius(18f, 1f, closing = true, density = 1f), 0f)
+    }
+
+    @Test
+    fun `homeRouteTransitions constructs valid underdamped springs without throwing`() {
+        val state = HomeMorphState()
+        val origin = HomeRouteOrigin(
+            bounds = Rect(40f, 300f, 1040f, 640f),
+            viewport = Rect(0f, 0f, 1080f, 2340f),
+            corners = HomeMorphCorners(26f, continuous = true),
+            isValid = { true },
+        )
+        state.register("todos") { origin }
+        state.prepare("todos")
+        state.open("Route.TodoBoard")
+        val fallback = wanzaiRouteTransitions(motionMs = 280, reducedMotion = false)
+        val built = homeRouteTransitions(
+            state = state,
+            fallback = fallback,
+            reducedMotion = false,
+            activeRoute = Route.TodoBoard,
+            hostOriginInWindow = { Offset.Zero },
+            predictiveBack = true,
+        )
+        assertNotNull(built)
     }
 }

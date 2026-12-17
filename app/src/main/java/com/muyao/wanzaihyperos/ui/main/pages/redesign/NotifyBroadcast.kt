@@ -62,10 +62,7 @@ fun LazyListScope.notifyBroadcastItems(
             TextButton(AppI18n.s(R.string.i18n_redesign_0005), onRefresh)
         }
         is ListState.Content -> {
-            item(key = "broadcast-freshness") {
-                BroadcastHint(notifyFreshnessLabel(state.meta))
-                if (state.meta.hasRefreshProblem) TextButton(AppI18n.s(R.string.i18n_redesign_0002), onRefresh)
-            }
+            // 刷新时间与大胶囊更新按钮已移除，刷新统一由顶栏小球双击或下拉触发。
             val shape = RoundedCornerShape(20.dp)
             state.items.forEach { announcement ->
                 item(key = "broadcast-${announcement.id}") {

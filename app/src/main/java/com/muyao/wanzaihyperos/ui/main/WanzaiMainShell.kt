@@ -667,9 +667,9 @@ fun WanzaiMainShell(
             ) {
                 GlassNavBar(
                     items = barItems,
-                    selected = section,
+                    selected = requestedPage ?: section,
                     onSelect = { idx ->
-                        if (idx != pagerState.settledPage) navHaptics.tick()
+                        if (idx != (requestedPage ?: pagerState.settledPage)) navHaptics.tick()
                         committedPage = idx
                         uiState.selectedTab = idx
                         consumedRequestRevision = uiState.tabRequestRevision
@@ -678,6 +678,9 @@ fun WanzaiMainShell(
                     backdrop = activeBackdrop.value.takeIf { motion.glassIsTranslucent && !recorderOff }
                         ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) },
                     pagerBridgeProgress = {
+                        // Only bridge magnetically during manual user horizontal drags across the 4<->5 split gap,
+                        // never during programmatic tab taps (prevents double-bounce on tap).
+                        if (requestedPage != null || !pagerState.isScrollInProgress) return@GlassNavBar 0f
                         val splitEdge = (MainSection.entries.size - 1).toFloat()
                         val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
                         if (pos > splitEdge - 1f && pos < splitEdge) {

@@ -138,8 +138,8 @@ private data class OnboardingPalette(
     val cardBorder: Color,
     val accent: Color,
     val accentSoft: Color,
-    val flagshipGold: Color,
-    val flagshipBg: Color,
+    val healthyGreen: Color,
+    val healthyBg: Color,
     val warnAccent: Color,
     val warnBg: Color,
     val title: Color,
@@ -160,8 +160,8 @@ private fun rememberOnboardingPalette(): OnboardingPalette {
                 cardBorder = Color(0xFF333D5C).copy(alpha = 0.65f),
                 accent = Color(0xFF7B8DF0),
                 accentSoft = Color(0xFF7B8DF0).copy(alpha = 0.16f),
-                flagshipGold = Color(0xFFE5B55A),
-                flagshipBg = Color(0xFF2A2416),
+                healthyGreen = Color(0xFF4ADE80),
+                healthyBg = Color(0xFF132A1E),
                 warnAccent = Color(0xFFF09A52),
                 warnBg = Color(0xFF2B1F15),
                 title = Color(0xFFF2F4FA),
@@ -176,8 +176,8 @@ private fun rememberOnboardingPalette(): OnboardingPalette {
                 cardBorder = Tone.ok.copy(alpha = 0.14f),
                 accent = Tone.ok,
                 accentSoft = Tone.ok.copy(alpha = 0.10f),
-                flagshipGold = Color(0xFFB77B18),
-                flagshipBg = Color(0xFFFFF7E6),
+                healthyGreen = Color(0xFF1F8A5B),
+                healthyBg = Color(0xFFEAF7F0),
                 warnAccent = Tone.warn,
                 warnBg = Color(0xFFFFF3E8),
                 title = Color(0xFF161B2E),
@@ -872,11 +872,8 @@ private fun HardwareCheckStep(
         }
     }
 
-    val coreColor = when {
-        revealPhase < 5 -> palette.accent
-        report.isFlagship8EliteOrAbove -> palette.flagshipGold
-        else -> palette.accent
-    }
+    // All phone models use healthy emerald green once hardware detection finishes.
+    val coreColor = if (revealPhase < 5) palette.accent else palette.healthyGreen
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -967,7 +964,7 @@ private fun HardwareCheckStep(
                         else -> report.reason
                     },
                     fontSize = Type.secondary,
-                    color = if (revealPhase >= 5 && report.isFlagship8EliteOrAbove) palette.flagshipGold else palette.muted,
+                    color = if (revealPhase >= 5) palette.healthyGreen else palette.muted,
                 )
             }
         }
@@ -1002,7 +999,7 @@ private fun HardwareCheckStep(
             label = AppI18n.s(R.string.i18n_onboard_0008),
             value = socLabel,
             badge = if (report.isFlagship8EliteOrAbove) "8E+ 旗舰" else null,
-            badgeColor = palette.flagshipGold,
+            badgeColor = palette.healthyGreen,
         )
         HardwareSpecRow(
             visible = revealPhase >= 4,
@@ -1029,10 +1026,10 @@ private fun HardwareCheckStep(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(if (isFlagship) palette.flagshipBg else palette.accentSoft)
+                    .background(palette.healthyBg)
                     .border(
                         width = 1.2.dp,
-                        color = if (isFlagship) palette.flagshipGold.copy(alpha = 0.45f) else palette.accent.copy(alpha = 0.35f),
+                        color = palette.healthyGreen.copy(alpha = 0.42f),
                         shape = RoundedCornerShape(20.dp),
                     )
                     .padding(16.dp),
@@ -1046,7 +1043,7 @@ private fun HardwareCheckStep(
                         },
                         fontSize = Type.body,
                         fontWeight = FontWeight.Bold,
-                        color = if (isFlagship) palette.flagshipGold else palette.accent,
+                        color = palette.healthyGreen,
                     )
                     Text(
                         text = if (isFlagship) {
@@ -1066,7 +1063,7 @@ private fun HardwareCheckStep(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .pressScaleFeedback()
-                                .background(if (isFlagship) palette.flagshipGold else palette.accent)
+                                .background(palette.healthyGreen)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -1127,7 +1124,6 @@ private fun HardwareCheckStep(
                 enabled = scrollSpringEnabled,
                 motionCanMove = motionCanMove,
                 onToggle = onToggleScrollSpring,
-                onPulseTick = onRowTick,
             )
         }
     }
@@ -1139,7 +1135,6 @@ private fun ScrollSpringShowcaseCard(
     enabled: Boolean,
     motionCanMove: Boolean,
     onToggle: (Boolean) -> Unit,
-    onPulseTick: () -> Unit,
 ) {
     val elasticMix by animateFloatAsState(
         targetValue = if (enabled) 1f else 0f,
@@ -1150,35 +1145,25 @@ private fun ScrollSpringShowcaseCard(
         },
         label = "scrollSpringElasticMix",
     )
-    var impulseNonce by remember { mutableIntStateOf(0) }
     var phaseRad by remember { mutableStateOf(0f) }
     var springVelocity by remember { mutableStateOf(0f) }
-    var impulseBoost by remember { mutableStateOf(0f) }
 
-    LaunchedEffect(motionCanMove, impulseNonce) {
+    LaunchedEffect(motionCanMove) {
         if (!motionCanMove) {
             phaseRad = 0f
             springVelocity = 0f
-            impulseBoost = 0f
             return@LaunchedEffect
         }
         val startNs = withFrameNanos { it }
-        var lastNs = startNs
-        var boost = if (impulseNonce > 0) 1f else 0f
         while (true) {
             withFrameNanos { now ->
-                val dt = ((now - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.032f)
-                lastNs = now
                 val elapsed = ((now - startNs) / 1_000_000_000.0).toFloat()
                 // Smooth 3.2s organic glide cadence (pause gently at peaks like a human thumb)
                 val omega = (2.0 * kotlin.math.PI / 3.2).toFloat()
                 val rawPhase = elapsed * omega
                 phaseRad = rawPhase
                 // Derivative of sin(t) + 0.18*sin(2t) gives smooth acceleration/deceleration profile
-                val waveVel = kotlin.math.cos(rawPhase) + 0.36f * kotlin.math.cos(2f * rawPhase)
-                boost = (boost * kotlin.math.exp(-4.2f * dt)).let { if (it < 0.004f) 0f else it }
-                impulseBoost = boost
-                springVelocity = waveVel + boost * 1.45f
+                springVelocity = kotlin.math.cos(rawPhase) + 0.36f * kotlin.math.cos(2f * rawPhase)
             }
         }
     }
@@ -1236,14 +1221,6 @@ private fun ScrollSpringShowcaseCard(
                     color = if (enabled) palette.accent.copy(alpha = 0.28f) else palette.cardBorder,
                     shape = stageShape,
                 )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        onPulseTick()
-                        impulseNonce++
-                    },
-                )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             // Subtle top status pill inside preview stage
@@ -1270,7 +1247,7 @@ private fun ScrollSpringShowcaseCard(
                     )
                 }
                 Text(
-                    text = if (motionCanMove) "轻触试滑体验" else "已遵循减弱动效",
+                    text = if (motionCanMove) "实时动效演示" else "已遵循减弱动效",
                     fontSize = Type.caption,
                     color = palette.muted,
                 )
@@ -1356,8 +1333,8 @@ private fun ScrollSpringShowcaseCard(
                 val orbColor = if (enabled) palette.accent else palette.muted
                 if (enabled && motionCanMove) {
                     drawCircle(
-                        color = orbColor.copy(alpha = 0.22f + impulseBoost * 0.25f),
-                        radius = (7.dp.toPx() + impulseBoost * 3.dp.toPx()),
+                        color = orbColor.copy(alpha = 0.22f),
+                        radius = 7.dp.toPx(),
                         center = Offset(trackX, dotY),
                     )
                 }

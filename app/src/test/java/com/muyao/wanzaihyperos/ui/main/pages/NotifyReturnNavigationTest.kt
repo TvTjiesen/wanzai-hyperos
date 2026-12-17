@@ -12,16 +12,16 @@ class NotifyReturnNavigationTest {
     private fun source(name: String) = SourceScan.sources().first { it.first == name }.second
     private fun page() = source("main/ui/main/pages/NotifySectionPage.kt")
 
-    @Test fun newSessionStartsInAnnouncementsAndExplicitSourceSelectionSurvivesDetailNavigation() {
+    @Test fun newSessionStartsInDailyNoticesAndExplicitSourceSelectionSurvivesDetailNavigation() {
         val state = AppUiState()
-        assertEquals(4, state.notifyFilter)
+        assertEquals(2, state.notifyFilter)
         val listBeforeDetail = state.notifyListState
         state.notifyFilter = 3
         state.selectedTab = 2
         assertEquals(3, state.notifyFilter)
         assertSame(listBeforeDetail, state.notifyListState)
-        state.notifyFilter = 2
-        assertEquals("Explicitly selected historical messages stay reachable", 2, state.notifyFilter)
+        state.notifyFilter = 4
+        assertEquals("Explicitly selected announcements stay reachable", 4, state.notifyFilter)
     }
 
     @Test fun shellOwnsSourceAndScrollOutsideDisposableNotifyPage() {
@@ -32,7 +32,7 @@ class NotifyReturnNavigationTest {
         val page = page()
         assertTrue(page.contains("val filter = selectedFilter ?: localFilter"))
         assertTrue(page.contains("rememberPageChromePilot(listState)"))
-        assertFalse(page.contains("mutableStateOf(2)"))
+        assertTrue(page.contains("mutableStateOf(2)"))
         val select = page.substringAfter("onSelect = {").substringBefore("            if (filter == 1)")
         assertTrue(select.contains("if (it != filter)"))
         assertTrue(select.contains("onFilterChange(it)"))

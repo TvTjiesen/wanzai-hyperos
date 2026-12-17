@@ -48,7 +48,7 @@ class AppUiStateSaverTest {
         assertEquals(AppThemeMode.System, restored.themeMode)
         assertFalse(restored.demoMode)
         assertEquals(0, restored.selectedTab)
-        assertEquals(4, restored.notifyFilter)
+        assertEquals(2, restored.notifyFilter)
     }
 
     private fun moduleFile(relativePath: String): File =

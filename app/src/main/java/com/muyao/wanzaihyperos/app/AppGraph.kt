@@ -205,6 +205,8 @@ class AppGraph internal constructor(
     val accountRevision: kotlinx.coroutines.flow.StateFlow<Long> = _accountRevision
     @Volatile private var boundaryWrite = false
     @Volatile private var primaryAllowed = portalSession.state == SessionState.LoggedIn
+    /** Live Activity context hook so WebView-backed warmups attach cleanly on Android 14-17. */
+    @Volatile var webContextProvider: (() -> Context)? = null
 
     init {
         accountEpoch.registerReset { busy.reset() }
@@ -397,20 +399,30 @@ class AppGraph internal constructor(
                     }
                 },
                 acquire = { owner ->
-                    val code = api.issueTempCode()
+                    val code = runCatching { api.issueTempCode() }
+                        .onFailure { err -> android.util.Log.w("WanzaiCjh52", "issueTempCode failed: ${err.javaClass.simpleName}") }
+                        .getOrNull()
                     val lease = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(epoch)
-                    if (code == null || lease.generation != owner || !lease.isCurrent()) null
-                    else {
+                    if (code == null || lease.generation != owner || !lease.isCurrent()) {
+                        android.util.Log.w("WanzaiCjh52", "acquire aborted: hasCode=${code != null} leaseOk=${lease.generation == owner && lease.isCurrent()}")
+                        null
+                    } else {
                         val address = com.muyao.wanzaihyperos.data.AppOpenStrategy.buildTempCodeUrl(
                             appUrl = com.muyao.wanzaihyperos.net.HzcuEndpoints.CJH52_BASE_URL + "/course/student",
                             appId = 60, colorArgb = null, tempCode = code, nowMillis = System.currentTimeMillis(),
                         )
-                        if (!com.muyao.wanzaihyperos.ui.web.activateCjh52InWebView(appContext, address, code, lease)) null
+                        val webCtx = credentials.ownerGraph?.webContextProvider?.invoke() ?: appContext
+                        if (!com.muyao.wanzaihyperos.ui.web.activateCjh52InWebView(webCtx, address, code, lease)) null
                         else {
-                            // Validate with the existing read endpoint, without recursive recovery or caching a new credential.
+                            // Validate with the existing read endpoint (with 1 brief retry for server session propagation).
                             val probe = Cjh52Client(client, { code }, epoch = epoch)
-                            probe.currentUser()
-                            if (lease.isCurrent()) code else null
+                            val probed = runCatching { probe.currentUser() }.isSuccess || run {
+                                kotlinx.coroutines.delay(450)
+                                runCatching { probe.currentUser() }
+                                    .onFailure { err -> android.util.Log.w("WanzaiCjh52", "probe.currentUser retry failed: ${err.javaClass.simpleName}") }
+                                    .isSuccess
+                            }
+                            if (probed && lease.isCurrent()) code else null
                         }
                     }
                 },

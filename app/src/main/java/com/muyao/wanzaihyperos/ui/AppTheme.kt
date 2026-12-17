@@ -71,8 +71,8 @@ class AppUiState {
 
     val tabRequestRevision: Long get() = tabSelection.requestRevision
 
-    /** Keep the selected source when the main route is disposed for an article/detail route. */
-    var notifyFilter by mutableStateOf(4)
+    /** Keep the selected source when the main route is disposed for an article/detail route. Default: 2 (通知 -> 日常通知). */
+    var notifyFilter by mutableStateOf(2)
     val notifyListState = androidx.compose.foundation.lazy.LazyListState()
     val notifyListPositions = mutableMapOf<String, Pair<Int, Int>>()
 
@@ -126,7 +126,7 @@ class AppUiState {
                     showOnboardingOverride = saved.getOrNull(4) as? Boolean ?: false
                     val savedTab = saved.getOrNull(5) as? Int ?: 0
                     if (savedTab != 0) selectedTab = savedTab
-                    notifyFilter = saved.getOrNull(6) as? Int ?: 4
+                    notifyFilter = saved.getOrNull(6) as? Int ?: 2
                     timetableGrid = saved.getOrNull(7) as? Boolean ?: false
                 }
             },

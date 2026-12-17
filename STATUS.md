@@ -5,6 +5,22 @@
 
 ---
 
+- **v1.0.3 正式版更新（2026-12-17，Release `64d5a3a5...`，`com.muyao.wanzaihyperos` `versionCode=6`，10U 实机 + 5 张截屏视觉审阅全通过）**：
+  - **本轮 9 项修复**：
+    1. **修复首页卡片点击闪退**：真机复现定位 [RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 中 `NavSettleSpec.Spring(0.90f/0.94f, ..., clampOvershoot = true)` 触发 `IllegalArgumentException`；改为 `clampOvershoot = false` 保留欠阻尼弹簧并补齐 [RouteTransitionsTest.kt](app/src/test/java/com/muyao/wanzaihyperos/nav/RouteTransitionsTest.kt) 构造回归测试。
+    2. **修复底栏点击跳两下**：[WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 向底栏传入 `selected = requestedPage ?: section` 防止切页途中 `pagerState.currentPage` 把指示器拉回旧页再重跳，同时仅在手动横滑时驱动 `pagerBridgeProgress`；[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 移除点击设置球时的静态 `orbPressBridge` 误弹。
+    3. **恢复底栏双胶囊清晰分离 + 拖拽液态凹面拉丝吸附**：[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 移除会把硬件模糊合为平顶矩形的 `BottomNavigationContact`，静止态保留 4 键主胶囊与右侧圆形设置球完全锐利分离，拖拽/跨页靠近时以物理贴近位移 + 凹面液态拉丝桥接与触觉回弹完成磁吸切换。
+    4. **恢复未登录演示数据**：[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 独立登录页「暂不登录，仅浏览」切入内存态完整 `DemoAppGraph`（`demoMode = true, loggedIn = false`），引导页第 3 步同步保留「体验完整 Demo」入口，不再落入空白无数据主页。
+    5. **引导页硬件检测全机型统一健康绿**：[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 将 `8E+` 及全部机型检测圆环、副标题、徽标、推荐横幅与采用按钮统一为健康翡翠绿（零黄色/琥珀色）。
+    6. **移除引导页伸缩动画「轻触试滑体验」伪交互**：[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 删除未实现的「轻触试滑体验」文案与点击脉冲，改为如实的「实时动效演示」。
+    7. **`cjh52` 真实窗口挂载激活 + 独立登录/冷启动自动补同步**：[Cjh52WarmUp.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/web/Cjh52WarmUp.kt) 与 [AppGraph.kt](app/src/main/java/com/muyao/wanzaihyperos/app/AppGraph.kt) 改为绑定活跃 Activity 上下文并将 1×1 透明 WebView 挂载到窗口 `decorView` 执行 JS 激活（开启 `CookieManager` / `onResume` / `resumeTimers`，移除易被 SPA 改写 URL 误拦的 `view.url == url` 守卫，放宽文档 20s / 令牌 15s 超时并增加一次 `currentUser()` 复检）；[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 在独立登录与已登录冷启动也自动触发 `cjh52` 同步并预刷日常通知与讲座。
+    8. **移除消息页蓝色大胶囊「更新这一来源」按钮**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 与 [NotifyBroadcast.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/redesign/NotifyBroadcast.kt) 移除陈旧态大胶囊刷新按钮与刷新时间文字，刷新统一由顶栏小球双击或下拉触发。
+    9. **消息页默认落「通知 → 日常通知」**：[AppTheme.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/AppTheme.kt)、[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 与 [NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 将默认 `notifyFilter` 设为 `2`（默认子源 `NOTICE_SOURCE_DAILY`），并更新 [AppUiStateSaverTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/AppUiStateSaverTest.kt) 与 [NotifyReturnNavigationTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/main/pages/NotifyReturnNavigationTest.kt)。
+  - **宿主、正式包与 10U 真机终验（已验证事实）**：
+    * `git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`252 suites / 1756 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 通过；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.3`，`versionCode=6`，`56,822,645 B`，SHA-256 `64d5a3a50bfdac333060f3c14612a27dc650295b2e4035d9eec7e11afdf7dcb3`），`apksigner verify` v2 签名校验通过。
+    * 小米 10U（Demo 包，未触碰既有正式包 `64b4ad68...`）实测：**5/5 首页卡片（全部待办/去签到/主题/教务/校园跑）0 闪退（`FATAL_LINES=0`）**；跳过登录自动呈现完整演示数据；5 张实机截屏经独立视觉审阅 **5/5 PASS**（引导页全绿无黄、无「轻触试滑体验」、首页/消息/设置底栏双胶囊锐利分离零发糊、消息页默认落「通知→日常通知」且无蓝色大胶囊更新按钮）。
+  - **真机待验边界**：`cjh52` 真实校园网/CAS 账号端到端激活超出离线 Demo 范围，已完成窗口挂载 WebView 链路与自动补同步改造，待用户在真机登录正式账号后复核。
+
 - **v1.0.2 正式版更新（2026-12-17，Release `ff56496a...`，`com.muyao.wanzaihyperos` `versionCode=5`）**：
   - **本轮 6 项修复**：
     1. **修复引导页登录完一项重播欢迎动画**：[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 将 `onboardingStep` / `onboardingConsent` / `onboardingGlassTouched` 提升至 `NavDisplay` 与 `AnimatedContent` 外侧，并透传给 [OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt)，任意子服务登录返回后直接落回第 3 步校园服务登录列表。

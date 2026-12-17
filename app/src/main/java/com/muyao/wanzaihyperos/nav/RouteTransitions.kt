@@ -214,9 +214,9 @@ internal fun homeRouteTransitions(
 ): NavTransition {
     val origin = state.resolveFor(activeRoute) ?: return fallback
     if (!origin.isValid()) return fallback
-    val open = NavSettleSpec.Spring(MORPH_OPEN_DAMPING, MORPH_OPEN_STIFFNESS, clampOvershoot = true)
-    val close = NavSettleSpec.Spring(MORPH_CLOSE_DAMPING, MORPH_CLOSE_STIFFNESS, clampOvershoot = true)
-    val cancel = NavSettleSpec.Spring(MORPH_CLOSE_DAMPING, MORPH_CANCEL_STIFFNESS, clampOvershoot = true)
+    val open = NavSettleSpec.Spring(MORPH_OPEN_DAMPING, MORPH_OPEN_STIFFNESS, clampOvershoot = false)
+    val close = NavSettleSpec.Spring(MORPH_CLOSE_DAMPING, MORPH_CLOSE_STIFFNESS, clampOvershoot = false)
+    val cancel = NavSettleSpec.Spring(MORPH_CLOSE_DAMPING, MORPH_CANCEL_STIFFNESS, clampOvershoot = false)
     fun transition(isPop: Boolean) = navGraphicsTransition(
         opaqueDepth = 1f,
         dismissDirection = if (predictiveBack) NavSwipeDirection.LeftToRight else NavSwipeDirection.None,

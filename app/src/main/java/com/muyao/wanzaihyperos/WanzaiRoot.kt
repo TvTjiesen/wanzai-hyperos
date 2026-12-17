@@ -261,6 +261,10 @@ fun WanzaiApp(
             return@WanzaiTheme
         }
         val cjh52RecoveryStatus by app.cjh52Recovery.status.collectAsState()
+        DisposableEffect(app, context) {
+            app.webContextProvider = { context }
+            onDispose { app.webContextProvider = null }
+        }
 
         fun prewarmCampusData() {
             app.fetch { runCatching { app.rollcall.refresh() } }
@@ -268,6 +272,10 @@ fun WanzaiApp(
             app.fetch {
                 runCatching { app.messages.refreshGroups() }
                 runCatching { app.messages.refreshMessages() }
+            }
+            if (app.cjh52Session.isUsable) {
+                app.fetch { runCatching { app.notices.refresh() } }
+                app.fetch { runCatching { app.lectures.refresh() } }
             }
             if (app.tronclassSession.accessToken() != null) {
                 app.fetch { runCatching { app.schedule.refreshIfNeeded() } }
@@ -284,12 +292,20 @@ fun WanzaiApp(
             val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation ?: return
             onboardingAccountNote = "正在后台同步登录 cjh52，并预加载首页数据…"
             app.fetch {
-                val tok = runCatching { app.cjh52Recovery.ensure(owner, manual = true) }.getOrNull()
-                onboardingStatusTick++
-                onboardingAccountNote = if (tok != null) {
-                    "统一身份认证与 cjh52 已同步登录 ✓，首页数据已在后台预加载"
-                } else {
-                    "统一身份认证已登录 ✓（cjh52 暂未同步成功，可点 cjh52 行重试）"
+                val tok = runCatching { app.cjh52Recovery.ensure(owner, manual = true) }
+                    .onFailure { err -> android.util.Log.w("WanzaiCjh52", "onboarding sync failed: ${err.javaClass.simpleName}") }
+                    .getOrNull()
+                if (tok != null) {
+                    app.fetch { runCatching { app.notices.refresh() } }
+                    app.fetch { runCatching { app.lectures.refresh() } }
+                }
+                withContext(Dispatchers.Main) {
+                    onboardingStatusTick++
+                    onboardingAccountNote = if (tok != null) {
+                        "统一身份认证与 cjh52 已同步登录 ✓，首页与日常通知已在后台预加载"
+                    } else {
+                        "统一身份认证已登录 ✓（cjh52 暂未同步成功，可再点 cjh52 行重试）"
+                    }
                 }
             }
         }
@@ -326,6 +342,26 @@ fun WanzaiApp(
                 uiState.displayAccount = app.displayAccount()
             }
         }
+        // Automatically ensure cjh52 session is activated in the background whenever the user is logged
+        // into CAS (covers upgrading from older builds or returning to the app after session expiry).
+        LaunchedEffect(app, uiState.loggedIn, uiState.demoMode) {
+            if (!uiState.loggedIn || uiState.demoMode) return@LaunchedEffect
+            val usable = withContext(Dispatchers.IO) {
+                runCatching { app.cjh52Session.ensureLoaded(); app.cjh52Session.isUsable }.getOrDefault(false)
+            }
+            if (!usable) {
+                val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation
+                if (owner != null) {
+                    app.fetch {
+                        val tok = runCatching { app.cjh52Recovery.ensure(owner) }.getOrNull()
+                        if (tok != null) {
+                            app.fetch { runCatching { app.notices.refresh() } }
+                            app.fetch { runCatching { app.lectures.refresh() } }
+                        }
+                    }
+                }
+            }
+        }
 
         val demoApp = remember(app, configuration) { AppGraph.createDemo(app) }
         val activeApp = if (uiState.demoMode) demoApp else app
@@ -344,7 +380,7 @@ fun WanzaiApp(
             if (accountRevision != lastHandledAccountRevision) {
                 lastHandledAccountRevision = accountRevision
                 uiState.notifyListPositions.clear()
-                uiState.notifyFilter = 4
+                uiState.notifyFilter = 2
                 uiState.notifyListState.scrollToItem(0)
             }
             if (!uiState.demoMode && app.startRoute() == AppGraph.StartRoute.Login) {
@@ -871,6 +907,8 @@ fun WanzaiApp(
                                     uiState.loggedIn = true
                                     uiState.displayAccount = account
                                     uiState.selectedTab = 0
+                                    prewarmCampusData()
+                                    triggerCjh52SyncInAppScope()
                                     backStack.resetTo(Route.Main)
                                     if (com.muyao.wanzaihyperos.data.zy.ZyFirstLoginSync.shouldPromptAfterLogin(
                                             demoMode = false,
@@ -882,7 +920,12 @@ fun WanzaiApp(
                                     }
                                 },
                                 onSkip = {
-                                    uiState.demoMode = false
+                                    // Unlogged-in browsing enters full in-memory Demo data instead of an empty shell,
+                                    // while keeping loggedIn = false so Settings/Accounts still shows sign-in entry.
+                                    uiState.demoMode = true
+                                    uiState.loggedIn = false
+                                    uiState.displayAccount = ""
+                                    uiState.selectedTab = 0
                                     showZySyncPrompt = false
                                     zySyncWebOpen = false
                                     backStack.resetTo(Route.Main)
