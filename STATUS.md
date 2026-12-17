@@ -5,6 +5,11 @@
 
 ---
 
+- **v1.0.5 正式版更新（2026-12-17，Release `5525be7e...`，`com.muyao.wanzaihyperos` `versionCode=8`）**：
+  - **本轮变更（方案一：正式版彻底去除演示数据）**：
+    1. [WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 与 [OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 将演示模式与 `DemoAppGraph` 实例化严格收敛至 `BuildConfig.DEMO_STANDALONE`：正式版（`Release`）隐藏引导页第 3 步「体验完整 Demo」卡片、「暂不登录，仅浏览」直接进入真实未登录空态、`activeApp` 永不挂载演示图并由 R8 裁剪未引用演示数据（包体较 v1.0.4 缩减 ~104 KB）；仅内部测试用 `assembleDemo` 保留离线演示数据以便无账号真机验机。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` 全绿；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 通过；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.5`，`versionCode=8`，`56,784,341 B`，SHA-256 `5525be7ec48905720dcb75afef1d777fdf0cb82d8b1e7d565530fa3ffaa03496`），`apksigner verify` v2 签名通过。
+
 - **v1.0.4 正式版更新（2026-12-17，Release `ba22a633...`，`com.muyao.wanzaihyperos` `versionCode=7`，10U 实机 4 屏视觉审阅全通过）**：
   - **本轮核心修复**：
     1. **根治 Glasmio `BottomNavigationContact` 低/中/高画质发糊放大 Bug**：定位 [NavigationContactRefraction.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/NavigationContactRefraction.kt) 与 [GlassSurface.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/GlassSurface.kt) 未向 `NavigationNativeUnion.shaderField` 传入 `samplingScale`（`Low=0.72 / Default=0.85 / High=0.94`），导致 `NativeGlassCompletion` 着色器在非 Max 档下将左侧胶囊放大至 `1.39x` 并糊成平顶矩形；补齐 `samplingScale` 缩放对齐，使 Glasmio 原生 AGSL SDF 合层在全画质档位 1:1 像素对齐。

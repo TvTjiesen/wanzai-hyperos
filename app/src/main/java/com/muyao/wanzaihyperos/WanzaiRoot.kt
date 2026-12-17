@@ -363,8 +363,10 @@ fun WanzaiApp(
             }
         }
 
-        val demoApp = remember(app, configuration) { AppGraph.createDemo(app) }
-        val activeApp = if (uiState.demoMode) demoApp else app
+        val demoApp = remember(app, configuration) {
+            if (BuildConfig.DEMO_STANDALONE) AppGraph.createDemo(app) else null
+        }
+        val activeApp = if (BuildConfig.DEMO_STANDALONE && uiState.demoMode && demoApp != null) demoApp else app
 
         // 启动时落到哪一页：已登录直奔主壳，否则先登录。
         val backStack = rememberNavBackStack<Route>(
@@ -692,15 +694,17 @@ fun WanzaiApp(
             ) {
             entry<Route.Login> {
                 val enterDemo: () -> Unit = {
-                    UiPrefs.saveOnboardingSeen(true)
-                    uiState.showOnboardingOverride = false
-                    uiState.demoMode = true
-                    uiState.loggedIn = true
-                    uiState.displayAccount = AppI18n.f(R.string.i18n_app_0004, com.muyao.wanzaihyperos.data.demo.DemoCampusData.DEMO_ACCOUNT)
-                    uiState.selectedTab = 0
-                    showZySyncPrompt = false
-                    zySyncWebOpen = false
-                    backStack.resetTo(Route.Main)
+                    if (BuildConfig.DEMO_STANDALONE) {
+                        UiPrefs.saveOnboardingSeen(true)
+                        uiState.showOnboardingOverride = false
+                        uiState.demoMode = true
+                        uiState.loggedIn = true
+                        uiState.displayAccount = AppI18n.f(R.string.i18n_app_0004, com.muyao.wanzaihyperos.data.demo.DemoCampusData.DEMO_ACCOUNT)
+                        uiState.selectedTab = 0
+                        showZySyncPrompt = false
+                        zySyncWebOpen = false
+                        backStack.resetTo(Route.Main)
+                    }
                 }
                 val showOnboarding = !UiPrefs.onboardingSeen || uiState.showOnboardingOverride
                 var onboardingConnected by remember {
@@ -874,6 +878,7 @@ fun WanzaiApp(
                                 externalConsent = onboardingConsent,
                                 onConsentChange = { onboardingConsent = it },
                                 preserveSavedGlass = onboardingGlassTouched,
+                                showDemoEntry = BuildConfig.DEMO_STANDALONE,
                             )
                         }
                         1 -> {
@@ -920,9 +925,9 @@ fun WanzaiApp(
                                     }
                                 },
                                 onSkip = {
-                                    // Unlogged-in browsing enters full in-memory Demo data instead of an empty shell,
-                                    // while keeping loggedIn = false so Settings/Accounts still shows sign-in entry.
-                                    uiState.demoMode = true
+                                    // Official Release builds never load demo data; standalone Demo builds still
+                                    // allow offline QA browsing with DemoAppGraph.
+                                    uiState.demoMode = BuildConfig.DEMO_STANDALONE
                                     uiState.loggedIn = false
                                     uiState.displayAccount = ""
                                     uiState.selectedTab = 0

@@ -214,6 +214,7 @@ fun OnboardingGuide(
     externalConsent: Boolean? = null,
     onConsentChange: ((Boolean) -> Unit)? = null,
     preserveSavedGlass: Boolean = false,
+    showDemoEntry: Boolean = true,
 ) {
     val context = LocalContext.current
     val report = remember(context) { DeviceCapability.inspect(context) }
@@ -469,7 +470,7 @@ fun OnboardingGuide(
                             connectedTargets = connectedTargets,
                             busyTarget = busyTarget,
                             statusNote = accountStatusNote,
-                            showDemoCard = !replayMode,
+                            showDemoCard = !replayMode && showDemoEntry,
                             onOpenAccount = { target ->
                                 haptics.commit()
                                 onOpenAccountSetup?.invoke(target)
