@@ -5,6 +5,18 @@
 
 ---
 
+- **v18 首页展开/滚屏/底栏磁吸/引导页联动/玻璃球气泡与顶栏精简全量落地 + 10U 实测闭环（2026-12-17，Demo `a854bd3b...`）**：
+  - **本轮已合入改动**：
+    1. **首页卡片与「去签到」展开重做 + 去白边去顶栏模糊闪**：[HomeMorph.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/HomeMorph.kt) 移除 `"focus-rollcall"` 偷换成整卡 `"focus"` 的逻辑，严格从「去签到」按钮自身胶囊边界展开；[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 改用 `HomeMorphClipShape` 硬件圆角真实容器裁剪展开 + 底层首页 `1.00 -> 1.03` 微放大景深，配合 [WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 绘制期压暗罩层（零白边、零 `saveLayerAlpha`）并透传 `navTransitionRunning` 至 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt)，修复进/退场时顶栏模糊提前停录/解冻闪烁。
+    2. **首页滑动掉帧治理**：[WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 让 `canCaptureHomeSnapshot` 仅在快照未就绪且非纵向滚动时录制，消除滚动期逐帧整屏 `homeSnapshotLayer.record` 双倍重录；[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 量化 `chrome.progress`、`HomeSky` 独立 `graphicsLayer` 缓存、`HomeFloatingHeader` 零重组透明衰减及硬件圆角阴影；[HomeDashboard.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/home/redesign/HomeDashboard.kt) 卡片与快捷磁贴切硬件圆角。
+    3. **主题壁纸缩略图防闪 & 引导页滑块双向联动**：[AppearancePage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AppearancePage.kt) 初始同步命中 `cachedWallpaper` 内存缓存消除首帧闪烁；[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 实现顶部三按钮（液态玻璃/磨砂柔光/关闭玻璃）与 6 档滑块双向同步（`Off ↔ 关闭`、`Low ↔ 磨砂柔光`、`Default~Max ↔ 液态玻璃`），关闭态保持滑块常驻可拖。
+    4. **底栏双玻璃球全场景液态拉丝吸附**：[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 接入 [BottomNavigationContact.kt](third_party/glasmio/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/BottomNavigationContact.kt) 与 [GlassBottomBar.kt](third_party/glasmio/glasmio-ui/src/main/java/io/github/neoruaa/glasmio/ui/GlassBottomBar.kt) 边缘拖拽/跨页滑动/按压靠近信号，驱动动态缝隙压缩、AGSL SDF 液桥融合与触觉跨球切换。
+    5. **首页顶栏精简 + 液态玻璃球弹窗去黑**：[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 移除首页悬浮顶栏的「第几周」胶囊与「↻」刷新按钮；[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 与 [AiBallLiquidStatusOverlay.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/ai/AiBallLiquidStatusOverlay.kt) 改为主题一致的通透玻璃底色 + 首帧底色兜底，修复弹出通知过黑。
+  - **宿主与 10U 120Hz 实测验证（已验证事实）**：
+    * `git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`252 suites / 1755 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleDemo` 产物 `app/build/outputs/apk/demo/app-demo.apk`（`57,537,940 B`，SHA-256 `a854bd3b00a4dd442e73566077ac208b8563e8df1e6c71bdcdf552a40b25da33`），`apksigner verify` 通过，10U 装机 SHA 一致、`DEMO_CRASH_LINES=0`，正式包完好。
+    * 10U 120Hz `gfxinfo` 实测对比：首页下滑 `P50` 从 `21ms` 降至 **`14ms`**（`gpuP50=7ms / slowBmp=0 / slowIssue 81 → 38`）；`Rollcall` Morph `P50` 从 `32ms` 降至 **`22ms`**（`missedVsync 23 → 8`）；`TodoBoard` Morph `P50` 从 `29ms` 降至 **`18ms`**（`Janky 76.71% → 47.47%`）。UI 实测确认顶栏刷新按钮移除、消息页无更新时间戳且双击/长按球正常、开源许可署名可见、引导页真机名/真实 SoC/滑块/全局滑动伸缩动画全部就绪。
+  - **真机待验边界**：小米 18 本轮未连线直测，已按 10U 实测与代码闭环同步推送 GitHub 与微信预览包供 18 实机手感复验。
+
 - **v17 主页动画恢复 + 预览球 Hero 重接（2026-12-16，Demo `cf5c760f...`，宿主全通 / 10U 充电离线待实机复拍）**：
   - **本轮恢复改动（保留 v16 全部功能）**：
     1. **[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt)**：主页卡片路由（待办/教务/签到/体测等）恢复等比 `scaleX/Y`（`0.88f..0.94f -> 1f`）+ 源中心位移 + `RoundedCornerShape(28.dp)` + `340f/440f/500f` 弹簧，去除全屏矩形裁剪展开；非主页二级页路由 `wanzaiRouteTransitions` 保持 `760f/780f` 弹簧节奏与既有横滑不变。

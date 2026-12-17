@@ -48,7 +48,7 @@ class LifecycleWallpaperWiringTest {
 
     @Test fun loadingIsNotEvidenceOfMissingPhotoAndCropRetainsDraftOnlyApplyContract() {
         val appearance = page("AppearancePage")
-        assertTrue(appearance.contains("mutableStateOf(album)"))
+        assertTrue(appearance.contains("mutableStateOf(album && initialWallpaper == null)"))
         assertTrue("loading must disable entry into an empty image editor", appearance.contains("!busy && !imageLoading"))
         assertTrue("loading has its own visible message", appearance.contains("detail = if (imageLoading) \"正在读取本机照片…\""))
         assertFalse("preview reads must never delete a photo", appearance.substringAfter("LaunchedEffect(album, selected?.id, wallpaperRevision)")

@@ -157,6 +157,8 @@ fun WanzaiMainShell(
     unreadCount: Int = 0,
     /** 返回栈深度：设置页的账号聚合行要按它重算（见 `SettingsSectionPage.refreshKey`）。 */
     navDepth: Int = 0,
+    /** 根导航转场是否仍在运行：用于关闭动画收尾前维持底层冻结，避免顶栏模糊提前解冻闪烁。 */
+    navTransitionRunning: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val maxIdx = MainSection.entries.size - 1
@@ -297,7 +299,7 @@ fun WanzaiMainShell(
 
     val pageChromes = remember { MainSection.entries.map { PageChrome() } }
     val chrome = pageChromes[section]
-    val baseOverlaysVisible = secondaryStack.isNotEmpty() || navDepth > 1
+    val baseOverlaysVisible = secondaryStack.isNotEmpty() || navDepth > 1 || navTransitionRunning
     val overlaysVisible = baseOverlaysVisible || searchActive
     BackHandler(enabled = navDepth == 1 && !overlaysVisible && section != 0) {
         uiState.selectedTab = 0
@@ -327,6 +329,28 @@ fun WanzaiMainShell(
         val activeBackdrop = remember { mutableStateOf<LayerBackdrop?>(null) }
         val freezeShellUnderOverlay = baseOverlaysVisible ||
             (searchActive && com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == true)
+        var holdFreezeForBackdrop by remember { mutableStateOf(false) }
+        LaunchedEffect(freezeShellUnderOverlay, activeBackdrop.value, recorderOff) {
+            if (freezeShellUnderOverlay) {
+                holdFreezeForBackdrop = true
+            } else if (holdFreezeForBackdrop) {
+                if (recorderOff || activeBackdrop.value != null) {
+                    holdFreezeForBackdrop = false
+                } else {
+                    kotlinx.coroutines.delay(90L)
+                    holdFreezeForBackdrop = false
+                }
+            }
+        }
+        var freezeRecordPaused by remember { mutableStateOf(false) }
+        LaunchedEffect(freezeShellUnderOverlay) {
+            if (freezeShellUnderOverlay) {
+                kotlinx.coroutines.delay(16L)
+                freezeRecordPaused = true
+            } else {
+                freezeRecordPaused = false
+            }
+        }
         var luminanceSamplingEnabled by remember { mutableStateOf(!freezeShellUnderOverlay) }
         LaunchedEffect(freezeShellUnderOverlay) {
             if (freezeShellUnderOverlay) {
@@ -342,12 +366,16 @@ fun WanzaiMainShell(
             appearance = UiPrefs.appearanceSnapshot(),
             wallpaperRevision = UiPrefs.wallpaperRev,
         )
+        val homeSnapshotMissing = HomePreviewSnapshotStore.bitmap.value == null ||
+            HomePreviewSnapshotStore.key.value != snapshotKey
         val canCaptureHomeSnapshot = section == MainSection.Home.ordinal &&
             pagerState.settledPage == MainSection.Home.ordinal &&
             !pagerState.isScrollInProgress &&
+            !chrome.scrolling &&
             requestedPage == null &&
             !overlaysVisible &&
-            !freezeShellUnderOverlay
+            !freezeShellUnderOverlay &&
+            homeSnapshotMissing
         LaunchedEffect(snapshotKey, canCaptureHomeSnapshot) {
             if (!canCaptureHomeSnapshot) return@LaunchedEffect
             kotlinx.coroutines.delay(350L)
@@ -380,7 +408,7 @@ fun WanzaiMainShell(
             CompositionLocalProvider(
                 io.github.neoruaa.glasmio.glass.render.LocalBackdropLuminanceSamplingEnabled provides luminanceSamplingEnabled,
             ) {
-            Box(Modifier.fillMaxSize().homeFreezeWhile(freezeShellUnderOverlay, shellFreezeKey)) {
+            Box(Modifier.fillMaxSize().homeFreezeWhile(freezeShellUnderOverlay || holdFreezeForBackdrop, shellFreezeKey)) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -437,7 +465,7 @@ fun WanzaiMainShell(
                 val isCurrent = s == pagerState.currentPage
                 val returnFrameReady = searchActive &&
                     com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == false
-                val recordEnabled = !recorderOff && isCurrent && (!overlaysVisible || returnFrameReady)
+                val recordEnabled = !recorderOff && isCurrent && (!freezeRecordPaused || returnFrameReady)
                 val sampleReady = remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }
                 LaunchedEffect(pageBackdrop, recordEnabled) {
                     if (recordEnabled) {
@@ -662,6 +690,13 @@ fun WanzaiMainShell(
                     },
                     backdrop = activeBackdrop.value.takeIf { motion.glassIsTranslucent && !recorderOff }
                         ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) },
+                    pagerBridgeProgress = {
+                        val splitEdge = (MainSection.entries.size - 1).toFloat()
+                        val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                        if (pos > splitEdge - 1f && pos < splitEdge) {
+                            (1f - kotlin.math.abs((pos - (splitEdge - 0.5f)) * 2f)).coerceIn(0f, 1f)
+                        } else 0f
+                    },
                 )
             }
             }

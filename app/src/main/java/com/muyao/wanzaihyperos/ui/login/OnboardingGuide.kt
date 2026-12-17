@@ -215,7 +215,11 @@ fun OnboardingGuide(
     var consent by remember { mutableStateOf(replayMode) }
     var selectedLanguage by remember { mutableStateOf(UiPrefs.appLanguage) }
     var selectedMode by remember(report) { mutableStateOf(report.recommendedGlassMode) }
-    var selectedQuality by remember(report) { mutableStateOf(report.recommendedGlassQuality) }
+    var selectedQuality by remember(report) {
+        mutableStateOf(
+            if (report.recommendedGlassMode == "off") "off" else report.recommendedGlassQuality,
+        )
+    }
     var scrollSpringEnabled by remember { mutableStateOf(UiPrefs.themeCustomization.scrollSpringEnabled) }
     var presetAppliedNotice by remember { mutableStateOf(false) }
     var scanNonce by remember { mutableIntStateOf(0) }
@@ -419,7 +423,7 @@ fun OnboardingGuide(
                             },
                             onApplyRecommended = {
                                 selectedMode = report.recommendedGlassMode
-                                selectedQuality = report.recommendedGlassQuality
+                                selectedQuality = if (report.recommendedGlassMode == "off") "off" else report.recommendedGlassQuality
                                 presetAppliedNotice = true
                                 UiPrefs.applyRecommendedGlass(selectedMode, selectedQuality)
                                 onApplyGlassPreset?.invoke(selectedMode, selectedQuality)
@@ -1084,8 +1088,7 @@ private fun HardwareCheckStep(
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
                                 .background(if (active) palette.accent else palette.accentSoft)
                                 .clickable {
-                                    val quality = if (mode == "off") "low" else selectedQuality
-                                    onSelectTier(mode, quality)
+                                    onSelectTier(mode, onboardingQualityForMode(mode))
                                 }
                                 .padding(horizontal = 6.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
@@ -1097,9 +1100,11 @@ private fun HardwareCheckStep(
                 }
                 LiquidGlassIntensityControl(
                     selectedKey = selectedQuality,
-                    reduceTransparency = selectedMode == "off",
-                    enabled = selectedMode != "off",
-                    onSelect = { quality -> onSelectTier(selectedMode, quality.key) },
+                    reduceTransparency = false,
+                    enabled = true,
+                    onSelect = { quality ->
+                        onSelectTier(onboardingModeForQuality(quality.key), quality.key)
+                    },
                 )
             }
 
@@ -1701,6 +1706,18 @@ private fun DeviceHardwareReport.socTierBadge(): String = when (DeviceCapability
     SocTier.MID -> "中端"
     SocTier.ENTRY -> "轻量"
     SocTier.UNKNOWN -> ""
+}
+
+internal fun onboardingQualityForMode(mode: String): String = when (mode) {
+    "liquid" -> "max"
+    "frost" -> "low"
+    else -> "off"
+}
+
+internal fun onboardingModeForQuality(qualityKey: String): String = when (qualityKey) {
+    "off" -> "off"
+    "low" -> "frost"
+    else -> "liquid"
 }
 
 private fun glassLabel(mode: String): String = when (mode) {

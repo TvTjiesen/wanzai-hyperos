@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -762,6 +763,9 @@ fun WanzaiApp(
 
             entry<Route.Main> {
                 val transitionScope = top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope.current
+                val navTransitionRunning by remember(transitionScope) {
+                    androidx.compose.runtime.derivedStateOf { transitionScope.isRunning }
+                }
                 LaunchedEffect(transitionScope, homeMorph.origin, homeMorph.ballFlightInProgress, backStack.lastOrNull()) {
                     val origin = homeMorph.origin
                     if (origin != null && backStack.lastOrNull() == Route.Main && !homeMorph.ballFlightInProgress) {
@@ -803,6 +807,14 @@ fun WanzaiApp(
                     onOpenAccounts = { backStack.add(Route.AccountSources) },
                     // 返回栈深度：设置页账号聚合行按它重算（B4-06 第 1 处真缺陷）
                     navDepth = backStack.size,
+                    navTransitionRunning = navTransitionRunning,
+                    modifier = Modifier.drawWithContent {
+                        drawContent()
+                        val depth = transitionScope.relativeDepth
+                        if (depth.isFinite() && depth > 0.001f) {
+                            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = depth.coerceIn(0f, 1f) * 0.14f))
+                        }
+                    },
                     // 首頁「簽到」磁貼：兩步到掃碼（业主 2026-10-19）。
                     onOpenRollcall = { backStack.add(Route.Rollcall()) },
                     // 應用頁的掃一掃。進來先清一次中轉槽：

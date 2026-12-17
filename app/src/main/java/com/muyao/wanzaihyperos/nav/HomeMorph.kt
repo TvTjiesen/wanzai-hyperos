@@ -80,14 +80,11 @@ class HomeMorphState {
     fun prepare(key: String) {
         lastMorphKey = key
         pending = sources[key]?.invoke()
-        if ((key == "rollcall" || key == "quick-rollcall") && pendingBall == null) pendingBall = sources["home-ball"]?.invoke()
+        if ((key == "focus-rollcall" || key == "rollcall" || key == "quick-rollcall") && pendingBall == null) pendingBall = sources["home-ball"]?.invoke()
     }
 
     internal fun armPress(key: String) {
-        // The sign-in button is an action inside the course hero; its route morph
-        // must use the enclosing hero card while ball flight keeps its own source.
-        val sourceKey = if (key == "focus-rollcall") "focus" else key
-        val captured = sources[sourceKey]?.invoke()?.takeIf { it.isValid() } ?: return
+        val captured = sources[key]?.invoke()?.takeIf { it.isValid() } ?: return
         armedPress = captured
         armedPressKey = key
         armedPressAtMs = System.currentTimeMillis()

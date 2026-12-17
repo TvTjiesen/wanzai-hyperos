@@ -63,7 +63,7 @@ class HomeMorphStateTest {
         assertEquals("Route.Szty", state.target)
     }
 
-    @Test fun `rollcall action uses hero bounds while ball flight retains independent ball source`() {
+    @Test fun `rollcall action uses button bounds while ball flight retains independent ball source`() {
         val state = HomeMorphState()
         val hero = HomeRouteOrigin(Rect(10f, 20f, 310f, 220f), Rect(0f, 0f, 400f, 800f)) { true }
         val button = HomeRouteOrigin(Rect(190f, 170f, 290f, 205f), Rect(0f, 0f, 400f, 800f)) { true }
@@ -73,10 +73,10 @@ class HomeMorphStateTest {
         state.register("home-ball", { ball })
 
         state.armPress("focus-rollcall")
-        assertEquals(hero.bounds, state.peekArmedBounds("focus-rollcall"))
+        assertEquals(button.bounds, state.peekArmedBounds("focus-rollcall"))
         state.open("Route.Rollcall")
 
-        assertSame(hero, state.origin)
+        assertSame(button, state.origin)
         assertSame(ball, state.ballOrigin)
         assertTrue(state.ballFlightInProgress)
         assertEquals("Route.Rollcall", state.target)

@@ -24,8 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +48,8 @@ import io.github.neoruaa.glasmio.glass.LiquidMenuMorphMotion
 import io.github.neoruaa.glasmio.glass.LiquidMenuMorphSurface
 import io.github.neoruaa.glasmio.glass.LiquidMenuShaderPrograms
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -175,8 +179,25 @@ fun AiBallLiquidStatusOverlay(
         if (!motion.initialized || current == null || origin == null || !(panelAlive || host.isHeld)) {
             return@Box
         }
-        val liquid = UiPrefs.glassMode == "liquid"
         val appearance = LocalGlassAppearance.current
+        val glassColors = LocalGlassColors.current
+        val pageBg = MiuixTheme.colorScheme.background
+        val isDarkSurface = pageBg.luminance() < 0.5f
+        val baseBackdrop = rememberCanvasBackdrop { drawRect(pageBg) }
+        val combinedBackdrop = rememberCombinedBackdrop(baseBackdrop, backdrop)
+        val panelColors = remember(glassColors, isDarkSurface) {
+            if (isDarkSurface) {
+                glassColors.copy(
+                    container = Color(0xFF2A2F3A).copy(alpha = 0.56f),
+                    content = Color(0xFFF4F6FA),
+                )
+            } else {
+                glassColors.copy(
+                    container = Color.White.copy(alpha = 0.62f),
+                    content = Color(0xFF151922),
+                )
+            }
+        }
         val local = current.rect.topLeft - origin
         Box(
             Modifier
@@ -187,12 +208,16 @@ fun AiBallLiquidStatusOverlay(
                 ),
         ) {
             CompositionLocalProvider(
-                LocalGlassAppearance provides appearance.copy(adaptiveColorScheme = liquid),
+                LocalGlassAppearance provides appearance.copy(
+                    adaptiveColorScheme = false,
+                    materialAlphaMultiplier = (appearance.materialAlphaMultiplier * 0.55f).coerceAtMost(0.58f),
+                ),
+                LocalGlassColors provides panelColors,
             ) {
                 LiquidMenuMorphSurface(
                     motion = motion,
                     screenOrigin = current.rect.topLeft,
-                    backdrop = backdrop,
+                    backdrop = combinedBackdrop,
                     exportChildBackdrop = false,
                     sourcePortal = null,
                     shaderPrograms = programs,

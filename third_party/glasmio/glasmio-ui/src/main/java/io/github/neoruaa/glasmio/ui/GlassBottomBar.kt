@@ -270,6 +270,8 @@ fun <T> GlasmioNavigationBar(
     compactItem: GlasmioTabItem<T>? = null,
     onItemIconBoundsChanged: ((T, Rect) -> Unit)? = null,
     blurRadius: Dp = Dp.Unspecified,
+    onTrailingEdgePull: ((Float) -> Unit)? = null,
+    onTrailingEdgeCommit: (() -> Unit)? = null,
 ) {
     require(items.isNotEmpty())
     val compactState = remember(compactProgress) {
@@ -412,6 +414,9 @@ fun <T> GlasmioNavigationBar(
         val offsetAnimation = remember { Animatable(0f) }
         val selectionPressOrigin = remember { mutableStateOf(true) }
         val gestureTarget = remember(animationScope, tabItems.size, isLtr) { mutableStateOf<Float?>(null) }
+        val trailingPullPx = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        val trailingPullCb = rememberUpdatedState(onTrailingEdgePull)
+        val trailingCommitCb = rememberUpdatedState(onTrailingEdgeCommit)
         val dragAnimation = remember(animationScope, tabItems.size, isLtr) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -423,6 +428,8 @@ fun <T> GlasmioNavigationBar(
                 dragCoordinateSpace = { dragCoordinateSpace.value },
                 onDragStarted = { position ->
                     gestureTarget.value = null
+                    trailingPullPx.floatValue = 0f
+                    trailingPullCb.value?.invoke(0f)
                     selectionPressOrigin.value = compactState.value == 0f
                     if (compactState.value < 0.74f) {
                         val x = if (isLtr) position.x else barWidthState.value - position.x
@@ -434,6 +441,8 @@ fun <T> GlasmioNavigationBar(
                 },
                 onDragCancelled = {
                     gestureTarget.value = null
+                    trailingPullPx.floatValue = 0f
+                    trailingPullCb.value?.invoke(0f)
                     animateToValue(selectedIndexState.value.toFloat(), animatePress = false)
                     animationScope.launch {
                         offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
@@ -442,9 +451,21 @@ fun <T> GlasmioNavigationBar(
                 onDragStopped = {
                     val releasedTarget = gestureTarget.value
                     gestureTarget.value = null
+                    val pullThresholdPx = with(density) { 44.dp.toPx() }.coerceAtLeast(1f)
+                    val pullRatio = (trailingPullPx.floatValue / pullThresholdPx).coerceIn(0f, 1f)
+                    trailingPullPx.floatValue = 0f
+                    trailingPullCb.value?.invoke(0f)
                     if (compactState.value >= 0.74f) {
                         onExpandState.value()
                         animateToValue(selectedIndexState.value.toFloat())
+                        return@DampedDragAnimation
+                    }
+                    if (pullRatio >= 0.58f && trailingCommitCb.value != null) {
+                        trailingCommitCb.value?.invoke()
+                        animateToValue(selectedIndexState.value.toFloat(), animatePress = false)
+                        animationScope.launch {
+                            offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                        }
                         return@DampedDragAnimation
                     }
                     if (releasedTarget == null) return@DampedDragAnimation
@@ -459,10 +480,21 @@ fun <T> GlasmioNavigationBar(
                 onDrag = { _, dragAmount ->
                     if (compactState.value >= 0.74f) return@DampedDragAnimation
                     val currentTarget = gestureTarget.value ?: return@DampedDragAnimation
-                    val nextTarget = (currentTarget + dragAmount.x / tabStepPx.value * if (isLtr) 1f else -1f)
-                        .fastCoerceIn(0f, tabItems.lastIndex.toFloat())
+                    val directionalDelta = dragAmount.x * if (isLtr) 1f else -1f
+                    val unclamped = currentTarget + directionalDelta / tabStepPx.value
+                    val nextTarget = unclamped.fastCoerceIn(0f, tabItems.lastIndex.toFloat())
                     gestureTarget.value = nextTarget
                     updateValue(nextTarget)
+                    if (trailingPullCb.value != null) {
+                        val nextPull = if (unclamped > tabItems.lastIndex.toFloat() || (nextTarget >= tabItems.lastIndex - 0.15f && trailingPullPx.floatValue > 0f)) {
+                            (trailingPullPx.floatValue + directionalDelta).coerceAtLeast(0f)
+                        } else {
+                            0f
+                        }
+                        trailingPullPx.floatValue = nextPull
+                        val pullThresholdPx = with(density) { 44.dp.toPx() }.coerceAtLeast(1f)
+                        trailingPullCb.value?.invoke((nextPull / pullThresholdPx).coerceIn(0f, 1f))
+                    }
                     animationScope.launch { offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x) }
                 },
                 lensStyle = NativeControlLensStyle.TabBarIndicator,

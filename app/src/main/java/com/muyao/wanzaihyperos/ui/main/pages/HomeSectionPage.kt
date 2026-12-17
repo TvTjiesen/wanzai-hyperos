@@ -445,7 +445,8 @@ fun HomeSectionPage(
             listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
         }.collect { (index, offset) ->
             val travelled = if (index > 0) collapsePx else offset.toFloat()
-            chrome.progress = (travelled / collapsePx).coerceIn(0f, 1f)
+            val quantized = kotlin.math.round((travelled / collapsePx).coerceIn(0f, 1f) * 32f) / 32f
+            if (chrome.progress != quantized) chrome.progress = quantized
         }
     }
 
@@ -600,7 +601,7 @@ fun HomeSectionPage(
             // 注意只撤「天光这一层」，球、大日期、焦点卡一个都不动 —— 那是他要的上半屏。
             val showSky = LocalContainerStyle.current == ContainerStyle.Designed && !desktop
             if (showSky) {
-                Box(Modifier.fillMaxWidth().height(skyBaseHeight + pullExtra)) {
+                Box(Modifier.fillMaxWidth().height(skyBaseHeight + pullExtra).graphicsLayer()) {
                     drawSky(Modifier.fillMaxSize())
                     if (skyBlur > 0.dp) {
                         drawSky(Modifier.fillMaxSize().blur(skyBlur, BlurredEdgeTreatment.Unbounded))
@@ -851,11 +852,7 @@ fun HomeSectionPage(
         HomeFloatingHeader(
             chrome = chrome,
             look = look,
-            week = week,
             previewOnly = previewOnly,
-            refreshEnabled = activeHomeReads == 0,
-            onRefresh = refreshAll,
-            onOpenTimetable = onOpenTimetable,
             modifier = Modifier.align(Alignment.TopStart),
         )
         if (liquidStatusPanel) {
@@ -877,23 +874,18 @@ fun HomeSectionPage(
 private fun HomeFloatingHeader(
     chrome: com.muyao.wanzaihyperos.ui.design.liquid.PageChrome,
     look: SkyLook,
-    week: Int?,
     previewOnly: Boolean,
-    refreshEnabled: Boolean,
-    onRefresh: () -> Unit,
-    onOpenTimetable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 顶栏那一行：左「柒合院」，右「第 N 周」（搜索钮由顶栏自己画在最右）。
-    // 叠在内容之上、顶栏之下；滚动时和顶栏纱一起退场，不会和折叠后的小标题打架。
-    val headerAlpha = (1f - chrome.progress * 2.2f).coerceIn(0f, 1f)
+    // 顶栏那一行：左「柒合院」（搜索钮由顶栏自己画在最右）；滚动时仅在 graphicsLayer 阶段衰减透明度，避免逐像素重组。
+    val headerAlpha by remember(chrome) { derivedStateOf { if (chrome.progress < 0.45f) 1f else 0f } }
     if (!previewOnly && headerAlpha > 0.01f) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(start = Dims.screenH, end = 66.dp, top = statusBarTopPadding())
                 .height(52.dp)
-                .alpha(headerAlpha),
+                .graphicsLayer { alpha = (1f - chrome.progress * 2.2f).coerceIn(0f, 1f) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -901,40 +893,6 @@ private fun HomeFloatingHeader(
                 fontSize = Type.caption,
                 color = look.ink.copy(alpha = 0.82f),
             )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "↻",
-                fontSize = 25.sp,
-                color = look.ink,
-                modifier = Modifier.size(44.dp)
-                    .pressScaleFeedback(enabled = refreshEnabled)
-                    .clickable(
-                        enabled = refreshEnabled,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClickLabel = AppI18n.s(R.string.i18n_main_0165),
-                        onClick = onRefresh,
-                    )
-                    .padding(start = 10.dp, top = 7.dp),
-            )
-            if (week != null) {
-                Text(
-                    text = AppI18n.f(R.string.i18n_data_sched_0018, week),
-                    style = TextStyle(fontFeatureSettings = Type.tabular),
-                    fontSize = Type.micro,
-                    color = look.ink,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Dims.chipCorner))
-                        .background(look.ink.copy(alpha = 0.10f))
-                        .pressScaleFeedback()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClickLabel = AppI18n.s(R.string.i18n_main_0166),
-                        ) { onOpenTimetable() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
         }
     }
 }
@@ -1074,8 +1032,22 @@ private fun HomeBallStatusMorphOverlay(
         if (!motion.initialized || current == null || origin == null || !(panelAlive || host.isHeld)) {
             return@Box
         }
-        val liquid = LocalBarMaterial.current == BarMaterial.LIQUID
         val appearance = io.github.neoruaa.glasmio.core.LocalGlassAppearance.current
+        val glassColors = io.github.neoruaa.glasmio.core.LocalGlassColors.current
+        val isDarkSurface = MiuixTheme.colorScheme.background.luminance() < 0.5f
+        val panelColors = remember(glassColors, isDarkSurface) {
+            if (isDarkSurface) {
+                glassColors.copy(
+                    container = Color(0xFF2A2F3A).copy(alpha = 0.56f),
+                    content = Color(0xFFF4F6FA),
+                )
+            } else {
+                glassColors.copy(
+                    container = Color.White.copy(alpha = 0.62f),
+                    content = Color(0xFF151922),
+                )
+            }
+        }
         val local = current.rect.topLeft - origin
         Box(
             Modifier
@@ -1085,10 +1057,14 @@ private fun HomeBallStatusMorphOverlay(
                     height = with(density) { current.rect.height.toDp() },
                 ),
         ) {
-            // Same contract as the focus card: only the liquid face adapts its content colors to
-            // the real sky; frosted keeps the theme's static material colors.
+            // Keep theme-matched bright translucent liquid glass instead of flipping pitch-black
+            // over darker wallpaper regions.
             androidx.compose.runtime.CompositionLocalProvider(
-                io.github.neoruaa.glasmio.core.LocalGlassAppearance provides appearance.copy(adaptiveColorScheme = liquid),
+                io.github.neoruaa.glasmio.core.LocalGlassAppearance provides appearance.copy(
+                    adaptiveColorScheme = false,
+                    materialAlphaMultiplier = (appearance.materialAlphaMultiplier * 0.55f).coerceAtMost(0.58f),
+                ),
+                io.github.neoruaa.glasmio.core.LocalGlassColors provides panelColors,
             ) {
                 LiquidMenuMorphSurface(
                     motion = motion,
@@ -1533,11 +1509,13 @@ internal fun FocusGlassCard(
                 translationY = response.cardYPx
             }
             .dropShadow(
-                shape = com.kyant.capsule.ContinuousRoundedRectangle(38.dp),
+                // Use analytic RoundedCornerShape for the shadow pass so HWUI avoids per-frame
+                // generic Bezier-path Gaussian blur while GlassSurface keeps its squircle outline.
+                shape = RoundedCornerShape(38.dp),
                 shadow = androidx.compose.ui.graphics.shadow.Shadow(
-                    radius = 24.dp,
+                    radius = 20.dp,
                     // DpOffset，不是 IntOffset：这层 API 要的是 dp
-                    offset = androidx.compose.ui.unit.DpOffset(0.dp, 10.dp),
+                    offset = androidx.compose.ui.unit.DpOffset(0.dp, 8.dp),
                     color = Color(0xFF373024),
                     alpha = 0.10f,
                 ),
@@ -1630,7 +1608,8 @@ internal fun FocusGlassCard(
                 FocusButton(label = AppI18n.s(R.string.i18n_main_0181), filled = openRollcall == null,
                     onClick = onClick, modifier = Modifier.weight(1f))
                 FocusButton(label = AppI18n.s(R.string.i18n_main_0182), filled = openRollcall != null,
-                    onClick = onOpenRollcall, modifier = Modifier.weight(1f).homeMorphSource("focus-rollcall", morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(capsule = true)))
+                    onClick = onOpenRollcall,
+                    modifier = Modifier.weight(1f).homeMorphSource("focus-rollcall", morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(capsule = true)))
             }
         }
     }

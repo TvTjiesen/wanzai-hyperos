@@ -33,9 +33,8 @@ class GlasmioTwoPageLayoutTest {
             val gate = homeSection(home, id).substringBefore("item(key = \"$id\")")
             assertTrue("模块 $id 的显示开关丢失", gate.contains("previewOnly || (\"$id\" in UiPrefs.homeModules && \"$id\" !in UiPrefs.hiddenHomeSections)"))
         }
-        assertTrue(home.contains("onRefresh = refreshAll"))
         val header = home.substringAfter("private fun HomeFloatingHeader(").substringBefore("private fun HomeStatusBarIcons(")
-        assertTrue(header.contains("onClick = onRefresh") && header.contains("enabled = refreshEnabled"))
+        assertTrue("首页顶栏不再显示冗余刷新按钮与第几周胶囊", !header.contains("↻") && !header.contains("i18n_data_sched_0018"))
         val status = course.substringAfter("text = statusDetail,").substringBefore("Spacer(")
         assertTrue("来源正文不再叠块状白底，保留不减淡字色和字缘保护", !status.contains(".background(") && status.contains("color = titleInk, style = bodyStyle"))
         assertTrue("错误与等待签到必须先于倒计时", course.indexOf("AiBallState.Waiting") < course.indexOf("focus.minutes != null"))

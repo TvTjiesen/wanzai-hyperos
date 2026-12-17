@@ -126,7 +126,7 @@ private fun HomeQuickAction(backdrop: LayerBackdrop, action: HomeQuickActionSpec
         pressScaleEnabled = false,
         modifier = modifier.homePressFeedback()
             .heightIn(min = 52.dp).semantics { contentDescription = action.description },
-        shape = com.kyant.capsule.ContinuousRoundedRectangle(18.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
         sampleBackdrop = rememberMotion().glassIsTranslucent,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 12.dp),
@@ -150,4 +150,5 @@ private fun quickActionRouteTarget(id: String): String? = when (id) {
     else -> null
 }
 
-private fun Modifier.clipHomeCard(): Modifier = this.then(Modifier.clip(com.kyant.capsule.ContinuousRoundedRectangle(26.dp)))
+private fun Modifier.clipHomeCard(): Modifier =
+    this.then(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)))

@@ -167,8 +167,12 @@ fun AppearancePage(
     var crop by rememberSaveable(stateSaver = wallpaperSaver) { mutableStateOf(WallpaperEntry("preview", current.panX, current.panY, current.zoom)) }
     val album = current.container != "bare" && current.sky == "album"
     val wallpaperRevision = UiPrefs.wallpaperRev
-    var loaded by remember(album, selected?.id, wallpaperRevision) { mutableStateOf<LoadedWallpaper?>(null) }
-    var imageLoading by remember(album, selected?.id, wallpaperRevision) { mutableStateOf(album) }
+    val initialWallpaper = remember(context, album, selected?.id, wallpaperRevision) {
+        if (!album) null
+        else cachedWallpaper(if (selected == null) wallpaperFile(context) else library.file(selected!!))
+    }
+    var loaded by remember(album, selected?.id, wallpaperRevision) { mutableStateOf(initialWallpaper) }
+    var imageLoading by remember(album, selected?.id, wallpaperRevision) { mutableStateOf(album && initialWallpaper == null) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -243,6 +247,10 @@ fun AppearancePage(
     val latestEnterSettled by rememberUpdatedState(enterSettled)
     LaunchedEffect(album, selected?.id, wallpaperRevision) {
         if (!album) return@LaunchedEffect
+        if (loaded != null) {
+            imageLoading = false
+            return@LaunchedEffect
+        }
         snapshotFlow { latestEnterSettled }.first { it }
         val entry = selected
         imageLoading = true

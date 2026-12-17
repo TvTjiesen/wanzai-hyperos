@@ -58,4 +58,18 @@ class OnboardingFlowTest {
         assertEquals("liquid", report.recommendedGlassMode)
         assertEquals("max", report.recommendedGlassQuality)
     }
+
+    @Test
+    fun `onboarding glass mode pills and intensity slider stay bidirectionally synced`() {
+        assertEquals("max", onboardingQualityForMode("liquid"))
+        assertEquals("low", onboardingQualityForMode("frost"))
+        assertEquals("off", onboardingQualityForMode("off"))
+
+        assertEquals("off", onboardingModeForQuality("off"))
+        assertEquals("frost", onboardingModeForQuality("low"))
+        assertEquals("liquid", onboardingModeForQuality("default"))
+        assertEquals("liquid", onboardingModeForQuality("high"))
+        assertEquals("liquid", onboardingModeForQuality("xhigh"))
+        assertEquals("liquid", onboardingModeForQuality("max"))
+    }
 }

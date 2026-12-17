@@ -64,6 +64,7 @@ fun BottomNavigationContact(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
     mergedProgress: State<Float>? = null,
+    smoothnessDp: androidx.compose.ui.unit.Dp = 6.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -71,10 +72,10 @@ fun BottomNavigationContact(
     val renderedLensSurface = remember { mutableStateOf<BottomContactSurface?>(null) }
     val renderedLensTransform = remember { mutableStateOf<BottomContactLensTransform?>(null) }
     val renderedLensPress = remember { mutableStateOf(0f) }
-    val contact = remember(density) {
+    val contact = remember(density, smoothnessDp) {
         BottomControlContact(with(density) { 4.dp.roundToPx().toFloat() }).apply {
             maximumRefractionHeight = with(density) { 24.dp.toPx() }
-            nativeSmoothness = with(density) { 6.dp.toPx() }
+            nativeSmoothness = with(density) { smoothnessDp.toPx() }
         }
     }
     contact.mergedProgress = mergedProgress

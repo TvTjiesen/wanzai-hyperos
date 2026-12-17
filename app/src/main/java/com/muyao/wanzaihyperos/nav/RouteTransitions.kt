@@ -229,12 +229,12 @@ internal fun homeRouteTransitions(
     ) { scope ->
         resetRouteLayer()
         if (!scope.relativeDepth.isFinite()) return@navGraphicsTransition
-        // Covered underlying Home screen gently breathes back in depth using pure GPU scale
-        // (strictly alpha = 1f so Android never allocates a full-screen saveLayerAlpha offscreen buffer).
+        // Covered underlying Home screen gently zooms forward in HyperOS desktop depth
+        // (1.00 -> 1.03 keeps all 4 edges outside the viewport: zero white borders, zero saveLayerAlpha).
         if (scope.relativeDepth > 0f) {
             if (!reducedMotion) {
                 val cover = scope.relativeDepth.coerceIn(0f, 1f)
-                val backScale = androidx.compose.ui.util.lerp(1f, 0.96f, cover)
+                val backScale = androidx.compose.ui.util.lerp(1f, 1.03f, cover)
                 scaleX = backScale
                 scaleY = backScale
             }
@@ -255,22 +255,20 @@ internal fun homeRouteTransitions(
             return@navGraphicsTransition
         }
         val source = origin.bounds.translate(-host.x, -host.y)
-        if (!validMorphRect(source)) {
+        val rect = interpolateHomeMorphBounds(source, destination, p)
+        if (rect == null) {
             alpha = rawProgress
             return@navGraphicsTransition
         }
-        val startScale = homeWidgetStartScale(source, destination)
-        val s = androidx.compose.ui.util.lerp(startScale, 1f, p)
-        scaleX = s
-        scaleY = s
-        translationX = (source.center.x - width * 0.5f) * (1f - p)
-        translationY = (source.center.y - height * 0.5f) * (1f - p)
-        // Fixed hardware-accelerated rounded outline avoids per-frame clip mask re-uploads on RenderThread.
-        shape = MORPH_WIDGET_CORNER_SHAPE
+        val sourceRadius = origin.corners.radiusPx(source, density).takeIf { it > 0f } ?: (26f * density)
+        val displayRadius = morphDisplayRadius(28f * density, sourceRadius, p, validSource = true)
+        // Pixel-exact hardware rounded-rect container reveal from the tapped button/card bounds
+        // (capsule radius for 「去签到」, card radius for home cards) -> full screen.
+        shape = HomeMorphClipShape(bounds = rect, cornerRadius = displayRadius)
         clip = p < 0.995f
         // Open stays opaque (alpha = 1f) so the whole page never triggers saveLayerAlpha bitmap uploads;
         // Close dissolves cleanly only in the final landing tail.
-        alpha = if (isPop && rawProgress < 0.22f) (rawProgress / 0.22f).coerceIn(0f, 1f) else 1f
+        alpha = if (isPop && rawProgress < 0.16f) (rawProgress / 0.16f).coerceIn(0f, 1f) else 1f
     }
     val pop = transition(true)
     return navDirectionalTransition(transition(false), pop, pop)
