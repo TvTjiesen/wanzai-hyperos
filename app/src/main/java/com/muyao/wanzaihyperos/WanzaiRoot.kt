@@ -624,9 +624,101 @@ fun WanzaiApp(
                     backStack.resetTo(Route.Main)
                 }
                 val showOnboarding = !UiPrefs.onboardingSeen || uiState.showOnboardingOverride
+                var onboardingCasLoginOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                var onboardingBusyTarget by remember { mutableStateOf<com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget?>(null) }
+                var onboardingAccountNote by remember { mutableStateOf<String?>(null) }
+                var onboardingStatusTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                var onboardingConnected by remember {
+                    mutableStateOf<Set<com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget>>(emptySet())
+                }
+                LaunchedEffect(showOnboarding, backStack.size, uiState.loggedIn, onboardingCasLoginOpen, onboardingStatusTick) {
+                    if (!showOnboarding) return@LaunchedEffect
+                    onboardingConnected = withContext(Dispatchers.IO) {
+                        runCatching {
+                            app.portalSession.ensureLoaded()
+                            app.tronclassSession.ensureLoaded()
+                            app.jwSession.ensureLoaded()
+                            app.cjh52Session.ensureLoaded()
+                            app.sztySession.ensureLoaded()
+                            buildSet {
+                                if (uiState.loggedIn || app.portalSession.state == SessionState.LoggedIn) {
+                                    add(com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS)
+                                }
+                                if (app.tronclassSession.state == SessionState.LoggedIn) {
+                                    add(com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.TRONCLASS)
+                                }
+                                if (app.jwSession.state == SessionState.LoggedIn) {
+                                    add(com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.JW)
+                                }
+                                if (app.cjh52Session.state == SessionState.LoggedIn && app.cjh52Session.isUsable) {
+                                    add(com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52)
+                                }
+                                if (app.sztySession.state == SessionState.LoggedIn) {
+                                    add(com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.SZTY)
+                                }
+                            }
+                        }.getOrDefault(emptySet())
+                    }
+                }
+                val authenticateCas: suspend (String, String) -> String? = { account, password ->
+                    // 真实登录。密码只作为参数穿过，绝不落盘/进日志。
+                    // 返回 null = 成功；返回一句中文 = 给用户看的错。
+                    try {
+                        val result = app.casService.login(account, password)
+                        val lease = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch)
+                        lease.completeLogin {
+                        com.muyao.wanzaihyperos.data.repo.catchingActive {
+                            var credentialRevision = -1L
+                            if (!lease.publish { credentialRevision = app.tronclassSession.credentialRevision() })
+                                throw kotlinx.coroutines.CancellationException("Account changed")
+                            val tokens = app.casService.loginForTronclassTokens(account, password)
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            var saved = false
+                            if (!lease.publish {
+                                    saved = app.tronclassSession.publishCredential(credentialRevision) {
+                                        val sso = TronclassBoot.pickSsoCookies(app.client.cookieJar)
+                                        app.tronclassSession.saveTokens(
+                                            accessToken = tokens.accessToken,
+                                            refreshToken = tokens.refreshToken,
+                                            ssoCookiesJson = sso.takeIf { it.isNotEmpty() }?.let(TronclassBoot::ssoCookiesToJson),
+                                        )
+                                    }
+                                }
+                            ) throw kotlinx.coroutines.CancellationException("Account changed")
+                            if (!saved) return@catchingActive
+                            android.util.Log.i(
+                                "WanzaiLogin",
+                                AppI18n.f(R.string.i18n_app_0005, tokens.accessToken.length, if (tokens.refreshToken == null) AppI18n.s(R.string.i18n_app_0006) else AppI18n.s(R.string.i18n_app_0007)),
+                            )
+                        }.onFailure { error ->
+                            android.util.Log.w(
+                                "WanzaiLogin",
+                                AppI18n.f(R.string.i18n_app_0008, error.javaClass.simpleName) +
+                                    (error as? HzcuException)?.details,
+                            )
+                        }
+                        android.util.Log.i(
+                            "WanzaiLogin",
+                            AppI18n.f(R.string.i18n_app_0009, result.accessToken.length, result.probeName, result.chain.size),
+                        )
+                        null
+                        }
+                    } catch (error: HzcuException) {
+                        android.util.Log.w(
+                            "WanzaiLogin",
+                            AppI18n.f(R.string.i18n_app_0010, error.javaClass.simpleName, error.details),
+                        )
+                        error.message ?: error.shortErrorText()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        android.util.Log.w("WanzaiLogin", "登录异常：${error.javaClass.simpleName}")
+                        error.shortErrorText()
+                    }
+                }
                 val switchMs = if (motion.animationsEnabled) com.muyao.wanzaihyperos.ui.design.Motion.NORMAL_MS else 0
                 androidx.compose.animation.AnimatedContent(
-                    targetState = showOnboarding,
+                    targetState = if (showOnboarding && !onboardingCasLoginOpen) 0 else if (showOnboarding) 1 else 2,
                     transitionSpec = {
                         androidx.compose.animation.ContentTransform(
                             targetContentEnter = androidx.compose.animation.fadeIn(
@@ -638,125 +730,136 @@ fun WanzaiApp(
                         )
                     },
                     label = "onboardingOrLogin",
-                ) { onboarding ->
-                    if (onboarding) {
-                        val onboardingContext = androidx.compose.ui.platform.LocalContext.current
-                        com.muyao.wanzaihyperos.ui.login.OnboardingGuide(
-                            onFinishToLogin = {
-                                UiPrefs.saveOnboardingSeen(true)
-                                uiState.showOnboardingOverride = false
-                            },
-                            onEnterDemo = enterDemo,
-                            onSelectLanguage = { langId ->
-                                com.muyao.wanzaihyperos.ui.main.pages.applyAppLanguage(
-                                    onboardingContext,
-                                    com.muyao.wanzaihyperos.ui.main.pages.AppLanguageChoice.of(langId),
-                                )
-                            },
-                            onApplyGlassPreset = { mode, quality ->
-                                UiPrefs.applyRecommendedGlass(mode, quality)
-                                com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
-                                com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
-                            },
-                            onToggleScrollSpring = { enabled ->
-                                UiPrefs.saveScrollSpringEnabled(enabled)
-                            },
-                            onOpenAccountSetup = { target ->
-                                UiPrefs.saveOnboardingSeen(true)
-                                uiState.showOnboardingOverride = false
-                                when (target) {
-                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS -> Unit
-                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.TRONCLASS -> backStack.add(Route.TronHome())
-                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.JW -> backStack.add(Route.Jw)
-                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52 -> backStack.add(Route.CjhHome)
-                                    com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.SZTY -> backStack.add(Route.Szty)
-                                }
-                            },
-                            onOpenFullTerms = { backStack.add(Route.Terms) },
-                            onOpenFullPrivacy = { backStack.add(Route.Privacy) },
-                        )
-                    } else {
-                        LoginPage(
-                            onLoggedIn = { account ->
-                                uiState.demoMode = false
-                                uiState.loggedIn = true
-                                uiState.displayAccount = account
-                                uiState.selectedTab = 0
-                                backStack.resetTo(Route.Main)
-                                if (com.muyao.wanzaihyperos.data.zy.ZyFirstLoginSync.shouldPromptAfterLogin(
-                                        demoMode = false,
-                                        skipped = false,
-                                        alreadyPrompted = UiPrefs.zyFirstSyncPrompted,
+                ) { viewMode ->
+                    when (viewMode) {
+                        0 -> {
+                            val onboardingContext = androidx.compose.ui.platform.LocalContext.current
+                            com.muyao.wanzaihyperos.ui.login.OnboardingGuide(
+                                onFinishToLogin = {
+                                    UiPrefs.saveOnboardingSeen(true)
+                                    UiPrefs.saveZyFirstSyncPrompted(true)
+                                    uiState.showOnboardingOverride = false
+                                    if (uiState.loggedIn) {
+                                        uiState.demoMode = false
+                                        uiState.selectedTab = 0
+                                        backStack.resetTo(Route.Main)
+                                    }
+                                },
+                                onEnterDemo = enterDemo,
+                                onSelectLanguage = { langId ->
+                                    com.muyao.wanzaihyperos.ui.main.pages.applyAppLanguage(
+                                        onboardingContext,
+                                        com.muyao.wanzaihyperos.ui.main.pages.AppLanguageChoice.of(langId),
                                     )
-                                ) {
-                                    showZySyncPrompt = true
-                                }
-                            },
-                            onSkip = {
-                                uiState.demoMode = false
-                                showZySyncPrompt = false
-                                zySyncWebOpen = false
-                                backStack.resetTo(Route.Main)
-                            },
-                            onEnterDemo = enterDemo,
-                            onShowOnboarding = { uiState.showOnboardingOverride = true },
-                            onAuthenticate = { account, password ->
-                                // 真实登录。密码只作为参数穿过，绝不落盘/进日志。
-                                // 返回 null = 成功；返回一句中文 = 给用户看的错。
-                                try {
-                                    val result = app.casService.login(account, password)
-                                    val lease = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch)
-                                    lease.completeLogin {
-                                    com.muyao.wanzaihyperos.data.repo.catchingActive {
-                                        var credentialRevision = -1L
-                                        if (!lease.publish { credentialRevision = app.tronclassSession.credentialRevision() })
-                                            throw kotlinx.coroutines.CancellationException("Account changed")
-                                        val tokens = app.casService.loginForTronclassTokens(account, password)
-                                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                                        var saved = false
-                                        if (!lease.publish {
-                                                saved = app.tronclassSession.publishCredential(credentialRevision) {
-                                                    val sso = TronclassBoot.pickSsoCookies(app.client.cookieJar)
-                                                    app.tronclassSession.saveTokens(
-                                                        accessToken = tokens.accessToken,
-                                                        refreshToken = tokens.refreshToken,
-                                                        ssoCookiesJson = sso.takeIf { it.isNotEmpty() }?.let(TronclassBoot::ssoCookiesToJson),
-                                                    )
+                                },
+                                onApplyGlassPreset = { mode, quality ->
+                                    UiPrefs.applyRecommendedGlass(mode, quality)
+                                    com.muyao.wanzaihyperos.ui.design.MotionPrefs.setReduceTransparency(mode == "off")
+                                    com.muyao.wanzaihyperos.ui.design.MotionPrefs.setRefractsGlass(mode == "liquid")
+                                },
+                                onToggleScrollSpring = { enabled ->
+                                    UiPrefs.saveScrollSpringEnabled(enabled)
+                                },
+                                onOpenAccountSetup = { target ->
+                                    when (target) {
+                                        com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.UNIFIED_CAS -> {
+                                            onboardingAccountNote = null
+                                            onboardingCasLoginOpen = true
+                                        }
+                                        com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52 -> {
+                                            if (!uiState.loggedIn && app.portalSession.state != SessionState.LoggedIn) {
+                                                onboardingAccountNote = "请先完成统一身份认证，登录成功后将自动同步 cjh52"
+                                                onboardingCasLoginOpen = true
+                                            } else {
+                                                scope.launch {
+                                                    onboardingBusyTarget = target
+                                                    onboardingAccountNote = "正在引导页内同步 cjh52 会话…"
+                                                    val token = runCatching {
+                                                        val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation
+                                                        if (owner != null) app.cjh52Recovery.ensure(owner) else null
+                                                    }.getOrNull()
+                                                    onboardingBusyTarget = null
+                                                    onboardingStatusTick++
+                                                    onboardingAccountNote = if (token != null) {
+                                                        "cjh52 学生服务已完成同步登录 ✓"
+                                                    } else {
+                                                        "cjh52 暂未拿到有效会话，请检查校园网后重试"
+                                                    }
                                                 }
                                             }
-                                        ) throw kotlinx.coroutines.CancellationException("Account changed")
-                                        if (!saved) return@catchingActive
-                                        android.util.Log.i(
-                                            "WanzaiLogin",
-                                            AppI18n.f(R.string.i18n_app_0005, tokens.accessToken.length, if (tokens.refreshToken == null) AppI18n.s(R.string.i18n_app_0006) else AppI18n.s(R.string.i18n_app_0007)),
-                                        )
-                                    }.onFailure { error ->
-                                        android.util.Log.w(
-                                            "WanzaiLogin",
-                                            AppI18n.f(R.string.i18n_app_0008, error.javaClass.simpleName) +
-                                                (error as? HzcuException)?.details,
-                                        )
+                                        }
+                                        com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.TRONCLASS -> backStack.add(Route.TronHome())
+                                        com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.JW -> backStack.add(Route.Jw)
+                                        com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.SZTY -> backStack.add(Route.Szty)
                                     }
-                                    android.util.Log.i(
-                                        "WanzaiLogin",
-                                        AppI18n.f(R.string.i18n_app_0009, result.accessToken.length, result.probeName, result.chain.size),
-                                    )
-                                    null
+                                },
+                                onOpenFullTerms = { backStack.add(Route.Terms) },
+                                onOpenFullPrivacy = { backStack.add(Route.Privacy) },
+                                connectedTargets = onboardingConnected,
+                                busyTarget = onboardingBusyTarget,
+                                accountStatusNote = onboardingAccountNote,
+                                isMainAccountLoggedIn = uiState.loggedIn,
+                            )
+                        }
+                        1 -> {
+                            androidx.activity.compose.BackHandler { onboardingCasLoginOpen = false }
+                            LoginPage(
+                                onLoggedIn = { account ->
+                                    uiState.demoMode = false
+                                    uiState.loggedIn = true
+                                    uiState.displayAccount = account
+                                    UiPrefs.saveZyFirstSyncPrompted(true)
+                                    onboardingCasLoginOpen = false
+                                    onboardingStatusTick++
+                                    onboardingAccountNote = "统一身份认证已登录 ✓，正在同步 cjh52…"
+                                    scope.launch {
+                                        onboardingBusyTarget = com.muyao.wanzaihyperos.ui.login.OnboardingAccountTarget.CJH52
+                                        val tok = runCatching {
+                                            val owner = com.muyao.wanzaihyperos.ui.web.WebDisplayLease(app.accountEpoch).generation
+                                            if (owner != null) app.cjh52Recovery.ensure(owner) else null
+                                        }.getOrNull()
+                                        onboardingBusyTarget = null
+                                        onboardingStatusTick++
+                                        onboardingAccountNote = if (tok != null) {
+                                            "统一身份认证与 cjh52 均已登录 ✓，可继续配置其他服务或点底部「继续」"
+                                        } else {
+                                            "统一身份认证已登录 ✓，可继续配置其他服务或点底部「继续」"
+                                        }
                                     }
-                                } catch (error: HzcuException) {
-                                    android.util.Log.w(
-                                        "WanzaiLogin",
-                                        AppI18n.f(R.string.i18n_app_0010, error.javaClass.simpleName, error.details),
-                                    )
-                                    error.message ?: error.shortErrorText()
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                    throw cancelled
-                                } catch (error: Throwable) {
-                                    android.util.Log.w("WanzaiLogin", "登录异常：${error.javaClass.simpleName}")
-                                    error.shortErrorText()
-                                }
-                            },
-                        )
+                                },
+                                onSkip = { onboardingCasLoginOpen = false },
+                                skipLabel = "返回开机引导",
+                                onAuthenticate = authenticateCas,
+                            )
+                        }
+                        else -> {
+                            LoginPage(
+                                onLoggedIn = { account ->
+                                    uiState.demoMode = false
+                                    uiState.loggedIn = true
+                                    uiState.displayAccount = account
+                                    uiState.selectedTab = 0
+                                    backStack.resetTo(Route.Main)
+                                    if (com.muyao.wanzaihyperos.data.zy.ZyFirstLoginSync.shouldPromptAfterLogin(
+                                            demoMode = false,
+                                            skipped = false,
+                                            alreadyPrompted = UiPrefs.zyFirstSyncPrompted || UiPrefs.onboardingSeen,
+                                        )
+                                    ) {
+                                        showZySyncPrompt = true
+                                    }
+                                },
+                                onSkip = {
+                                    uiState.demoMode = false
+                                    showZySyncPrompt = false
+                                    zySyncWebOpen = false
+                                    backStack.resetTo(Route.Main)
+                                },
+                                onEnterDemo = enterDemo,
+                                onShowOnboarding = { uiState.showOnboardingOverride = true },
+                                onAuthenticate = authenticateCas,
+                            )
+                        }
                     }
                 }
             }

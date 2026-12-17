@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -204,6 +205,10 @@ fun OnboardingGuide(
     onToggleScrollSpring: ((Boolean) -> Unit)? = null,
     onOpenFullTerms: (() -> Unit)? = null,
     onOpenFullPrivacy: (() -> Unit)? = null,
+    connectedTargets: Set<OnboardingAccountTarget> = emptySet(),
+    busyTarget: OnboardingAccountTarget? = null,
+    accountStatusNote: String? = null,
+    isMainAccountLoggedIn: Boolean = false,
 ) {
     val context = LocalContext.current
     val report = remember(context) { DeviceCapability.inspect(context) }
@@ -211,17 +216,25 @@ fun OnboardingGuide(
     val haptics = rememberHaptics()
     val palette = rememberOnboardingPalette()
 
-    var step by remember { mutableIntStateOf(OnboardingFlowRules.STEP_WELCOME) }
-    var consent by remember { mutableStateOf(replayMode) }
-    var selectedLanguage by remember { mutableStateOf(UiPrefs.appLanguage) }
-    var selectedMode by remember(report) { mutableStateOf(report.recommendedGlassMode) }
-    var selectedQuality by remember(report) {
+    var step by rememberSaveable { mutableIntStateOf(OnboardingFlowRules.STEP_WELCOME) }
+    var consent by rememberSaveable { mutableStateOf(replayMode) }
+    var selectedLanguage by rememberSaveable { mutableStateOf(UiPrefs.appLanguage) }
+    // Fresh onboarding always starts from the lowest glass tier (frost / low) so the user can
+    // visibly adopt the hardware recommendation or drag higher manually; replay preserves current prefs.
+    var selectedMode by rememberSaveable(replayMode) {
+        mutableStateOf(if (replayMode) UiPrefs.glassMode else "frost")
+    }
+    var selectedQuality by rememberSaveable(replayMode) {
         mutableStateOf(
-            if (report.recommendedGlassMode == "off") "off" else report.recommendedGlassQuality,
+            if (replayMode) {
+                if (UiPrefs.glassMode == "off") "off" else UiPrefs.themeCustomization.glassQuality
+            } else {
+                "low"
+            },
         )
     }
-    var scrollSpringEnabled by remember { mutableStateOf(UiPrefs.themeCustomization.scrollSpringEnabled) }
-    var presetAppliedNotice by remember { mutableStateOf(false) }
+    var scrollSpringEnabled by rememberSaveable { mutableStateOf(UiPrefs.themeCustomization.scrollSpringEnabled) }
+    var presetAppliedNotice by rememberSaveable { mutableStateOf(false) }
     var scanNonce by remember { mutableIntStateOf(0) }
 
     val progressTarget = (step + 1f) / OnboardingFlowRules.TOTAL_STEPS.toFloat()
@@ -435,9 +448,17 @@ fun OnboardingGuide(
 
                         OnboardingFlowRules.STEP_ACCOUNTS -> AccountsHubStep(
                             palette = palette,
+                            connectedTargets = connectedTargets,
+                            busyTarget = busyTarget,
+                            statusNote = accountStatusNote,
+                            showDemoCard = !replayMode,
                             onOpenAccount = { target ->
                                 haptics.commit()
                                 onOpenAccountSetup?.invoke(target)
+                            },
+                            onEnterDemo = {
+                                haptics.commit()
+                                onEnterDemo()
                             },
                         )
 
@@ -493,6 +514,7 @@ fun OnboardingGuide(
 
                 val primaryLabel = when {
                     step == OnboardingFlowRules.STEP_READY && replayMode -> "返回关于页"
+                    step == OnboardingFlowRules.STEP_READY && isMainAccountLoggedIn -> "开始使用柒合院"
                     step == OnboardingFlowRules.STEP_READY -> "进入登录"
                     step == OnboardingFlowRules.STEP_LEGAL && !canContinue -> "请先阅读并同意"
                     step == OnboardingFlowRules.STEP_HARDWARE -> "应用档位并继续"
@@ -537,33 +559,6 @@ fun OnboardingGuide(
                         text = primaryLabel,
                         fontSize = Type.body,
                         fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-
-            if (step == OnboardingFlowRules.STEP_READY && !replayMode) {
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .pressScaleFeedback()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                haptics.commit()
-                                onEnterDemo()
-                            },
-                        )
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "暂不登录，先体验离线演示模式（Demo）",
-                        fontSize = Type.secondary,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.accent,
                     )
                 }
             }
@@ -1027,7 +1022,7 @@ private fun HardwareCheckStep(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = if (isFlagship) {
-                            "推荐开启：液态玻璃 · 最高档（8E+ 旗舰满血）"
+                            "推荐开启：液态玻璃 · 最高档（Max）"
                         } else {
                             "推荐档位：${glassLabel(report.recommendedGlassMode)} · ${qualityLabel(report.recommendedGlassQuality)}"
                         },
@@ -1037,9 +1032,9 @@ private fun HardwareCheckStep(
                     )
                     Text(
                         text = if (isFlagship) {
-                            "检测到骁龙 8 Elite 及以上旗舰芯片，强烈推荐开启实时着色器折射液态玻璃与最高渲染画质，享受完整原生动效体验。"
+                            "检测到 ${report.displaySocName} 旗舰处理器，默认从最低档起步；推荐一键开启实时着色器折射液态玻璃与最高渲染画质，也可在下方手动拖动调节。"
                         } else {
-                            "${report.reason}。你也可以在下方自由切换任意档位，稍后随时可在「设置 → 外观」调整。"
+                            "${report.reason}。默认从最低档起步，你可以一键采用推荐或手动拖动调节，稍后随时可在「设置 → 外观」调整。"
                         },
                         fontSize = Type.secondary,
                         lineHeight = Type.secondary * 1.45f,
@@ -1361,7 +1356,12 @@ private fun ScrollSpringShowcaseCard(
 @Composable
 private fun AccountsHubStep(
     palette: OnboardingPalette,
+    connectedTargets: Set<OnboardingAccountTarget>,
+    busyTarget: OnboardingAccountTarget?,
+    statusNote: String?,
+    showDemoCard: Boolean,
     onOpenAccount: (OnboardingAccountTarget) -> Unit,
+    onEnterDemo: () -> Unit,
 ) {
     Text(
         text = "接入校园服务",
@@ -1370,29 +1370,49 @@ private fun AccountsHubStep(
         color = palette.title,
     )
     Text(
-        text = "你可以现在按需完成登录，也可以直接点底部「继续」跳过，随时在「设置 → 账号」中补登。",
+        text = "登录任一服务后都会回到本页继续配置，无需中途跳出；也可以直接点底部「继续」跳过，随时在「设置 → 账号」中补登。",
         fontSize = Type.bodyEmphasis,
         lineHeight = Type.bodyEmphasis * 1.45f,
         color = palette.muted,
     )
 
+    if (!statusNote.isNullOrBlank()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.accentSoft)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Text(
+                text = statusNote,
+                fontSize = Type.summary,
+                color = palette.accent,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+
     val services = listOf(
         Triple(OnboardingAccountTarget.UNIFIED_CAS, "统一身份认证（CAS 门户）", "主账号总入口，打通门户待办、通知与单点登录。"),
         Triple(OnboardingAccountTarget.TRONCLASS, "学在城院（TronClass）", "实时查看课程作业、课件资料与课堂扫码签到。"),
         Triple(OnboardingAccountTarget.JW, "教务系统（ZFSoft）", "同步完整学期课表、考试安排与成绩查询。"),
-        Triple(OnboardingAccountTarget.CJH52, "cjh52 学生服务", "聚合校园通知、爱讲座、班级与第二课堂成长记录。"),
+        Triple(OnboardingAccountTarget.CJH52, "cjh52 学生服务", "聚合校园通知、爱讲座、班级与第二课堂成长记录，在本页直接完成同步登录。"),
         Triple(OnboardingAccountTarget.SZTY, "数智体育（SZTY）", "只读查看体测成绩、校园跑进度与体育课签到。"),
     )
 
     services.forEach { (target, title, desc) ->
         val isSzty = target == OnboardingAccountTarget.SZTY
+        val isConnected = target in connectedTargets
+        val isBusy = busyTarget == target
         OnboardingCard(palette) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .pressScaleFeedback()
+                    .pressScaleFeedback(enabled = !isBusy)
                     .clickable(
+                        enabled = !isBusy,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = { onOpenAccount(target) },
@@ -1417,14 +1437,18 @@ private fun AccountsHubStep(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(palette.accentSoft)
+                        .background(if (isConnected) palette.accent else palette.accentSoft)
                         .padding(horizontal = 11.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = "去配置",
+                        text = when {
+                            isBusy -> "同步中…"
+                            isConnected -> "已登录 ✓"
+                            else -> "去登录"
+                        },
                         fontSize = Type.summary,
                         fontWeight = FontWeight.SemiBold,
-                        color = palette.accent,
+                        color = if (isConnected) Color.White else palette.accent,
                     )
                 }
             }
@@ -1444,6 +1468,52 @@ private fun AccountsHubStep(
                         lineHeight = Type.summary * 1.5f,
                         fontWeight = FontWeight.Medium,
                         color = palette.warnAccent,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDemoCard) {
+        OnboardingCard(palette) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .pressScaleFeedback()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onEnterDemo,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = AppI18n.s(R.string.i18n_auth_0014),
+                        fontSize = Type.body,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accent,
+                    )
+                    Text(
+                        text = AppI18n.s(R.string.i18n_auth_0016),
+                        fontSize = Type.summary,
+                        lineHeight = Type.summary * 1.45f,
+                        color = palette.muted,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.accentSoft)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = AppI18n.s(R.string.i18n_auth_0015),
+                        fontSize = Type.summary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accent,
                     )
                 }
             }

@@ -5,6 +5,14 @@
 
 ---
 
+- **v1.0.1 正式版更新（2026-12-17，Release `fe0459e8...`，`com.muyao.wanzaihyperos` `versionCode=4`）**：
+  - **本轮修复**：
+    1. **引导页登录闭环 + 取消残留登录弹窗**：[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 步骤与选项改 `rememberSaveable` 持久保持，[WanzaiRoot.kt](app/src/main/java/com/muyao/wanzaihyperos/WanzaiRoot.kt) 将统一身份认证收进引导页内完成，登录成功返回第 3 步并自动同步 `cjh52`（各服务实时显示「已登录 ✓」），不再中途踢出引导页，也不再在进入主页后弹出残留同步弹窗；点「cjh52」直接在引导页内完成同步。
+    2. **体验 Demo 移至引导页账号列表底部**：[OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 将「体验完整 Demo」卡片放到引导页第 3 步校园账号列表下方，并从 [LoginPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/LoginPage.kt) 独立账号登录页移除。
+    3. **全机型边界安全 SoC 识别算法升级**：[DeviceCapability.kt](app/src/main/java/com/muyao/wanzaihyperos/data/DeviceCapability.kt) 联合读取 `Build.SOC_MODEL`、`ro.soc.model`、`ro.hardware.chipname`、`ro.board.platform`、`ro.mediatek.platform`，按最具体优先与词边界匹配准确区分高通骁龙 `8 Elite Gen 6 Pro (SM8975)` / `8 Elite Gen 6 (SM8950)` / `8 Elite Gen 5 (SM8850)` / `8 Elite (SM8750)` / `8s Gen 4` / `8 Gen 3~1` / `7 系`、联发科天玑 `9600~8100`、小米玄戒 `O2/O1`、三星 Exynos、Google Tensor、华为麒麟，修复 8E6 误识为 8E 的问题。
+    4. **液态玻璃默认最低档起步**：[UiPrefs.kt](app/src/main/java/com/muyao/wanzaihyperos/data/UiPrefs.kt) 与 [OnboardingGuide.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/login/OnboardingGuide.kt) 首次安装默认从最低玻璃档（`frost / low`）起步，引导页不再预拉满最高档，由用户一键采用硬件推荐或手动拖动滑块拉高。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`252 suites / 1755 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 通过；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.1`，`versionCode=4`，`56,872,049 B`，SHA-256 `fe0459e813413dcab495e4bba9d2f33e8820800c8e1a51593c697accb025d199`），`apksigner verify` 签名校验通过。
+
 - **v1.0.0 第一版正式版发布（2026-12-17，Release `3c2a366c...`，`com.muyao.wanzaihyperos` `versionCode=3`）**：
   - **收口修复**：
     1. **HyperOS 桌面组件展开曲线与内容联动缩放**：[RouteTransitions.kt](app/src/main/java/com/muyao/wanzaihyperos/nav/RouteTransitions.kt) 将展开动画从静态矩形裁剪升级为「顶部锚定等比缩放 + 源容器像素对齐裁剪 + 圆角过渡」单 GPU 层联动（开 `0.90 / 340f`、关 `0.94 / 440f` 临界收束，内容 `0.10..0.52` 提前浮现），`resetRouteLayer()` 显式重置 `TransformOrigin.Center` 避免影响底层 `1.00 → 1.03` 景深。

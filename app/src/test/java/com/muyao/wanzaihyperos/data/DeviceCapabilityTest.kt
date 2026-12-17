@@ -44,9 +44,17 @@ class DeviceCapabilityTest {
 
     @Test fun `soc codes resolve marketing names`() {
         assertEquals("高通骁龙 8 Elite", resolveSocMarketingName("SM8750"))
-        assertEquals("高通骁龙 8 Elite (二代)", resolveSocMarketingName("SM8850"))
-        assertEquals("高通骁龙 8 Elite (新一代旗舰)", resolveSocMarketingName("SM8950"))
+        assertEquals("高通骁龙 8 Elite Gen 5", resolveSocMarketingName("SM8850"))
+        assertEquals("高通骁龙 8 Elite Gen 6", resolveSocMarketingName("SM8950"))
+        assertEquals("高通骁龙 8 Elite Gen 6", resolveSocMarketingName("Snapdragon 8 Elite Gen 6"))
+        assertEquals("高通骁龙 8 Elite Gen 6 Pro", resolveSocMarketingName("SM8975"))
+        assertEquals("高通骁龙 8 Elite Gen 5", resolveSocMarketingName("Snapdragon 8 Elite Gen 5"))
+        assertEquals("高通骁龙 8s Gen 4", resolveSocMarketingName("SM8735"))
         assertEquals("高通骁龙 865", resolveSocMarketingName("SM8250"))
+        assertEquals("联发科天玑 9600", resolveSocMarketingName("MT6995"))
+        assertEquals("联发科天玑 9500", resolveSocMarketingName("MT6993"))
         assertEquals("联发科天玑 9400", resolveSocMarketingName("MT6991"))
+        assertEquals("小米玄戒 O1", resolveSocMarketingName("XRING O1"))
+        assertEquals("SamsungUnknown", resolveSocMarketingName("SamsungUnknown"))
     }
 }

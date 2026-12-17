@@ -59,27 +59,80 @@ fun resolveDeviceMarketingName(
 private fun looksLikeRawModel(value: String): Boolean =
     value.matches(Regex("(?i)(?:[A-Z]{1,4}\\d[A-Z0-9]{3,}|[A-Z0-9]{7,})"))
 
+private fun normalizeSocText(socModel: String, hardware: String, board: String): String =
+    "$socModel $hardware $board"
+        .lowercase()
+        .replace(Regex("[_\\-/]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+private fun String.hasSocToken(token: String): Boolean =
+    Regex("(?<![a-z0-9])${Regex.escape(token)}(?![a-z0-9])").containsMatchIn(this)
+
+private fun String.hasSocPrefix(prefix: String): Boolean =
+    Regex("(?<![a-z0-9])${Regex.escape(prefix)}").containsMatchIn(this)
+
 fun resolveSocMarketingName(socModel: String, hardware: String = "", board: String = ""): String {
-    val value = "$socModel $hardware $board".lowercase().replace('_', ' ')
-    val mappings = listOf(
-        listOf("sm8950") to "高通骁龙 8 Elite (新一代旗舰)",
-        listOf("sm8850") to "高通骁龙 8 Elite (二代)",
-        listOf("sm8750") to "高通骁龙 8 Elite",
-        listOf("sm8650", "snapdragon 8 gen 3") to "高通骁龙 8 Gen 3",
-        listOf("sm8550", "snapdragon 8 gen 2") to "高通骁龙 8 Gen 2",
-        listOf("sm8475") to "高通骁龙 8+ Gen 1", listOf("sm8450") to "高通骁龙 8 Gen 1",
-        listOf("sm8350") to "高通骁龙 888", listOf("sm8250") to "高通骁龙 865",
-        listOf("sm7675") to "高通骁龙 7+ Gen 3", listOf("sm7550") to "高通骁龙 7 Gen 3",
-        listOf("mt6993", "dimensity 9500") to "联发科天玑 9500",
-        listOf("mt6991", "dimensity 9400") to "联发科天玑 9400",
-        listOf("mt6989", "dimensity 9300") to "联发科天玑 9300",
-        listOf("mt6985", "dimensity 9200") to "联发科天玑 9200",
-        listOf("mt6897", "dimensity 8300") to "联发科天玑 8300",
-        listOf("exynos 2500") to "三星 Exynos 2500", listOf("exynos 2400") to "三星 Exynos 2400",
-        listOf("tensor g5") to "Google Tensor G5", listOf("tensor g4") to "Google Tensor G4",
+    val value = normalizeSocText(socModel, hardware, board)
+    if (value.isBlank()) return "未知处理器"
+    // Most-specific patterns first so 8 Elite Gen 6 / Gen 5 never fall back to Gen 4 ("8 Elite"),
+    // and short codenames (sun/kona/taro/cape/zuma) use strict word boundaries.
+    val rules: List<Pair<() -> Boolean, String>> = listOf(
+        // Qualcomm Snapdragon 8 series (newest -> oldest)
+        { value.hasSocPrefix("sm8975") || value.contains("8 elite gen 6 pro") || value.hasSocToken("8e6 pro") } to "高通骁龙 8 Elite Gen 6 Pro",
+        { value.hasSocPrefix("sm8950") || value.contains("8 elite gen 6") || value.hasSocToken("8e6") || value.hasSocToken("8 elite 6") } to "高通骁龙 8 Elite Gen 6",
+        { value.hasSocPrefix("sm8850") || value.contains("8 elite gen 5") || value.hasSocToken("8e5") || value.contains("8 elite 2") || value.hasSocToken("kaanapali") } to "高通骁龙 8 Elite Gen 5",
+        { value.hasSocPrefix("sm8845") || value.contains("8 gen 5") } to "高通骁龙 8 Gen 5",
+        { value.hasSocPrefix("sm8750") || value.contains("8 elite") || value.hasSocToken("8e") || value.hasSocToken("sun") } to "高通骁龙 8 Elite",
+        { value.hasSocPrefix("sm8735") || value.contains("8s gen 4") } to "高通骁龙 8s Gen 4",
+        { value.hasSocPrefix("sm8650") || value.contains("8 gen 3") || value.hasSocToken("pineapple") } to "高通骁龙 8 Gen 3",
+        { value.hasSocPrefix("sm8635") || value.contains("8s gen 3") || value.hasSocToken("cliffs") } to "高通骁龙 8s Gen 3",
+        { value.hasSocPrefix("sm8550") || value.contains("8 gen 2") || value.hasSocToken("kalama") } to "高通骁龙 8 Gen 2",
+        { value.hasSocPrefix("sm8475") || value.contains("8+ gen 1") || value.contains("8 plus gen 1") || value.hasSocToken("cape") } to "高通骁龙 8+ Gen 1",
+        { value.hasSocPrefix("sm8450") || value.contains("8 gen 1") || value.hasSocToken("taro") } to "高通骁龙 8 Gen 1",
+        { value.hasSocPrefix("sm8350") || value.hasSocToken("888") || value.hasSocToken("lahaina") } to "高通骁龙 888",
+        { value.hasSocPrefix("sm8250") || value.hasSocToken("865") || value.hasSocToken("kona") } to "高通骁龙 865",
+        // Qualcomm Snapdragon 7 series
+        { value.hasSocPrefix("sm7675") || value.contains("7+ gen 3") } to "高通骁龙 7+ Gen 3",
+        { value.hasSocPrefix("sm7635") || value.contains("7s gen 3") } to "高通骁龙 7s Gen 3",
+        { value.hasSocPrefix("sm7550") || value.contains("7 gen 3") } to "高通骁龙 7 Gen 3",
+        { value.hasSocPrefix("sm7475") || value.contains("7+ gen 2") } to "高通骁龙 7+ Gen 2",
+        { value.hasSocPrefix("sm7435") || value.contains("7s gen 2") } to "高通骁龙 7s Gen 2",
+        // MediaTek Dimensity
+        { value.hasSocPrefix("mt6995") || value.contains("dimensity 9600") } to "联发科天玑 9600",
+        { value.hasSocPrefix("mt6993") || value.contains("dimensity 9500") } to "联发科天玑 9500",
+        { value.contains("dimensity 9400+") || value.contains("dimensity 9400 plus") } to "联发科天玑 9400+",
+        { value.hasSocPrefix("mt6991") || value.contains("dimensity 9400") } to "联发科天玑 9400",
+        { value.contains("dimensity 9300+") || value.contains("dimensity 9300 plus") } to "联发科天玑 9300+",
+        { value.hasSocPrefix("mt6989") || value.contains("dimensity 9300") } to "联发科天玑 9300",
+        { value.hasSocPrefix("mt6985") || value.contains("dimensity 9200") } to "联发科天玑 9200",
+        { value.hasSocPrefix("mt6983") || value.contains("dimensity 9000") } to "联发科天玑 9000",
+        { value.hasSocPrefix("mt6899") || value.contains("dimensity 8400") } to "联发科天玑 8400",
+        { value.hasSocPrefix("mt6897") || value.contains("dimensity 8300") } to "联发科天玑 8300",
+        { value.hasSocPrefix("mt6896") || value.contains("dimensity 8200") } to "联发科天玑 8200",
+        { value.hasSocPrefix("mt6895") || value.contains("dimensity 8100") } to "联发科天玑 8100",
+        // Xiaomi XRING
+        { value.contains("xring o2") || value.hasSocToken("xr02") } to "小米玄戒 O2",
+        { value.contains("xring o1") || value.hasSocToken("xr01") } to "小米玄戒 O1",
+        // Samsung Exynos
+        { value.contains("exynos 2600") || value.hasSocPrefix("s5e9965") } to "三星 Exynos 2600",
+        { value.contains("exynos 2500") || value.hasSocPrefix("s5e9955") } to "三星 Exynos 2500",
+        { value.contains("exynos 2400") || value.hasSocPrefix("s5e9945") } to "三星 Exynos 2400",
+        { value.contains("exynos 2200") || value.hasSocPrefix("s5e9925") } to "三星 Exynos 2200",
+        // Google Tensor
+        { value.contains("tensor g6") } to "Google Tensor G6",
+        { value.contains("tensor g5") } to "Google Tensor G5",
+        { value.contains("tensor g4") || value.hasSocToken("zumapro") } to "Google Tensor G4",
+        { value.contains("tensor g3") || value.hasSocToken("zuma") } to "Google Tensor G3",
+        { value.contains("tensor g2") || value.hasSocToken("gs201") } to "Google Tensor G2",
+        // Huawei Kirin
+        { value.contains("kirin 9030") } to "华为麒麟 9030",
+        { value.contains("kirin 9020") } to "华为麒麟 9020",
+        { value.contains("kirin 9010") } to "华为麒麟 9010",
+        { value.contains("kirin 9000s") } to "华为麒麟 9000S",
     )
-    mappings.firstOrNull { (keys, _) -> keys.any(value::contains) }?.let { return it.second }
-    return socModel.ifBlank { hardware.ifBlank { "未知处理器" } }
+    rules.firstOrNull { (match, _) -> match() }?.let { return it.second }
+    return socModel.ifBlank { hardware.ifBlank { board.ifBlank { "未知处理器" } } }
 }
 
 object DeviceCapability {
@@ -93,12 +146,31 @@ object DeviceCapability {
     }
 
     fun classifySoc(socModel: String, hardware: String = "", board: String = ""): SocTier {
-        val value = "$socModel $hardware $board".lowercase().replace('_', ' ')
+        val value = normalizeSocText(socModel, hardware, board)
         return when {
-            listOf("sm8750", "sm8850", "sm8950", "8 elite", "snapdragon 8e", "snapdragon 8 elite", "dimensity 9400", "dimensity 9500", "exynos 2500", "exynos 2600", "tensor g5", "tensor g6").any(value::contains) -> SocTier.FLAGSHIP_8E_PLUS
-            listOf("sm8650", "sm8550", "sm8450", "snapdragon 8 gen 3", "snapdragon 8 gen 2", "dimensity 9300", "dimensity 9200", "exynos 2400", "tensor g4", "tensor g3").any(value::contains) -> SocTier.FLAGSHIP_PREV
-            listOf("sm8250", "snapdragon 865", "dimensity 8000", "dimensity 8100", "tensor g2").any(value::contains) -> SocTier.ENTRY
-            listOf("snapdragon 7", "dimensity 7", "dimensity 8", "exynos 1", "tensor g1").any(value::contains) -> SocTier.MID
+            listOf(
+                "sm8975", "sm8950", "sm8850", "sm8845", "sm8750",
+                "mt6995", "mt6993", "mt6991", "s5e9965", "s5e9955",
+            ).any(value::hasSocPrefix) ||
+                listOf(
+                    "8 elite", "8e6", "8e5", "8 gen 5", "kaanapali", "sun",
+                    "dimensity 9600", "dimensity 9500", "dimensity 9400",
+                    "xring o2", "xring o1", "xr02", "xr01",
+                    "exynos 2600", "exynos 2500", "tensor g6", "tensor g5", "kirin 9030",
+                ).any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } -> SocTier.FLAGSHIP_8E_PLUS
+            listOf("sm8735", "sm8650", "sm8635", "sm8550", "sm8475", "sm8450", "mt6989", "mt6985", "s5e9945").any(value::hasSocPrefix) ||
+                listOf(
+                    "8s gen 4", "8 gen 3", "8s gen 3", "8 gen 2", "8+ gen 1", "8 gen 1",
+                    "pineapple", "cliffs", "kalama", "cape", "taro",
+                    "dimensity 9300", "dimensity 9200", "exynos 2400",
+                    "tensor g4", "tensor g3", "zumapro", "zuma", "kirin 9020", "kirin 9010",
+                ).any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } -> SocTier.FLAGSHIP_PREV
+            listOf("sm8350", "sm8250", "mt6895").any(value::hasSocPrefix) ||
+                listOf("snapdragon 888", "snapdragon 865", "lahaina", "kona", "dimensity 8000", "dimensity 8100", "tensor g2", "gs201")
+                    .any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } -> SocTier.ENTRY
+            listOf("sm7675", "sm7635", "sm7550", "sm7475", "sm7435", "mt6899", "mt6897", "mt6896").any(value::hasSocPrefix) ||
+                listOf("snapdragon 7", "dimensity 7", "dimensity 8", "exynos 1", "tensor g1", "kirin 9000s")
+                    .any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } -> SocTier.MID
             else -> SocTier.UNKNOWN
         }
     }
@@ -136,19 +208,32 @@ object DeviceCapability {
             val am = context.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }.totalMem / (1024L * 1024L)
         }.getOrDefault(0L)
-        val marketName = runCatching {
+        fun sysProp(key: String): String = runCatching {
             val properties = Class.forName("android.os.SystemProperties")
             val get = properties.getMethod("get", String::class.java, String::class.java)
-            (get.invoke(null, "ro.product.marketname", "") as? String).orEmpty()
-                .ifBlank { (get.invoke(null, "ro.product.vendor.marketname", "") as? String).orEmpty() }
+            (get.invoke(null, key, "") as? String).orEmpty().trim()
         }.getOrDefault("")
+        val marketName = sysProp("ro.product.marketname").ifBlank { sysProp("ro.product.vendor.marketname") }
         val deviceName = runCatching {
             android.provider.Settings.Global.getString(context.contentResolver, "device_name").orEmpty()
         }.getOrDefault("")
+        val buildSoc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.orEmpty().trim() else ""
+        val propSoc = sysProp("ro.soc.model")
+        val chipName = sysProp("ro.hardware.chipname")
+        val platform = sysProp("ro.board.platform")
+        val mtkPlatform = sysProp("ro.mediatek.platform")
+        val mergedSoc = listOf(buildSoc, propSoc, chipName)
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .joinToString(" ")
+        val mergedBoard = listOf(platform, mtkPlatform, Build.BOARD.orEmpty().trim())
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .joinToString(" ")
         return evaluate(
             Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty(), Build.VERSION.RELEASE.orEmpty(),
-            Build.VERSION.SDK_INT, ram, if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.orEmpty() else "",
-            Build.HARDWARE.orEmpty(), Build.BOARD.orEmpty(), marketName, deviceName,
+            Build.VERSION.SDK_INT, ram, mergedSoc,
+            Build.HARDWARE.orEmpty(), mergedBoard, marketName, deviceName,
         )
     }
 

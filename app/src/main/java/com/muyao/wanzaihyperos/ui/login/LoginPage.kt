@@ -100,6 +100,7 @@ fun LoginPage(
     onAuthenticate: (suspend (account: String, password: String) -> String?)? = null,
     onEnterDemo: () -> Unit = onSkip,
     onShowOnboarding: (() -> Unit)? = null,
+    skipLabel: String? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -408,46 +409,10 @@ fun LoginPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        AppCard(modifier = Modifier.padding(horizontal = 12.dp)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !submitting, onClick = onEnterDemo)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = AppI18n.s(R.string.i18n_auth_0014),
-                        style = MiuixTheme.textStyles.headline2,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF2E6B64),
-                    )
-                    Text(
-                        text = AppI18n.s(R.string.i18n_auth_0015),
-                        style = MiuixTheme.textStyles.footnote2,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF2E6B64),
-                    )
-                }
-                Text(
-                    text = AppI18n.s(R.string.i18n_auth_0016),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = colors.onSurfaceVariantSummary,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         TextButton(
-            text = AppI18n.s(R.string.i18n_auth_0017),
+            text = skipLabel ?: AppI18n.s(R.string.i18n_auth_0017),
             onClick = onSkip,
             enabled = !submitting,
             modifier = Modifier

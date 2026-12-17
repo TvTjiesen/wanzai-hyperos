@@ -437,12 +437,10 @@ object UiPrefs {
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         // 分级渲染（A2）：按设备能力算一次档位，只往「从没存过」的字段上填默认，绝不覆盖用户显式选过的值。
         val tier = DeviceCapability.tier(context)
-        // 旧存档里可能残留已移除的字段（如贴纸 stickers）；忽略未知键，否则整块主题设置会被丢回默认值。
-        // 画质（glassQuality）藏在整块 theme_customization_v1 里：仅当整块从没落过盘（首次安装）时，
-        // 才用档位推荐画质；用户只要动过任意主题设置就保留他自己那份，不偷偷改观感。
+        // 首次安装默认从最低玻璃档（low）起步，避免跳过推荐直接拉满；用户在引导页一键采用推荐或手动拖动后落盘。
         val rawTheme = p.getString("theme_customization_v1", null)
         themeCustomization = if (rawTheme == null) {
-            ThemeCustomization(glassQuality = DeviceCapability.defaultGlassQuality(tier))
+            ThemeCustomization(glassQuality = "low")
         } else {
             runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<ThemeCustomization>(rawTheme).validated() }.getOrDefault(ThemeCustomization())
         }
@@ -493,15 +491,12 @@ object UiPrefs {
         homeDensity = (p.getString(KEY_HOME_DENSITY, "comfortable") ?: "comfortable")
             .takeIf { it in HOME_DENSITIES } ?: "comfortable"
         glassOpacity = p.getInt(KEY_GLASS_OPACITY, 50).coerceIn(0, 100)
-        // 玻璃档：用户没选过（键不存在）⇒ 用设备档位的首次默认；选过⇒一律尊重盘里的值（假开关红线）。
+        // 玻璃档：首次安装默认从最低档（frost / low）起步，引导页可根据硬件推荐一键拉高或手动拖动；选过则一律尊重盘里的值。
         glassMode = if (!p.contains(KEY_GLASS_MODE)) {
-            DeviceCapability.defaultGlassMode(tier).also { mode ->
-                // 与 saveGlassMode 的耦合一致：默认落到 off 时同步 reduceTransparency，避免「显示关闭、画面磨砂」。
-                if (mode == "off") reduceTransparency = true
-            }
+            "frost"
         } else {
-            (p.getString(KEY_GLASS_MODE, "liquid") ?: "liquid")
-                .takeIf { it in GLASS_MODES } ?: "liquid"
+            (p.getString(KEY_GLASS_MODE, "frost") ?: "frost")
+                .takeIf { it in GLASS_MODES } ?: "frost"
         }
         homeLayoutOrder = HomeLayoutOrder.normalize(
             (p.getString(KEY_HOME_ORDER, null) ?: "").split(",").filter(String::isNotBlank),
