@@ -483,19 +483,40 @@ fun WanzaiMainShell(
                 val softEdges = motion.canMove && !motion.highContrast && motion.glassIsTranslucent &&
                     UiPrefs.glassMode != "off" && customization.glassQuality != "off"
                 val edgeShader = remember(softEdges) { if (softEdges) android.graphics.RuntimeShader(PAGE_EDGE_SHADER) else null }
+                val edgeEffectCache = remember(edgeShader) {
+                    object {
+                        var lastEdge = Float.NaN
+                        var lastRadiusStep = -1
+                        var lastEffect: androidx.compose.ui.graphics.RenderEffect? = null
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             val pageOffset = ((pagerState.currentPage - s) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
                             val edgeFraction = (2f * kotlin.math.abs(pageOffset)).coerceAtMost(1f)
+                            val radiusStep = (edgeFraction * 16f).toInt().coerceIn(0, 16)
                             clip = softEdges && pagerState.isScrollInProgress && edgeFraction > 0.002f
                             shape = if (clip) androidx.compose.foundation.shape.RoundedCornerShape((18f * edgeFraction).dp) else RectangleShape
-                            renderEffect = if (clip && edgeShader != null) {
-                                edgeShader.setFloatUniform("edge", if (pageOffset > 0f) size.width else 0f)
-                                edgeShader.setFloatUniform("radius", edgeFraction * 8f * density)
-                                android.graphics.RenderEffect.createRuntimeShaderEffect(edgeShader, "page").asComposeRenderEffect()
-                            } else null
+                            val edgeX = if (pageOffset > 0f) size.width else 0f
+                            renderEffect = if (!clip || edgeShader == null || radiusStep == 0) {
+                                edgeEffectCache.lastEffect = null
+                                null
+                            } else {
+                                if (radiusStep != edgeEffectCache.lastRadiusStep ||
+                                    edgeX != edgeEffectCache.lastEdge || edgeEffectCache.lastEffect == null
+                                ) {
+                                    edgeShader.setFloatUniform("edge", edgeX)
+                                    edgeShader.setFloatUniform("radius", (radiusStep / 16f) * 8f * density)
+                                    edgeEffectCache.lastEffect = android.graphics.RenderEffect
+                                        .createRuntimeShaderEffect(edgeShader, "page")
+                                        .asComposeRenderEffect()
+                                    edgeEffectCache.lastEdge = edgeX
+                                    edgeEffectCache.lastRadiusStep = radiusStep
+                                }
+                                edgeEffectCache.lastEffect
+                            }
                         }
                         .then(if (recordEnabled)
                             Modifier.layerBackdrop(pageBackdrop).trackBackdropPosition(pageBackdrop)

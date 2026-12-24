@@ -110,6 +110,40 @@ class WebNavigationSecurityTest {
         ).forEach { assertEquals(WebTarget.Kind.BLOCKED, WebTarget.fromUrl(it).kind) }
     }
 
+    @Test fun `notification deep links retain only validated synthetic business parameters`() = runBlocking {
+        val id = "abcdef0123456789abcdef01"
+        val secretParams = "tempcode=synthetic-tempcode&_z=1&token=synthetic-token"
+        val labour = WebTarget.fromUrl("https://cjh52.hzcu.edu.cn/labour/labourDetail?id=$id&$secretParams")
+        assertEquals(WebTarget.Kind.CJH52, labour.kind)
+        assertEquals("https://cjh52.hzcu.edu.cn/labour/labourDetail?id=$id", labour.address)
+        val labourJson = json.encodeToString(WebTarget.serializer(), labour)
+        assertEquals(labour, json.decodeFromString(WebTarget.serializer(), labourJson))
+        listOf("synthetic-tempcode", "synthetic-token").forEach { assertFalse(labourJson.contains(it)) }
+
+        val formGroupId = "1234567890abcdef12345678"
+        val survey = WebTarget.fromUrl("https://cjh52.hzcu.edu.cn/instructorSatisfactionSurvey/detail?id=$id&teacherId=123456&formGroupId=$formGroupId&$secretParams")
+        assertEquals(WebTarget.Kind.CJH52, survey.kind)
+        assertEquals("https://cjh52.hzcu.edu.cn/instructorSatisfactionSurvey/detail?id=$id&teacherId=123456&formGroupId=$formGroupId", survey.address)
+        assertFalse(survey.address.contains("tempcode") || survey.address.contains("_z") || survey.address.contains("token"))
+
+        val activity = WebTarget.fromUrl("https://cjh52.hzcu.edu.cn/activity/ActivityDetail?id=$id&$secretParams")
+        assertEquals(WebTarget.Kind.CJH52, activity.kind)
+        assertEquals("https://cjh52.hzcu.edu.cn/activity/activityDetail?id=$id", activity.addressForDisplay())
+        assertFalse(activity.address.contains("synthetic"))
+
+        val examUrl = "https://mobile.hzcu.edu.cn/course/67403/exam/101513/info"
+        val exam = WebTarget.fromUrl(examUrl)
+        assertEquals(WebTarget.Kind.TRONCLASS_ROUTE, exam.kind)
+        assertEquals(examUrl, exam.address)
+        assertEquals(examUrl, resolver().resolve(Route.Web(0, "Exam", exam), WebDisplayLease(active())))
+        assertEquals(exam, json.decodeFromString(WebTarget.serializer(), json.encodeToString(WebTarget.serializer(), exam)))
+
+        assertEquals(WebTarget.Kind.TRONCLASS, WebTarget.fromUrl("$examUrl?accessToken=synthetic-secret").kind)
+        val forgedRoute = """{"appId":0,"title":"Exam","target":{"kind":"TRONCLASS_ROUTE","address":"https://mobile.hzcu.edu.cn/course/67403/exam/101513/info?accessToken=synthetic-secret"}}"""
+        assertEquals(WebTarget.Kind.BLOCKED, json.decodeFromString(Route.Web.serializer(), forgedRoute).target.kind)
+        assertEquals(WebTarget.Kind.BLOCKED, WebTarget.fromUrl("https://cjh52.hzcu.edu.cn/instructorSatisfactionSurvey/detail?id=$id&formGroupId=not-an-id").kind)
+    }
+
     @Test fun `whole catalog survives validation and forged business callback credentials do not`() {
         com.muyao.wanzaihyperos.data.DemoCatalog.all.forEach { app ->
             val target = if (app.system == com.muyao.wanzaihyperos.data.PortalSystem.JSP)

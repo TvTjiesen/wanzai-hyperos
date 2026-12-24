@@ -99,6 +99,8 @@ fun LoginPage(
     modifier: Modifier = Modifier,
     onAuthenticate: (suspend (account: String, password: String) -> String?)? = null,
     onEnterDemo: () -> Unit = onSkip,
+    /** 正式版登录页显式提供离线演示入口；引导页由自己的 Demo 卡片负责。 */
+    showDemoEntry: Boolean = false,
     onShowOnboarding: (() -> Unit)? = null,
     skipLabel: String? = null,
 ) {
@@ -243,6 +245,17 @@ fun LoginPage(
                 AppI18n.s(R.string.i18n_auth_0009)
             },
         )
+
+        if (showDemoEntry) {
+            TextButton(
+                text = AppI18n.s(R.string.i18n_auth_0014),
+                onClick = { if (!submitting) onEnterDemo() },
+                enabled = !submitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 

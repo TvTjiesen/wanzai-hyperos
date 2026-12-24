@@ -197,7 +197,7 @@
     <string name="i18n_cjh_0051">現在、講座はありません</string>
     <string name="i18n_cjh_0052">講座</string>
     <string name="i18n_cjh_0053">元サイトで確認・申し込み</string>
-    <string name="i18n_cjh_0054">申し込み・キャンセルはデータ変更を伴うため、ここでは行えません。上のリンクからWeb版で手続きしてください。</string>
+    <string name="i18n_cjh_0054">講座をタップすると詳細表示・申し込み・キャンセルができます。上のリンクからWeb版も開けます。</string>
     <string name="i18n_cjh_0055">愛講座 — Web 完全版</string>
     <string name="i18n_cjh_0056">（無題の講座）</string>
     <string name="i18n_cjh_0057">申し込み締切 %1$s</string>

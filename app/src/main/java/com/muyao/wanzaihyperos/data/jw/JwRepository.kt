@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.data.jw
 
 import com.muyao.wanzaihyperos.data.ListState
+import com.muyao.wanzaihyperos.data.ListMeta
 import com.muyao.wanzaihyperos.data.repo.AccountEpoch
 import com.muyao.wanzaihyperos.data.repo.catchingActive
 import com.muyao.wanzaihyperos.data.repo.SecondaryGuard
@@ -17,6 +18,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import java.io.File
 import com.muyao.wanzaihyperos.R
 import com.muyao.wanzaihyperos.data.AppI18n
 
@@ -163,15 +169,26 @@ class LiveJwRepository(
     private val session: JwSession,
     private val clock: () -> Long = System::currentTimeMillis,
     private val epoch: AccountEpoch = AccountEpoch(),
+    private val snapshotDir: File? = null,
 ) : JwRepository {
 
     private val inFlight = Mutex()
 
     /** 每個功能一份狀態。 */
     private val states = mutableMapOf<JwFeature, MutableStateFlow<ListState<JwRawPage>>>()
+    private val restoredFeatures: MutableSet<JwFeature> = mutableSetOf()
+    private val snapshots = snapshotDir?.let { dir ->
+        JwFeature.entries.filter { it.hasDataApi }.associateWith { feature ->
+            val source = "jw-${feature.name.lowercase()}"
+            OwnerSnapshotStore(File(dir, "$source.json"), source, epoch, session::account)
+        }
+    }.orEmpty()
     private val refreshingTokens = mutableMapOf<JwFeature, Long>()
     private val guard = SecondaryGuard(epoch, session) {
-        synchronized(states) { states.values.forEach { it.value = ListState.FirstLoad } }
+        synchronized(states) {
+            states.values.forEach { it.value = ListState.FirstLoad }
+            restoredFeatures.clear()
+        }
         refreshingTokens.clear()
     }
 
@@ -181,15 +198,61 @@ class LiveJwRepository(
     init {
         epoch.registerReset {
             guard.invalidate()
-            synchronized(states) { states.values.forEach { it.value = ListState.FirstLoad } }
+            synchronized(states) {
+                states.values.forEach { it.value = ListState.FirstLoad }
+                restoredFeatures.clear()
+            }
             refreshingTokens.clear()
         }
     }
 
     override fun state(feature: JwFeature): StateFlow<ListState<JwRawPage>> = stateOf(feature).asStateFlow()
 
-    private fun stateOf(feature: JwFeature): MutableStateFlow<ListState<JwRawPage>> = synchronized(states) {
-        states.getOrPut(feature) { MutableStateFlow(ListState.FirstLoad) }
+    private fun stateOf(feature: JwFeature): MutableStateFlow<ListState<JwRawPage>> {
+        val flow = synchronized(states) {
+            states.getOrPut(feature) { MutableStateFlow(ListState.FirstLoad) }
+        }
+        if (flow.value is ListState.FirstLoad) seedFromSnapshot(feature, flow, epoch.token())
+        return flow
+    }
+
+    private fun seedFromSnapshot(
+        feature: JwFeature,
+        flow: MutableStateFlow<ListState<JwRawPage>>,
+        ownerToken: Long,
+        ticket: Long = guard.begin(),
+    ) {
+        val store = snapshots[feature] ?: return
+        guard.publish(ticket) {
+            if (!session.hasCredentialPair) return@publish
+            synchronized(states) {
+                if (flow.value !is ListState.FirstLoad || !restoredFeatures.add(feature)) return@synchronized
+                val text = store.read(ownerToken) ?: return@synchronized
+                val snapshot = catchingActive { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                    ?: return@synchronized
+                val savedAt = (snapshot["savedAt"] as? JsonPrimitive)?.longOrNull
+                    ?.takeIf { it > 0L } ?: return@synchronized
+                val rawLength = (snapshot["rawLength"] as? JsonPrimitive)?.intOrNull
+                    ?.takeIf { it >= 0 } ?: return@synchronized
+                val root = snapshot["root"] as? JsonObject ?: return@synchronized
+                flow.value = ListState.Content(
+                    items = listOf(JwRawPage(feature, root, rawLength, looksLikeHtml = false)),
+                    meta = ListMeta(updatedAtMillis = savedAt, stale = true),
+                )
+            }
+        }
+    }
+
+    private fun saveSnapshot(feature: JwFeature, page: JwRawPage, savedAt: Long, token: Long, ownerToken: Long) {
+        val store = snapshots[feature] ?: return
+        if (page.root == null || page.failure != null || page.looksLikeHtml || !feature.hasDataApi) return
+        if (!guard.isCurrent(token) || !epoch.isCurrent(ownerToken)) return
+        val payload = buildJsonObject {
+            put("savedAt", JsonPrimitive(savedAt))
+            put("rawLength", JsonPrimitive(page.rawLength))
+            put("root", page.root)
+        }.toString()
+        guard.publish(token) { store.write(ownerToken, payload) }
     }
 
     override suspend fun load(feature: JwFeature, force: Boolean) {
@@ -197,7 +260,10 @@ class LiveJwRepository(
         val token = guard.begin()
         inFlight.withLock {
             if (!epoch.isCurrent(ownerToken) || !guard.isCurrent(token)) return
-            val flow = stateOf(feature)
+            val flow = synchronized(states) {
+                states.getOrPut(feature) { MutableStateFlow(ListState.FirstLoad) }
+            }
+            if (flow.value is ListState.FirstLoad) seedFromSnapshot(feature, flow, ownerToken, token)
             var revision = -1L
             if (!guard.publish(token) {
                     revision = session.credentialRevision()
@@ -242,7 +308,11 @@ class LiveJwRepository(
                                 retainCachedOnFailure(flow.value, page.failure.toHzcuException())
                             }
 
-                            else -> flow.value.settleFirstPage(listOf(page), clock()) { it.feature }
+                            else -> {
+                                val savedAt = clock()
+                                saveSnapshot(feature, page, savedAt, token, ownerToken)
+                                flow.value.settleFirstPage(listOf(page), savedAt) { it.feature }
+                            }
                         }
                     },
                     onFailure = { e ->

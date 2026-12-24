@@ -41,9 +41,11 @@ fun WebTargetPage(app: AppGraph, route: Route.Web, onExit: () -> Unit) {
     val lease = remember(app, route) { WebDisplayLease(app.accountEpoch) }
     val revision by app.accountRevision.collectAsState()
     var credentialRevision by remember(app) { mutableStateOf(app.tronclassSession.credentialRevision()) }
+    val isTronRoute = route.target.kind == WebTarget.Kind.TRONCLASS_ROUTE
+    val usesTronSession = route.target.kind == WebTarget.Kind.TRONCLASS || isTronRoute
     DisposableEffect(app, route.target.kind) {
         val listener = { credentialRevision = app.tronclassSession.credentialRevision() }
-        if (route.target.kind == WebTarget.Kind.TRONCLASS) app.tronclassSession.addListener(listener)
+        if (usesTronSession) app.tronclassSession.addListener(listener)
         onDispose { app.tronclassSession.removeListener(listener) }
     }
     var resolvedUrl by remember(lease) { mutableStateOf<String?>(null) }
@@ -57,7 +59,10 @@ fun WebTargetPage(app: AppGraph, route: Route.Web, onExit: () -> Unit) {
         try {
             if (lease.isCurrent() && route.target.kind != WebTarget.Kind.BLOCKED) {
                 app.runTracked(lease.generation!!) {
-                    val url = resolveWebTarget(app, route, lease)
+                    val resolveRoute = if (isTronRoute) {
+                        route.copy(target = WebTarget.tronclass())
+                    } else route
+                    val url = resolveWebTarget(app, resolveRoute, lease)
                     currentCoroutineContext().ensureActive()
                     lease.publish { resolvedUrl = url }
                 }
@@ -82,6 +87,7 @@ fun WebTargetPage(app: AppGraph, route: Route.Web, onExit: () -> Unit) {
             onReload = if (route.target.kind in setOf(WebTarget.Kind.CJH52, WebTarget.Kind.PORTAL_TEMP)) {
                 { resolvedUrl = null; loading = true; retry++ }
             } else null,
+            postBootUrl = if (isTronRoute) route.target.address else null,
         )
     } else {
         ThemedScaffold(

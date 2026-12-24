@@ -694,7 +694,9 @@ fun WanzaiApp(
             ) {
             entry<Route.Login> {
                 val enterDemo: () -> Unit = {
-                    if (BuildConfig.DEMO_STANDALONE) {
+                    if (BuildConfig.DEMO_STANDALONE &&
+                        !uiState.loggedIn && app.portalSession.state != SessionState.LoggedIn
+                    ) {
                         UiPrefs.saveOnboardingSeen(true)
                         uiState.showOnboardingOverride = false
                         uiState.demoMode = true
@@ -903,6 +905,8 @@ fun WanzaiApp(
                                 },
                                 skipLabel = "返回开机引导",
                                 onAuthenticate = authenticateCas,
+                                showDemoEntry = BuildConfig.DEMO_STANDALONE &&
+                                    !uiState.loggedIn && app.portalSession.state != SessionState.LoggedIn,
                             )
                         }
                         else -> {
@@ -941,6 +945,8 @@ fun WanzaiApp(
                                     uiState.showOnboardingOverride = true
                                 },
                                 onAuthenticate = authenticateCas,
+                                showDemoEntry = BuildConfig.DEMO_STANDALONE &&
+                                    !uiState.loggedIn && app.portalSession.state != SessionState.LoggedIn,
                             )
                         }
                     }
@@ -1014,10 +1020,11 @@ fun WanzaiApp(
                     // （舊的「去重新登錄」按鈕已並進去）。學在城院那一行只用文字指回這裡、
                     // 本身不可點 —— 它沒有自己的登入口，跳過去也是門戶登入頁。
                     onOpenLogin = {
+                        val alreadyLoggedIn = app.portalSession.state == SessionState.LoggedIn
                         uiState.demoMode = false
-                        uiState.loggedIn = app.portalSession.state == SessionState.LoggedIn
-                        uiState.displayAccount = if (uiState.loggedIn) app.displayAccount() else ""
-                        backStack.resetTo(Route.Login)
+                        uiState.loggedIn = alreadyLoggedIn
+                        uiState.displayAccount = if (alreadyLoggedIn) app.displayAccount() else ""
+                        if (alreadyLoggedIn) backStack.resetTo(Route.Main) else backStack.resetTo(Route.Login)
                     },
                     // 设置页「帐号」那一组：智慧公寓只能他自己粘入口链接（App 取不到码）。
                     onOpenZhgy = { backStack.add(Route.Zhgy) },
@@ -1069,10 +1076,11 @@ fun WanzaiApp(
                     uiState = uiState,
                     onBack = { backStack.removeLastOrNull() },
                     onOpenLogin = {
+                        val alreadyLoggedIn = app.portalSession.state == SessionState.LoggedIn
                         uiState.demoMode = false
-                        uiState.loggedIn = app.portalSession.state == SessionState.LoggedIn
-                        uiState.displayAccount = if (uiState.loggedIn) app.displayAccount() else ""
-                        backStack.resetTo(Route.Login)
+                        uiState.loggedIn = alreadyLoggedIn
+                        uiState.displayAccount = if (alreadyLoggedIn) app.displayAccount() else ""
+                        if (alreadyLoggedIn) backStack.resetTo(Route.Main) else backStack.resetTo(Route.Login)
                     },
                     onOpenJw = { backStack.add(Route.Jw) },
                     onOpenZhgy = { backStack.add(Route.Zhgy) },

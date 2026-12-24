@@ -197,7 +197,7 @@
     <string name="i18n_cjh_0051">目前没有讲座</string>
     <string name="i18n_cjh_0052">讲座</string>
     <string name="i18n_cjh_0053">去原站查看并报名</string>
-    <string name="i18n_cjh_0054">报名与取消报名是写操作，这里不做 —— 点上方入口去网页版报名。</string>
+    <string name="i18n_cjh_0054">点击任意讲座可查看详情并报名或取消报名；也可点上方入口前往原站。</string>
     <string name="i18n_cjh_0055">爱讲座完整网页版</string>
     <string name="i18n_cjh_0056">（无标题讲座）</string>
     <string name="i18n_cjh_0057">报名截止 %1$s</string>

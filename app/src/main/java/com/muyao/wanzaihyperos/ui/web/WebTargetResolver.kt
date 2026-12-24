@@ -50,6 +50,7 @@ internal class WebTargetResolver(
         return when (route.target.kind) {
             WebTarget.Kind.BLOCKED -> null
             WebTarget.Kind.DIRECT -> route.target.address
+            WebTarget.Kind.TRONCLASS_ROUTE -> route.target.address
             WebTarget.Kind.CJH52, WebTarget.Kind.PORTAL_TEMP -> {
                 val code = issueCode() ?: return null
                 currentCoroutineContext().ensureActive()

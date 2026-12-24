@@ -1048,9 +1048,9 @@ private fun HardwareCheckStep(
                     )
                     Text(
                         text = if (isFlagship) {
-                            "检测到 ${report.displaySocName} 旗舰处理器，默认从最低档起步；推荐一键开启实时着色器折射液态玻璃与最高渲染画质，也可在下方手动拖动调节。"
+                            "检测到 ${report.displaySocName} 旗舰处理器；默认从最低档起步，推荐一键开启最高画质，也可在下方手动调节。"
                         } else {
-                            "${report.reason}。默认从最低档起步，你可以一键采用推荐或手动拖动调节，稍后随时可在「设置 → 外观」调整。"
+                            "${report.reason}。默认从最低档起步，你可以采用推荐或手动调节。"
                         },
                         fontSize = Type.secondary,
                         lineHeight = Type.secondary * 1.45f,
@@ -1718,29 +1718,28 @@ private fun HardwareSpecRow(
             fadeIn(tween(120))
         },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.accent.copy(alpha = 0.05f))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = label, fontSize = Type.secondary, color = palette.muted)
-            Spacer(Modifier.width(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        if (badge != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.accent.copy(alpha = 0.05f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (badge != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = label, fontSize = Type.secondary, color = palette.muted, maxLines = 1)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(badgeColor.copy(alpha = 0.16f))
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
-                        Text(text = badge, fontSize = Type.caption, fontWeight = FontWeight.SemiBold, color = badgeColor)
+                        Text(text = badge, fontSize = Type.caption, fontWeight = FontWeight.SemiBold, color = badgeColor, maxLines = 1)
                     }
                 }
                 Text(
@@ -1748,6 +1747,28 @@ private fun HardwareSpecRow(
                     fontSize = Type.secondary,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.title,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.accent.copy(alpha = 0.05f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = label, fontSize = Type.secondary, color = palette.muted, maxLines = 1)
+                Text(
+                    text = value,
+                    modifier = Modifier.weight(1f),
+                    fontSize = Type.secondary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.title,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
         }

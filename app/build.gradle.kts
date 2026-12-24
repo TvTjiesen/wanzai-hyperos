@@ -27,15 +27,16 @@ android {
         //   - 沒有能力（時間/正確性）做出真的玻璃，才是更大的損失
         minSdk = 33
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.0.5"
+        versionCode = 9
+        versionName = "1.0.6"
         // 加密存储（Android Keystore）无法在 JVM 单测里跑，只能在真机上验，
         // 所以有一条仪器化测试专门盯它。见 src/androidTest。
         val uiRepairTests = providers.gradleProperty("uiRepairTests").orNull == "true"
         testInstrumentationRunner = if (uiRepairTests) "com.muyao.wanzaihyperos.ui.home.UiRepairAndroidJUnitRunner"
             else "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["testTargetProcesses"] = if (uiRepairTests) "$applicationId:ui_repair_lab" else applicationId!!
-        buildConfigField("boolean", "DEMO_STANDALONE", "false")
+        // 正式版也内置离线演示数据；真实登录成功后由 WanzaiRoot 原子切回真实 AppGraph。
+        buildConfigField("boolean", "DEMO_STANDALONE", "true")
     }
 
     buildTypes {

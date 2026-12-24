@@ -197,7 +197,7 @@
     <string name="i18n_cjh_0051">현재 강연이 없습니다</string>
     <string name="i18n_cjh_0052">강연</string>
     <string name="i18n_cjh_0053">원본 사이트에서 확인 및 신청</string>
-    <string name="i18n_cjh_0054">신청 및 취소는 데이터 변경 작업이므로 여기서 할 수 없습니다. 위 링크를 통해 웹 버전에서 신청하세요.</string>
+    <string name="i18n_cjh_0054">강의를 탭해 상세 정보를 보고 신청하거나 취소할 수 있습니다. 위 링크에서 웹 버전도 열 수 있습니다.</string>
     <string name="i18n_cjh_0055">강연 서비스 전체 웹 버전</string>
     <string name="i18n_cjh_0056">(제목 없는 강연)</string>
     <string name="i18n_cjh_0057">신청 마감 %1$s</string>

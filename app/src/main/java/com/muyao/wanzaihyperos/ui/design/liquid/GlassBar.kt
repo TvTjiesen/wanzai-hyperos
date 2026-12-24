@@ -225,7 +225,7 @@ fun GlassNavBar(
     }
 
     CompositionLocalProvider(LocalGlassAppearance provides appearance.copy(
-        materialAlphaMultiplier = appearance.materialAlphaMultiplier * 0.45f,
+        materialAlphaMultiplier = (appearance.materialAlphaMultiplier * 0.78f).coerceAtMost(1f),
         reduceTransparency = effectiveReduceTransparency,
     )) {
         if (useNativeLiquidContact) {

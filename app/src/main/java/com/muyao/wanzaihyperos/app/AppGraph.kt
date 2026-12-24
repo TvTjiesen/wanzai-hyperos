@@ -558,7 +558,10 @@ class AppGraph internal constructor(
                 // WebView 裡那份 session 就在引擎裡，分成兩份就等於兩份登入態。
                 jwSession = jwSessionInstance,
                 jwEngine = jwEngineInstance,
-                jw = com.muyao.wanzaihyperos.data.jw.LiveJwRepository(jwEngineInstance, jwSessionInstance, epoch = epoch),
+                jw = com.muyao.wanzaihyperos.data.jw.LiveJwRepository(
+                    jwEngineInstance, jwSessionInstance, epoch = epoch,
+                    snapshotDir = java.io.File(appContext.filesDir, "content-snapshots"),
+                ),
                 jwTimetable = com.muyao.wanzaihyperos.data.jw.LiveJwTimetableRepository(
                     jwEngineInstance, jwSessionInstance,
                     // 調試版會把教务那张表的原文落盘（业主「课表和时间对不上」→

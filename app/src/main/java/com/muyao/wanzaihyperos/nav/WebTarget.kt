@@ -15,7 +15,7 @@ class WebTarget private constructor(
     val address: String = "",
     val colorArgb: Int? = null,
 ) {
-    enum class Kind { DIRECT, CJH52, PORTAL_TEMP, TRONCLASS, BLOCKED }
+    enum class Kind { DIRECT, CJH52, PORTAL_TEMP, TRONCLASS, TRONCLASS_ROUTE, BLOCKED }
 
     override fun equals(other: Any?): Boolean = other is WebTarget &&
         kind == other.kind && address == other.address && colorArgb == other.colorArgb
@@ -49,13 +49,15 @@ class WebTarget private constructor(
             "id", "appid", "courseid", "course_id", "sub_id", "tenant_code", "noticeid",
             "messageid", "lectureid", "examid", "classid", "clazzid", "billid", "formid",
             "taskid", "homeworkid", "type", "page", "pagesize", "tab", "mode", "area",
-            "userid", "code", "devicetype", "dd_nav_bgcolor",
+            "userid", "code", "devicetype", "dd_nav_bgcolor", "teacherid", "formgroupid",
         )
         private val credentials = Regex("(?i)(token|tempcode|ticket|password|passwd|secret|session|cookie|authorization|authcode|credential|jwt|bearer)")
-        private val transientKeys = setOf("tempcode", "token", "trackid")
+        private val transientKeys = setOf("tempcode", "token", "trackid", "_z")
         private val cjh52DetailPaths = mapOf(
             "/activity/ActivityDetail" to "/activity/activityDetail",
             "/lecture/LectureDetail" to "/lecture/lectureDetail",
+            "/labour/labourDetail" to "/labour/labourDetail",
+            "/instructorSatisfactionSurvey/detail" to "/instructorSatisfactionSurvey/detail",
         )
         private val authenticationKeys = setOf("code", "sid", "state", "nonce", "sign", "signature", "key", "auth", "access", "refresh", "sso", "samlresponse", "samlrequest")
         private fun opaque(value: String): Boolean = value.length >= 20 && value.any(Char::isLetter) &&
@@ -82,7 +84,13 @@ class WebTarget private constructor(
             if (uri.scheme?.lowercase() !in setOf("https", "http") || uri.rawUserInfo != null ||
                 (uri.port !in setOf(-1, 80, 443) && businessPorts[host] != uri.port)) return blocked()
             // Identity-token routes are never copied, even temporarily, into the persisted target.
-            if (host == TRON && uri.scheme.equals("https", true)) return tronclass()
+            if (host == TRON && uri.scheme.equals("https", true)) {
+                if (uri.rawQuery.isNullOrEmpty() && uri.rawFragment.isNullOrEmpty() && uri.rawUserInfo == null &&
+                    uri.port in setOf(-1, 443) && uri.rawPath.orEmpty().matches(Regex("/course/[0-9]+/exam/[0-9]+/info"))) {
+                    return WebTarget(Kind.TRONCLASS_ROUTE, "https://$TRON${uri.rawPath}", colorArgb)
+                }
+                return tronclass()
+            }
             val kind = if (host == CJH52) Kind.CJH52 else Kind.DIRECT
             val path = safePath(uri.rawPath.orEmpty(), host) ?: return blocked()
             val query = safeQuery(uri.rawQuery, kind, host, path) ?: return blocked()
@@ -98,6 +106,9 @@ class WebTarget private constructor(
 
         internal fun restore(kind: String, address: String, colorArgb: Int?): WebTarget = when (kind) {
             Kind.TRONCLASS.name -> if (address.isEmpty()) tronclass() else blocked()
+            Kind.TRONCLASS_ROUTE.name -> fromUrl(address, colorArgb).takeIf {
+                it.kind == Kind.TRONCLASS_ROUTE && it.address == address
+            } ?: blocked()
             Kind.PORTAL_TEMP.name -> fromTempCodeUrl(address, colorArgb).takeIf {
                 it.kind == Kind.PORTAL_TEMP && it.address == address
             } ?: blocked()
@@ -114,6 +125,7 @@ class WebTarget private constructor(
         private fun safePath(raw: String, host: String = ""): String? {
             val text = decoded(raw) ?: return null
             val catalogPath = (host to raw) in catalogPaths ||
+                (host == CJH52 && (raw in cjh52DetailPaths || raw in cjh52DetailPaths.values)) ||
                 (host == "scsystem.hzcu.edu.cn" && raw == "/auth/private-auth-login")
             val publicArticle = host == "mp.weixin.qq.com" &&
                 raw.matches(Regex("/s/[A-Za-z0-9_-]{22}"))
@@ -148,7 +160,8 @@ class WebTarget private constructor(
                     continue
                 }
                 if (host == CJH52 && (path in cjh52DetailPaths || path in cjh52DetailPaths.values) &&
-                    key == "id" && value.matches(Regex("[0-9a-fA-F]{24}"))) {
+                    key in setOf("id", "formgroupid")) {
+                    if (!value.matches(Regex("[0-9a-fA-F]{24}"))) return null
                     kept += part
                     continue
                 }

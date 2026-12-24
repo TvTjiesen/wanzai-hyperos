@@ -191,3 +191,78 @@ object LectureParser {
         }
     }
 }
+
+data class LectureDetail(
+    val id: String,
+    val title: String,
+    val state: String,
+    val category: String,
+    val speaker: String,
+    val speakerUnit: String,
+    val speakerJob: String,
+    val speakerResume: String,
+    val content: String,
+    val address: String,
+    val startMillis: Long?,
+    val endMillis: Long?,
+    val deadlineMillis: Long?,
+    val standbyDeadlineMillis: Long?,
+    val capacity: Int?,
+    val registered: Int?,
+    val signedCount: Int?,
+    val headName: String,
+    val headUnit: String,
+    val appliedUnitName: String,
+) {
+    val startLocal: String get() = formatCjh52Time(startMillis)
+    val endLocal: String get() = formatCjh52Time(endMillis)
+    val deadlineLocal: String get() = formatCjh52Time(deadlineMillis)
+    val standbyDeadlineLocal: String get() = formatCjh52Time(standbyDeadlineMillis)
+    val isPublished: Boolean get() = state == "published"
+    val isCancelled: Boolean get() = state == "cancelled"
+    val capacityLabel: String
+        get() = when {
+            capacity == null || capacity <= 0 -> registered?.let { AppI18n.f(R.string.i18n_data_0137, it) } ?: AppI18n.s(R.string.i18n_data_0138)
+            registered == null -> AppI18n.f(R.string.i18n_data_0139, capacity)
+            else -> "$registered / $capacity"
+        }
+}
+
+data class LectureRegistrationState(val registered: Boolean, val standby: Boolean)
+
+data class LectureActionResult(val ok: Boolean, val standby: Boolean = false, val message: String)
+
+object LectureDetailParser {
+    fun parseDetail(root: JsonObject?): LectureDetail? {
+        val data = root?.get("data").asObjectOrNull() ?: return null
+        val id = data["id"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val name = data["name"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return LectureDetail(
+            id = id,
+            title = name,
+            state = data["state"].asStringOrNull().orEmpty(),
+            category = data["type"].asStringOrNull() ?: data["categoryName"].asStringOrNull().orEmpty(),
+            speaker = data["speakerName"].asStringOrNull().orEmpty(),
+            speakerUnit = data["speakerUnit"].asStringOrNull().orEmpty(),
+            speakerJob = data["speakerJob"].asStringOrNull().orEmpty(),
+            speakerResume = htmlToPlainText(data["speakerResume"].asStringOrNull().orEmpty()),
+            content = htmlToPlainText(data["content"].asStringOrNull().orEmpty()),
+            address = data["address"].asStringOrNull().orEmpty(),
+            startMillis = data["startTime"].asLongOrNull(),
+            endMillis = data["endTime"].asLongOrNull(),
+            deadlineMillis = data["registrationDeadline"].asLongOrNull(),
+            standbyDeadlineMillis = data["standbyRegistrationDeadline"].asLongOrNull(),
+            capacity = data["registrationNumber"].asIntOrNull(),
+            registered = (data["registeredCount"].asIntOrNull() ?: data["normalRegisteredCount"].asIntOrNull()),
+            signedCount = data["signedCount"].asIntOrNull(),
+            headName = data["headName"].asStringOrNull().orEmpty(),
+            headUnit = data["headUnit"].asStringOrNull().orEmpty(),
+            appliedUnitName = data["appliedUnitName"].asStringOrNull().orEmpty(),
+        )
+    }
+
+    fun parseMyRegistration(root: JsonObject?): LectureRegistrationState? {
+        val data = root?.get("data").asObjectOrNull() ?: return null
+        return LectureRegistrationState(data["registered"].asBoolOrNull() ?: false, data["standby"].asBoolOrNull() ?: false)
+    }
+}

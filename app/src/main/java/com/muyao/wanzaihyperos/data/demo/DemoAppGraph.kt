@@ -15,6 +15,9 @@ import com.muyao.wanzaihyperos.data.cjh52.ExamRepository
 import com.muyao.wanzaihyperos.data.cjh52.GrowthRepository
 import com.muyao.wanzaihyperos.data.cjh52.GrowthSnapshot
 import com.muyao.wanzaihyperos.data.cjh52.Lecture
+import com.muyao.wanzaihyperos.data.cjh52.LectureDetail
+import com.muyao.wanzaihyperos.data.cjh52.LectureRegistrationState
+import com.muyao.wanzaihyperos.data.cjh52.LectureActionResult
 import com.muyao.wanzaihyperos.data.cjh52.LectureRepository
 import com.muyao.wanzaihyperos.data.cjh52.NoticeRepository
 import com.muyao.wanzaihyperos.data.jw.JwEngine
@@ -485,11 +488,35 @@ internal object DemoAppGraph {
 
         val lectureRepo = object : LectureRepository {
             private val _state = MutableStateFlow<ListState<Lecture>>(ListState.Content(DemoCampusData.lectures(), meta))
+            private val registeredIds = mutableSetOf<String>()
             override val state: StateFlow<ListState<Lecture>> = _state.asStateFlow()
             private val _hasMore = MutableStateFlow(false)
             override val hasMore: StateFlow<Boolean> = _hasMore.asStateFlow()
             override suspend fun refresh() {}
             override suspend fun loadMore() {}
+            override suspend fun fetchDetail(id: String): Result<LectureDetail> = runCatching {
+                val lecture = DemoCampusData.lectures().firstOrNull { it.id == id } ?: error("讲座不存在")
+                LectureDetail(
+                    id = lecture.id, title = lecture.title, state = if (lecture.registering) "published" else "ended",
+                    category = lecture.category, speaker = lecture.speaker, speakerUnit = lecture.unit,
+                    speakerJob = lecture.speakerJob, speakerResume = "", content = "欢迎参加本场讲座。",
+                    address = lecture.address, startMillis = lecture.startMillis, endMillis = lecture.endMillis,
+                    deadlineMillis = lecture.deadlineMillis, standbyDeadlineMillis = lecture.deadlineMillis,
+                    capacity = lecture.capacity, registered = lecture.registered, signedCount = null,
+                    headName = "", headUnit = lecture.unit, appliedUnitName = lecture.unit,
+                )
+            }
+            override suspend fun fetchMyRegistration(id: String): Result<LectureRegistrationState> =
+                Result.success(LectureRegistrationState(registered = id in registeredIds, standby = false))
+            override suspend fun register(id: String): LectureActionResult {
+                if (DemoCampusData.lectures().none { it.id == id }) return LectureActionResult(false, message = "讲座不存在")
+                registeredIds.add(id)
+                return LectureActionResult(true, message = "报名成功")
+            }
+            override suspend fun cancelRegister(id: String): LectureActionResult {
+                registeredIds.remove(id)
+                return LectureActionResult(true, message = "已取消报名")
+            }
         }
 
         val jwRepo = object : JwRepository {

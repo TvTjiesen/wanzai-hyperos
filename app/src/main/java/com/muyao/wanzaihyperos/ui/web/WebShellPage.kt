@@ -125,8 +125,10 @@ fun WebShellPage(
     loadInitialUrl: (WebView, String) -> Boolean = { view, address -> view.loadUrl(address); true },
     publishWebAction: (() -> Unit) -> Boolean = { action -> action(); true },
     onReload: (() -> Unit)? = null,
+    postBootUrl: String? = null,
 ) {
     val colors = MiuixTheme.colorScheme
+    var postBootConsumed by remember(url, postBootUrl) { mutableStateOf(false) }
     val context = LocalContext.current
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -467,6 +469,10 @@ color = Color.Transparent,
                                 )
                                 canGoBack = view?.canGoBack() == true
                                 if (url != null) currentUrl = url
+                                if (postBootUrl != null && !postBootConsumed && url != null && isTronBootSettled(url)) {
+                                    postBootConsumed = true
+                                    publishWebAction { view?.loadUrl(postBootUrl) }
+                                }
                                 progress = 100f
                                 // 只有没被错误路径改写过才判定为内容，避免「先报错后完成」把失败页盖掉。
                                 if (loadState !is WebLoadState.Failed) {
@@ -480,6 +486,10 @@ color = Color.Transparent,
                                 if (isReload || (url != null && url != currentUrl)) denyPendingCapture()
                                 canGoBack = view?.canGoBack() == true
                                 if (url != null) currentUrl = url
+                                if (postBootUrl != null && !postBootConsumed && url != null && isTronBootSettled(url)) {
+                                    postBootConsumed = true
+                                    publishWebAction { view?.loadUrl(postBootUrl) }
+                                }
                             }
 
                             override fun onReceivedError(
@@ -731,3 +741,10 @@ private fun describeError(code: Int): String = when (code) {
     else -> AppI18n.s(R.string.state_error_title)
 }
 
+private fun isTronBootSettled(url: String): Boolean = runCatching {
+    val uri = java.net.URI(url)
+    uri.scheme.equals("https", true) &&
+        uri.host.equals("mobile.hzcu.edu.cn", true) &&
+        (uri.rawPath.orEmpty() == "/home" || uri.rawPath.orEmpty().startsWith("/home/")) &&
+        !url.contains("login-by-identity-token")
+}.getOrDefault(false)

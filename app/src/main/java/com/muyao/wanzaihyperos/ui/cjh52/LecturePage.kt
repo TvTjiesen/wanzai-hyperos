@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -69,6 +72,7 @@ fun LecturePage(
     val lectures = state.items
     val scope = rememberCoroutineScope()
     val pageState = state.toPageState()
+    var selectedLecture by remember { mutableStateOf<Lecture?>(null) }
 
     LaunchedEffect(Unit) {
         if (state is ListState.FirstLoad) runCatching { repository.refresh() }
@@ -135,7 +139,7 @@ fun LecturePage(
                             },
                         )
                     }
-                    items(lectures, key = { it.id }) { lecture -> LectureRow(lecture) }
+                    items(lectures, key = { it.id }) { lecture -> LectureRow(lecture) { selectedLecture = lecture } }
 
                     if (hasMore) {
                         item(key = "lecture-more") {
@@ -174,6 +178,9 @@ fun LecturePage(
             }
         }
     }
+    selectedLecture?.let { lecture ->
+        LectureDetailSheet(lecture, repository, onOpenWeb = { onOpenWeb() }, onDismiss = { selectedLecture = null })
+    }
 }
 
 /**
@@ -190,7 +197,7 @@ fun LecturePage(
  * 每一項缺失就整段不出現，不留空括號。
  */
 @Composable
-private fun LectureRow(lecture: Lecture) {
+private fun LectureRow(lecture: Lecture, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val speaker = listOfNotNull(
         lecture.speaker.takeIf { it.isNotBlank() },
@@ -198,6 +205,7 @@ private fun LectureRow(lecture: Lecture) {
     ).joinToString("").takeIf { it.isNotBlank() }
 
     CjhRowItem(
+        onClick = onClick,
         title = lecture.title.ifBlank { AppI18n.s(R.string.i18n_cjh_0056) },
         icon = MarkIcon.Library,
         meta = listOfNotNull(

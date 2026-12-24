@@ -21,6 +21,8 @@ import com.muyao.wanzaihyperos.data.settleFirstPage
 import com.muyao.wanzaihyperos.data.startRefresh
 import com.muyao.wanzaihyperos.net.Cjh52Client
 import com.muyao.wanzaihyperos.net.HzcuException
+import com.muyao.wanzaihyperos.net.asBoolOrNull
+import com.muyao.wanzaihyperos.net.asObjectOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.CancellationException
 import com.muyao.wanzaihyperos.R
 import com.muyao.wanzaihyperos.data.AppI18n
 
@@ -58,6 +61,10 @@ interface LectureRepository {
     suspend fun refresh(silent: Boolean) = refresh()
     suspend fun loadMore()
     suspend fun restoreSnapshot() {}
+    suspend fun fetchDetail(id: String): Result<LectureDetail> = Result.failure(UnsupportedOperationException("Not supported"))
+    suspend fun fetchMyRegistration(id: String): Result<LectureRegistrationState> = Result.failure(UnsupportedOperationException("Not supported"))
+    suspend fun register(id: String): LectureActionResult = LectureActionResult(ok = false, message = "当前模式不支持报名")
+    suspend fun cancelRegister(id: String): LectureActionResult = LectureActionResult(ok = false, message = "当前模式不支持取消报名")
 }
 
 class LiveLectureRepository(
@@ -66,6 +73,49 @@ class LiveLectureRepository(
     private val epoch: AccountEpoch = AccountEpoch(),
     private val snapshotFile: File? = null,
 ) : LectureRepository {
+
+    override suspend fun fetchDetail(id: String): Result<LectureDetail> = catchingActive {
+        require(id.isNotBlank())
+        LectureDetailParser.parseDetail(cjh52.post(DETAIL_PATH, buildJsonObject { put("id", id) }))
+            ?: throw HzcuException.Parse("讲座详情数据无效")
+    }
+
+    override suspend fun fetchMyRegistration(id: String): Result<LectureRegistrationState> = catchingActive {
+        require(id.isNotBlank())
+        LectureDetailParser.parseMyRegistration(cjh52.post(MY_REGISTER_PATH, buildJsonObject { put("id", id) }))
+            ?: throw HzcuException.Parse("报名状态数据无效")
+    }
+
+    override suspend fun register(id: String): LectureActionResult {
+        try {
+            require(id.isNotBlank())
+            val root = cjh52.post(REGISTER_PATH, buildJsonObject { put("id", id) })
+            val dataStandby = root["data"].asObjectOrNull()?.get("standby").asBoolOrNull()
+            val confirmed = fetchMyRegistration(id).getOrNull()
+            val standby = confirmed?.standby ?: dataStandby ?: false
+            return LectureActionResult(true, standby, if (standby) "报名人数已满，已进入候补" else "报名成功")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: HzcuException) {
+            return LectureActionResult(ok = false, message = error.userText)
+        } catch (error: Exception) {
+            return LectureActionResult(ok = false, message = error.message ?: "报名失败")
+        }
+    }
+
+    override suspend fun cancelRegister(id: String): LectureActionResult {
+        try {
+            require(id.isNotBlank())
+            cjh52.post(CANCEL_REGISTER_PATH, buildJsonObject { put("id", id) })
+            return LectureActionResult(ok = true, message = "已取消报名")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: HzcuException) {
+            return LectureActionResult(ok = false, message = error.userText)
+        } catch (error: Exception) {
+            return LectureActionResult(ok = false, message = error.message ?: "取消报名失败")
+        }
+    }
 
     @Serializable private data class SavedLecture(val id: String, val title: String, val speaker: String, val speakerJob: String, val unit: String, val category: String, val address: String, val startMillis: Long?, val endMillis: Long?, val deadlineMillis: Long?, val capacity: Int?, val registered: Int?, val standby: Int?, val registering: Boolean, val signed: Boolean?) {
         fun toLecture() = Lecture(id, title, speaker, speakerJob, unit, category, address, startMillis, endMillis, deadlineMillis, capacity, registered, standby, registering, signed)
@@ -238,6 +288,10 @@ class LiveLectureRepository(
 
     private companion object {
         const val LECTURE_PATH = "/dapi/v2/activity/lecture_service/find_lectures"
+        const val DETAIL_PATH = "/dapi/v2/activity/lecture_service/find_lecture"
+        const val MY_REGISTER_PATH = "/dapi/v2/activity/lecture_service/find_my_register"
+        const val REGISTER_PATH = "/dapi/v2/activity/lecture_service/register"
+        const val CANCEL_REGISTER_PATH = "/dapi/v2/activity/lecture_service/cancel_register"
         const val PAGE_SIZE = 20
     }
 }

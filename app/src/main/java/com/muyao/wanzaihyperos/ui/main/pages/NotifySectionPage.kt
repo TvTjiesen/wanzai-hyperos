@@ -9,8 +9,10 @@ import com.muyao.wanzaihyperos.ui.design.ai.AiBall
 import com.muyao.wanzaihyperos.ui.design.ai.AiBallStates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.muyao.wanzaihyperos.data.ListMeta
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyBroadcastItems
 import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyFreshnessLabel
@@ -26,8 +29,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import com.muyao.wanzaihyperos.ui.design.BodyMark
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
 import com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance
@@ -44,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.muyao.wanzaihyperos.nav.HomeMorphState
 import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.app.AppGraph
@@ -132,6 +142,8 @@ fun NotifySectionPage(
     val pageActive = com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive.current
     val entryGate = com.muyao.wanzaihyperos.ui.main.LocalPageEntryGate.current
     val entryOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
+    var selectedNotice by remember(entryOwner) { mutableStateOf<Cjh52Notice?>(null) }
+    var selectedLecture by remember(entryOwner) { mutableStateOf<Lecture?>(null) }
     val refreshGate = remember(entryOwner) { com.muyao.wanzaihyperos.data.portal.NoticeRefreshGate() }
 
     // ══════════ 通知来源的选择 ══════════
@@ -484,7 +496,7 @@ fun NotifySectionPage(
                                 val itemKey = "daily-${notice.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        DailyNoticeRow(notice)
+                                        DailyNoticeRow(notice, onClick = { selectedNotice = notice })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -531,7 +543,7 @@ fun NotifySectionPage(
                                 val itemKey = "lecture-${lecture.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        LectureNoticeRow(lecture)
+                                        LectureNoticeRow(lecture, onOpenUrl = onOpenUrl, onOpenDetail = { selectedLecture = lecture })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -662,6 +674,10 @@ fun NotifySectionPage(
                 graph.broadcasts.closeDetail()
             },
         )
+    }
+    selectedNotice?.let { notice -> DailyNoticeSheet(notice) { selectedNotice = null } }
+    selectedLecture?.let { lecture ->
+        com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(lecture, graph.lectures, onOpenWeb = onOpenUrl, onDismiss = { selectedLecture = null })
     }
 
 
@@ -829,45 +845,70 @@ private fun StatusHint(text: String) {
  * 时间来自 `publishedAt`，发布人来自 `publisher`。
  */
 @Composable
-private fun DailyNoticeRow(notice: Cjh52Notice, modifier: Modifier = Modifier) {
+private fun DailyNoticeRow(notice: Cjh52Notice, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     val colors = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
+    val isImportant = notice.level == "重要"
+    val showLevel = notice.level.isNotBlank() && notice.level != "普通"
+    val levelColor = if (isImportant) androidx.compose.ui.graphics.Color(0xFFC27803) else colors.primary
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.surface.copy(alpha = 0.72f))
-            .border(1.dp, colors.dividerLine.copy(alpha = 0.6f), shape)
-            .heightIn(min = 48.dp)
+            .background(colors.surface.copy(alpha = 0.78f))
+            .border(1.dp, if (isImportant) levelColor.copy(alpha = 0.28f) else colors.dividerLine.copy(alpha = 0.6f), shape)
+            .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0006), onClick = onClick)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = notice.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
-            fontSize = Type.rowTitle,
-            lineHeight = Type.lineRowTitle,
-            fontWeight = Type.weightBody,
-            color = colors.onBackground,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val meta = listOfNotNull(
-            formatNoticeMillis(notice.publishedAt ?: notice.createdAt),
-            notice.publisher.takeIf { it.isNotBlank() },
-            notice.level.takeIf { it.isNotBlank() && it != "普通" },
-        ).joinToString(" · ")
-        if (meta.isNotBlank()) {
-            Text(meta, fontSize = Type.summary, color = colors.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 5.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = notice.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
+                fontSize = Type.rowTitle,
+                lineHeight = Type.lineRowTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (showLevel) {
+                NoticeStatusPill(text = notice.level, color = levelColor)
+            }
         }
         if (notice.detail.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
             Text(
                 text = notice.detail,
                 fontSize = Type.secondary,
+                lineHeight = Type.secondary * 1.4f,
                 color = colors.onSurfaceVariantSummary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        val meta = listOfNotNull(
+            formatNoticeMillis(notice.publishedAt ?: notice.createdAt),
+            notice.publisher.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = meta,
+                fontSize = Type.caption,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("›", fontSize = 16.sp, color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f))
         }
     }
 }
@@ -875,39 +916,46 @@ private fun DailyNoticeRow(notice: Cjh52Notice, modifier: Modifier = Modifier) {
 /**
  * 爱讲座的一行（CJH52 `find_lectures`）。
  *
- * 报名/取消报名是写操作，这里**不做** —— 只显示状态与名额，
- * 要报名去原站（入口在「应用 → 爱讲座」那一页）。
+ * 点击打开原生详情与报名弹窗，原站入口保留在详情弹窗内。
  */
 @Composable
-private fun LectureNoticeRow(lecture: Lecture, modifier: Modifier = Modifier) {
+private fun LectureNoticeRow(lecture: Lecture, modifier: Modifier = Modifier, onOpenUrl: (String) -> Unit = {}, onOpenDetail: () -> Unit = {}) {
     val colors = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
+    val pillColor = when {
+        lecture.canRegister -> colors.primary
+        lecture.registering -> androidx.compose.ui.graphics.Color(0xFFC27803)
+        else -> colors.onSurfaceVariantSummary
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.surface.copy(alpha = 0.72f))
-            .border(1.dp, colors.dividerLine.copy(alpha = 0.6f), shape)
-            .heightIn(min = 48.dp)
+            .background(colors.surface.copy(alpha = 0.78f))
+            .border(1.dp, if (lecture.canRegister) colors.primary.copy(alpha = 0.22f) else colors.dividerLine.copy(alpha = 0.6f), shape)
+            .then(if (lecture.id.isNotBlank()) Modifier.clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0006)) {
+                onOpenDetail()
+            } else Modifier)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
             Text(
                 text = lecture.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
                 fontSize = Type.rowTitle,
                 lineHeight = Type.lineRowTitle,
-                fontWeight = Type.weightBody,
+                fontWeight = FontWeight.SemiBold,
                 color = colors.onBackground,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = lecture.statusLabel,
-                fontSize = Type.summary,
-                color = if (lecture.canRegister) colors.primary else colors.onSurfaceVariantSummary,
-                modifier = Modifier.padding(start = 8.dp),
-            )
+            NoticeStatusPill(text = lecture.statusLabel, color = pillColor)
         }
         val meta = listOfNotNull(
             lecture.startLocal.takeIf { it.isNotBlank() },
@@ -915,17 +963,115 @@ private fun LectureNoticeRow(lecture: Lecture, modifier: Modifier = Modifier) {
             lecture.speaker.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         if (meta.isNotBlank()) {
-            Text(meta, fontSize = Type.summary, color = colors.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 5.dp))
+            Text(
+                text = meta,
+                fontSize = Type.secondary,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         val extra = listOfNotNull(
             lecture.capacityLabel.takeIf { it.isNotBlank() },
             lecture.deadlineLocal.takeIf { it.isNotBlank() }?.let { AppI18n.f(R.string.i18n_cjh_0057, it) },
         ).joinToString(" · ")
-        if (extra.isNotBlank()) {
-            Text(extra, fontSize = Type.summary, color = colors.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 3.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = extra,
+                fontSize = Type.caption,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("›", fontSize = 16.sp, color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f))
         }
+    }
+}
+
+@Composable
+private fun NoticeStatusPill(text: String, color: androidx.compose.ui.graphics.Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(color.copy(alpha = 0.13f))
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = Type.caption,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun DailyNoticeSheet(notice: Cjh52Notice, onDismiss: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val isImportant = notice.level == "重要"
+    val showLevel = notice.level.isNotBlank() && notice.level != "普通"
+    val levelColor = if (isImportant) androidx.compose.ui.graphics.Color(0xFFC27803) else colors.primary
+    val timeText = formatNoticeMillis(notice.publishedAt ?: notice.createdAt).orEmpty()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.88f)
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(colors.surface).padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = notice.title.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
+                        fontSize = Type.title,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (showLevel) NoticeStatusPill(text = notice.level, color = levelColor)
+                }
+                if (timeText.isNotBlank() || notice.publisher.isNotBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (timeText.isNotBlank()) NoticeMetaRow("发布时间", timeText)
+                        if (notice.publisher.isNotBlank()) NoticeMetaRow("发布单位", notice.publisher)
+                    }
+                }
+                ThinDivider()
+                SelectionContainer(Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = notice.detail.ifBlank { AppI18n.s(R.string.i18n_main_0261) },
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        fontSize = Type.body,
+                        lineHeight = Type.body * 1.5f,
+                        color = colors.onSurface,
+                    )
+                }
+                TextButton(
+                    AppI18n.s(R.string.action_close),
+                    onDismiss,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeMetaRow(label: String, value: String) {
+    val colors = MiuixTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Text(label, fontSize = Type.summary, color = colors.onSurfaceVariantSummary, modifier = Modifier.width(68.dp))
+        Text(value, fontSize = Type.body, color = colors.onSurface, modifier = Modifier.weight(1f))
     }
 }
 

@@ -101,9 +101,12 @@ fun NotifyBroadcastSheet(
         BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.88f)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(colors.surface).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                .background(colors.surface).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(selected.title, fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                 if (selected.sendTime.isNotBlank()) BroadcastHint(selected.sendTime)
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxWidth().heightIn(min = 0.5.dp, max = 0.5.dp).background(colors.dividerLine),
+                )
                 SelectionContainer(Modifier.weight(1f, fill = false)) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
