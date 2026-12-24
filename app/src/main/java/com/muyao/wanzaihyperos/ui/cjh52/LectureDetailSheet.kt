@@ -52,6 +52,7 @@ fun LectureDetailSheet(
     lecture: Lecture,
     repository: LectureRepository,
     onOpenWeb: (String) -> Unit,
+    onChanged: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var detail by remember(lecture.id) { mutableStateOf<LectureDetail?>(null) }
@@ -235,6 +236,7 @@ fun LectureDetailSheet(
                                     actionMessage = result.message
                                     actionOk = result.ok
                                     regState = repository.fetchMyRegistration(lecture.id).getOrNull()
+                                    if (result.ok) onChanged()
                                     busy = false
                                 }
                             },

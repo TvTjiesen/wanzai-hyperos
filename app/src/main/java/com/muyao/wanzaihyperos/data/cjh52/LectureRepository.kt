@@ -199,7 +199,7 @@ class LiveLectureRepository(
                             )
                         }
                     },
-                    onFailure = { if (silent && (_state.value is ListState.Content || _state.value is ListState.Empty)) _state.value else retainCachedOnFailure(_state.value, it.asCjh52Exception()) },
+                    onFailure = { retainCachedOnFailure(_state.value, it.asCjh52Exception()) },
                 )
             }
             if (result.isSuccess) persistSnapshot(token, ownerToken)

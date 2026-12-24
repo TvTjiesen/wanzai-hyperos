@@ -208,6 +208,21 @@ class AppGraph internal constructor(
     /** Live Activity context hook so WebView-backed warmups attach cleanly on Android 14-17. */
     @Volatile var webContextProvider: (() -> Context)? = null
 
+    val campusActivities: com.muyao.wanzaihyperos.data.cjh52.CampusActivityRepository by lazy {
+        if (isDemo) com.muyao.wanzaihyperos.data.cjh52.DemoCampusActivityRepository()
+        else com.muyao.wanzaihyperos.data.cjh52.LiveCampusActivityRepository(
+            cjh52, epoch = accountEpoch,
+            snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/cjh52-activities.json"),
+        )
+    }
+    val campusLabours: com.muyao.wanzaihyperos.data.cjh52.CampusLabourRepository by lazy {
+        if (isDemo) com.muyao.wanzaihyperos.data.cjh52.DemoCampusLabourRepository()
+        else com.muyao.wanzaihyperos.data.cjh52.LiveCampusLabourRepository(
+            cjh52, epoch = accountEpoch,
+            snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/cjh52-labours.json"),
+        )
+    }
+
     init {
         accountEpoch.registerReset { busy.reset() }
         portalSession.addListener {

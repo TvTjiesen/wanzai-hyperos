@@ -27,7 +27,10 @@ class PullToRefreshWiringTest {
     fun `消息页两个列表都能下拉刷新`() {
         val s = text(page)
         assertTrue("消息页没有下拉刷新容器", s.contains("PullToRefresh("))
-        assertTrue("下拉没刷新当前通知来源", s.contains("if (noticeSource == NOTICE_SOURCE_DAILY) graph.notices.refresh() else graph.lectures.refresh()"))
+        assertTrue("下拉没刷新日常通知来源", s.contains("NOTICE_SOURCE_DAILY -> graph.notices.refresh(silent = false)"))
+        assertTrue("下拉没刷新讲座来源", s.contains("NOTICE_SOURCE_LECTURE -> graph.lectures.refresh(silent = false)"))
+        assertTrue("下拉没刷新活动来源", s.contains("NOTICE_SOURCE_ACTIVITY -> graph.campusActivities.refresh(silent = false)"))
+        assertTrue("下拉没刷新劳动来源", s.contains("NOTICE_SOURCE_LABOUR -> graph.campusLabours.refresh(silent = false)"))
         assertFalse("旧门户通知不再读取", s.contains("graph.messages"))
         assertTrue("下拉没刷新新闻列表", s.contains("graph.news.refreshKeepingContent()"))
     }

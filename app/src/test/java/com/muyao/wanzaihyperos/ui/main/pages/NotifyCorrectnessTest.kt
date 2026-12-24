@@ -23,8 +23,11 @@ class NotifyCorrectnessTest {
 
     @Test fun noticeSourcesAreOnlyCjh52AndOldPortalMessagesAreDetached() {
         val src = page()
-        val chips = src.substringAfter("private fun NoticeSourceChips(").substringBefore("private fun FilterPill(")
-        assertTrue(chips.contains("listOf(NOTICE_SOURCE_DAILY to \"日常通知\", NOTICE_SOURCE_LECTURE to \"讲座通知\")"))
+        val chips = src.substringAfter("private fun NoticeSourceChips(").substringBefore("private fun PendingRow(")
+        assertTrue(chips.contains("NOTICE_SOURCE_DAILY to \"日常\""))
+        assertTrue(chips.contains("NOTICE_SOURCE_LECTURE to \"讲座\""))
+        assertTrue(chips.contains("NOTICE_SOURCE_ACTIVITY to \"活动\""))
+        assertTrue(chips.contains("NOTICE_SOURCE_LABOUR to \"劳动\""))
         assertFalse(src.contains("graph.messages"))
         assertFalse(src.contains("NOTICE_SOURCE_PORTAL"))
         assertFalse(src.contains("ReadAllAction("))
@@ -37,7 +40,10 @@ class NotifyCorrectnessTest {
 
     @Test fun refreshUsesSelectedCjh52SourceAndPreservesOtherPortalSections() {
         val src = page()
-        assertTrue(src.contains("2, 0 -> if (noticeSource == NOTICE_SOURCE_DAILY) graph.notices.refresh() else graph.lectures.refresh()"))
+        assertTrue(src.contains("NOTICE_SOURCE_DAILY -> graph.notices.refresh(silent = false)"))
+        assertTrue(src.contains("NOTICE_SOURCE_LECTURE -> graph.lectures.refresh(silent = false)"))
+        assertTrue(src.contains("NOTICE_SOURCE_ACTIVITY -> graph.campusActivities.refresh(silent = false)"))
+        assertTrue(src.contains("NOTICE_SOURCE_LABOUR -> graph.campusLabours.refresh(silent = false)"))
         assertTrue(src.contains("graph.lectures.loadMore()"))
         assertTrue(src.contains("graph.news.loadMore()"))
         assertTrue(src.contains("graph.broadcasts.refresh()"))

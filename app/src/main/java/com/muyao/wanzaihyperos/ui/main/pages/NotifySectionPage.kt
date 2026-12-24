@@ -68,7 +68,9 @@ import com.muyao.wanzaihyperos.nav.homeMorphSource
 import com.muyao.wanzaihyperos.app.AppGraph
 import com.muyao.wanzaihyperos.R
 import com.muyao.wanzaihyperos.data.ListState
+import com.muyao.wanzaihyperos.data.cjh52.ActivityDetail
 import com.muyao.wanzaihyperos.data.cjh52.Cjh52Notice
+import com.muyao.wanzaihyperos.data.cjh52.LabourDetail
 import com.muyao.wanzaihyperos.data.cjh52.Lecture
 import com.muyao.wanzaihyperos.data.portal.PortalNewsItem
 import com.muyao.wanzaihyperos.ui.design.Dims
@@ -144,21 +146,27 @@ fun NotifySectionPage(
     val entryOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
     var selectedNotice by remember(entryOwner) { mutableStateOf<Cjh52Notice?>(null) }
     var selectedLecture by remember(entryOwner) { mutableStateOf<Lecture?>(null) }
+    var selectedActivity by remember(entryOwner) { mutableStateOf<ActivityDetail?>(null) }
+    var selectedLabour by remember(entryOwner) { mutableStateOf<LabourDetail?>(null) }
     val refreshGate = remember(entryOwner) { com.muyao.wanzaihyperos.data.portal.NoticeRefreshGate() }
 
     // ══════════ 通知来源的选择 ══════════
     //
-    // 通知只保留仍在更新的 CJH52「日常通知」与「爱讲座」；旧门户通知不再作为本页来源。
+    // 通知统一接入 CJH52 四路实时源：日常 / 讲座 / 活动 / 劳动；旧门户通知不再作为本页来源。
     var noticeSource by androidx.compose.runtime.saveable.rememberSaveable(entryOwner) {
         mutableStateOf(NOTICE_SOURCE_DAILY)
     }
     val noticeState by graph.notices.state.collectAsVisibleStateWithLifecycle()
     val lectureState by graph.lectures.state.collectAsVisibleStateWithLifecycle()
     val lectureHasMore by graph.lectures.hasMore.collectAsVisibleStateWithLifecycle()
+    val activityState by graph.campusActivities.state.collectAsVisibleStateWithLifecycle()
+    val labourState by graph.campusLabours.state.collectAsVisibleStateWithLifecycle()
     LaunchedEffect(pageActive, entryOwner, entryGate, refreshGate) {
         if (!pageActive) return@LaunchedEffect
         graph.notices.restoreSnapshot()
         graph.lectures.restoreSnapshot()
+        graph.campusActivities.restoreSnapshot()
+        graph.campusLabours.restoreSnapshot()
         graph.broadcasts.restoreSnapshot()
         if (entryGate.claim("notify", entryOwner)) {
             graph.fetch { graph.rollcall.refresh() }
@@ -177,17 +185,20 @@ fun NotifySectionPage(
             if (refreshGate.claim("system-announcements", graph.broadcasts.state.value, now)) {
                 graph.fetch { graph.broadcasts.refresh(silent = graph.broadcasts.state.value !is ListState.FirstLoad) }
             }
-            // 只刷**当前正在看**的那份来源：没在看的那份不必替它拉数据，
-            // 既省一次请求，也避免学工平台的会话被无谓地消耗。
-            if (noticeSource == NOTICE_SOURCE_DAILY &&
-                refreshGate.claim("daily-notices", graph.notices.state.value, now)
-            ) {
-                graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
-            }
-            if (noticeSource == NOTICE_SOURCE_LECTURE &&
-                refreshGate.claim("lectures", graph.lectures.state.value, now)
-            ) {
-                graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
+            // 只刷**当前正在看**的那份来源：省流量且避免无谓消耗会话。
+            when (noticeSource) {
+                NOTICE_SOURCE_DAILY -> if (refreshGate.claim("daily-notices", graph.notices.state.value, now)) {
+                    graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
+                }
+                NOTICE_SOURCE_LECTURE -> if (refreshGate.claim("lectures", graph.lectures.state.value, now)) {
+                    graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
+                }
+                NOTICE_SOURCE_ACTIVITY -> if (refreshGate.claim("activities", graph.campusActivities.state.value, now)) {
+                    graph.fetch { graph.campusActivities.refresh(silent = graph.campusActivities.state.value !is ListState.FirstLoad) }
+                }
+                NOTICE_SOURCE_LABOUR -> if (refreshGate.claim("labours", graph.campusLabours.state.value, now)) {
+                    graph.fetch { graph.campusLabours.refresh(silent = graph.campusLabours.state.value !is ListState.FirstLoad) }
+                }
             }
             kotlinx.coroutines.delay(60_000)
         }
@@ -195,17 +206,31 @@ fun NotifySectionPage(
 
     LaunchedEffect(noticeSource, pageActive, entryOwner) {
         if (!pageActive) return@LaunchedEffect
-        when (noticeSource) {
-            NOTICE_SOURCE_DAILY -> graph.notices.restoreSnapshot()
-            NOTICE_SOURCE_LECTURE -> graph.lectures.restoreSnapshot()
-        }
         val now = System.currentTimeMillis()
         when (noticeSource) {
-            NOTICE_SOURCE_DAILY -> if (refreshGate.claim("daily-notices", graph.notices.state.value, now)) {
-                graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
+            NOTICE_SOURCE_DAILY -> {
+                graph.notices.restoreSnapshot()
+                if (refreshGate.claim("daily-notices", graph.notices.state.value, now)) {
+                    graph.fetch { graph.notices.refresh(silent = graph.notices.state.value !is ListState.FirstLoad) }
+                }
             }
-            NOTICE_SOURCE_LECTURE -> if (refreshGate.claim("lectures", graph.lectures.state.value, now)) {
-                graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
+            NOTICE_SOURCE_LECTURE -> {
+                graph.lectures.restoreSnapshot()
+                if (refreshGate.claim("lectures", graph.lectures.state.value, now)) {
+                    graph.fetch { graph.lectures.refresh(silent = graph.lectures.state.value !is ListState.FirstLoad) }
+                }
+            }
+            NOTICE_SOURCE_ACTIVITY -> {
+                graph.campusActivities.restoreSnapshot()
+                if (refreshGate.claim("activities", graph.campusActivities.state.value, now)) {
+                    graph.fetch { graph.campusActivities.refresh(silent = graph.campusActivities.state.value !is ListState.FirstLoad) }
+                }
+            }
+            NOTICE_SOURCE_LABOUR -> {
+                graph.campusLabours.restoreSnapshot()
+                if (refreshGate.claim("labours", graph.campusLabours.state.value, now)) {
+                    graph.fetch { graph.campusLabours.refresh(silent = graph.campusLabours.state.value !is ListState.FirstLoad) }
+                }
             }
         }
     }
@@ -273,9 +298,17 @@ fun NotifySectionPage(
         1 -> listOf(rollState, todoState)
         3 -> listOf(newsGroupsState, newsState)
         4 -> listOf(broadcastState)
-        else -> listOf(if (noticeSource == NOTICE_SOURCE_DAILY) noticeState else lectureState)
+        else -> listOf(
+            when (noticeSource) {
+                NOTICE_SOURCE_DAILY -> noticeState
+                NOTICE_SOURCE_LECTURE -> lectureState
+                NOTICE_SOURCE_ACTIVITY -> activityState
+                else -> labourState
+            },
+        )
     }
     val sourceLoading = refreshing || currentStates.any { it is ListState.FirstLoad || (it as? ListState.Content)?.meta?.refreshing == true }
+    val showSilentBar = sourceLoading && !refreshing && currentStates.any { it is ListState.Content || it is ListState.Empty }
     val sourceError = currentStates.any { it is ListState.Failed || it is ListState.SessionExpired ||
         (it as? ListState.Content)?.meta?.hasRefreshProblem == true || (it as? ListState.Empty)?.meta?.hasRefreshProblem == true }
     val ballState = when {
@@ -290,8 +323,18 @@ fun NotifySectionPage(
         3 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_main_0240), newsState)
         4 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_net_0061), broadcastState)
         else -> com.muyao.wanzaihyperos.ui.common.listStateDescription(
-            if (noticeSource == NOTICE_SOURCE_DAILY) AppI18n.s(R.string.i18n_demo_0040) else AppI18n.s(R.string.i18n_app_0019),
-            if (noticeSource == NOTICE_SOURCE_DAILY) noticeState else lectureState,
+            when (noticeSource) {
+                NOTICE_SOURCE_DAILY -> AppI18n.s(R.string.i18n_demo_0040)
+                NOTICE_SOURCE_LECTURE -> AppI18n.s(R.string.i18n_app_0019)
+                NOTICE_SOURCE_ACTIVITY -> AppI18n.s(R.string.i18n_notify_activity_title)
+                else -> AppI18n.s(R.string.i18n_notify_labour_title)
+            },
+            when (noticeSource) {
+                NOTICE_SOURCE_DAILY -> noticeState
+                NOTICE_SOURCE_LECTURE -> lectureState
+                NOTICE_SOURCE_ACTIVITY -> activityState
+                else -> labourState
+            },
         )
     }
     fun refreshCurrent() {
@@ -301,7 +344,12 @@ fun NotifySectionPage(
             try {
                 when (filter) {
                     1 -> { graph.rollcall.refresh(); graph.todoBoard.refresh() }
-                    2, 0 -> if (noticeSource == NOTICE_SOURCE_DAILY) graph.notices.refresh() else graph.lectures.refresh()
+                    2, 0 -> when (noticeSource) {
+                        NOTICE_SOURCE_DAILY -> graph.notices.refresh(silent = false)
+                        NOTICE_SOURCE_LECTURE -> graph.lectures.refresh(silent = false)
+                        NOTICE_SOURCE_ACTIVITY -> graph.campusActivities.refresh(silent = false)
+                        NOTICE_SOURCE_LABOUR -> graph.campusLabours.refresh(silent = false)
+                    }
                     3 -> { graph.news.refreshGroups(); if (graph.news.selectedGroup.value != null) graph.news.refreshKeepingContent() }
                     4 -> graph.broadcasts.refresh()
                     else -> Unit
@@ -363,15 +411,26 @@ fun NotifySectionPage(
             )
 
             item(key = "tabs") {
-                NotifyFilters(
-                    selected = filter,
-                    onSelect = {
-                        if (it != filter) {
-                            localFilter = it
-                            onFilterChange(it)
-                        }
-                    },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NotifyFilters(
+                        selected = filter,
+                        onSelect = {
+                            if (it != filter) {
+                                localFilter = it
+                                onFilterChange(it)
+                            }
+                        },
+                    )
+                    if (showSilentBar) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
+                            color = MiuixTheme.colorScheme.primary,
+                            trackColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        )
+                    } else {
+                        Spacer(Modifier.height(2.dp))
+                    }
+                }
             }
 
             if (filter == 1) {
@@ -562,6 +621,96 @@ fun NotifySectionPage(
             }
 
 
+            if (noticeSource == NOTICE_SOURCE_ACTIVITY) {
+                item(key = "activity-header") {
+                    GroupHead(
+                        name = AppI18n.s(R.string.i18n_notify_activity_title),
+                        count = (activityState as? ListState.Content)?.items?.size,
+                        note = AppI18n.s(R.string.i18n_main_0262),
+                    )
+                }
+                when (val s = activityState) {
+                    is ListState.FirstLoad -> item(key = "activity-loading") { StatusHint(AppI18n.s(R.string.i18n_notify_activity_loading)) }
+                    is ListState.SessionExpired -> item(key = "activity-expired") {
+                        StatusError(AppI18n.s(R.string.i18n_main_0258), AppI18n.s(R.string.i18n_main_0259), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
+                    }
+                    is ListState.Failed -> item(key = "activity-failed") {
+                        StatusError(AppI18n.s(R.string.i18n_notify_activity_failed), s.error.userText, AppI18n.s(R.string.action_retry)) {
+                            graph.fetch { graph.campusActivities.refresh(silent = false) }
+                        }
+                    }
+                    is ListState.Empty -> item(key = "activity-empty") {
+                        Column {
+                            ListFreshness(s.meta) { graph.fetch { graph.campusActivities.refresh(silent = false) } }
+                            StatusHint(AppI18n.s(R.string.i18n_notify_activity_empty))
+                        }
+                    }
+                    is ListState.Content -> {
+                        item(key = "activity-freshness") {
+                            ListFreshness(s.meta) { graph.fetch { graph.campusActivities.refresh(silent = false) } }
+                        }
+                        if (s.items.isEmpty()) {
+                            item(key = "activity-none") { StatusHint(AppI18n.s(R.string.i18n_notify_activity_empty)) }
+                        } else {
+                            s.items.forEachIndexed { index, activity ->
+                                val itemKey = "activity-${activity.id}"
+                                item(key = itemKey) {
+                                    Column(Modifier.springListEntrance(entrance, itemKey)) {
+                                        ActivityNoticeRow(activity, onOpenDetail = { selectedActivity = activity })
+                                        if (index != s.items.lastIndex) ThinDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (noticeSource == NOTICE_SOURCE_LABOUR) {
+                item(key = "labour-header") {
+                    GroupHead(
+                        name = AppI18n.s(R.string.i18n_notify_labour_title),
+                        count = (labourState as? ListState.Content)?.items?.size,
+                        note = AppI18n.s(R.string.i18n_main_0262),
+                    )
+                }
+                when (val s = labourState) {
+                    is ListState.FirstLoad -> item(key = "labour-loading") { StatusHint(AppI18n.s(R.string.i18n_notify_labour_loading)) }
+                    is ListState.SessionExpired -> item(key = "labour-expired") {
+                        StatusError(AppI18n.s(R.string.i18n_main_0258), AppI18n.s(R.string.i18n_main_0259), AppI18n.s(R.string.i18n_main_0247), onOpenAccounts)
+                    }
+                    is ListState.Failed -> item(key = "labour-failed") {
+                        StatusError(AppI18n.s(R.string.i18n_notify_labour_failed), s.error.userText, AppI18n.s(R.string.action_retry)) {
+                            graph.fetch { graph.campusLabours.refresh(silent = false) }
+                        }
+                    }
+                    is ListState.Empty -> item(key = "labour-empty") {
+                        Column {
+                            ListFreshness(s.meta) { graph.fetch { graph.campusLabours.refresh(silent = false) } }
+                            StatusHint(AppI18n.s(R.string.i18n_notify_labour_empty))
+                        }
+                    }
+                    is ListState.Content -> {
+                        item(key = "labour-freshness") {
+                            ListFreshness(s.meta) { graph.fetch { graph.campusLabours.refresh(silent = false) } }
+                        }
+                        if (s.items.isEmpty()) {
+                            item(key = "labour-none") { StatusHint(AppI18n.s(R.string.i18n_notify_labour_empty)) }
+                        } else {
+                            s.items.forEachIndexed { index, labour ->
+                                val itemKey = "labour-${labour.id}"
+                                item(key = itemKey) {
+                                    Column(Modifier.springListEntrance(entrance, itemKey)) {
+                                        LabourNoticeRow(labour, onOpenDetail = { selectedLabour = labour })
+                                        if (index != s.items.lastIndex) ThinDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             }
 
             if (filter == 4) {
@@ -677,7 +826,31 @@ fun NotifySectionPage(
     }
     selectedNotice?.let { notice -> DailyNoticeSheet(notice) { selectedNotice = null } }
     selectedLecture?.let { lecture ->
-        com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(lecture, graph.lectures, onOpenWeb = onOpenUrl, onDismiss = { selectedLecture = null })
+        com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(
+            lecture = lecture,
+            repository = graph.lectures,
+            onOpenWeb = onOpenUrl,
+            onChanged = { graph.fetch { graph.lectures.refresh(silent = true) } },
+            onDismiss = { selectedLecture = null },
+        )
+    }
+    selectedActivity?.let { activity ->
+        com.muyao.wanzaihyperos.ui.cjh52.ActivityDetailSheet(
+            activity = activity,
+            repository = graph.campusActivities,
+            onOpenWeb = onOpenUrl,
+            onChanged = { graph.fetch { graph.campusActivities.refresh(silent = true) } },
+            onDismiss = { selectedActivity = null },
+        )
+    }
+    selectedLabour?.let { labour ->
+        com.muyao.wanzaihyperos.ui.cjh52.LabourDetailSheet(
+            labour = labour,
+            repository = graph.campusLabours,
+            onOpenWeb = onOpenUrl,
+            onChanged = { graph.fetch { graph.campusLabours.refresh(silent = true) } },
+            onDismiss = { selectedLabour = null },
+        )
     }
 
 
@@ -707,14 +880,25 @@ private fun NotifyFilterLabel(label: String) {
 
 private const val NOTICE_SOURCE_DAILY = 0
 private const val NOTICE_SOURCE_LECTURE = 1
+private const val NOTICE_SOURCE_ACTIVITY = 2
+private const val NOTICE_SOURCE_LABOUR = 3
 
 @Composable
 private fun NoticeSourceChips(selected: Int, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        NOTICE_SOURCE_DAILY to AppI18n.s(R.string.i18n_notify_src_daily),
+        NOTICE_SOURCE_LECTURE to AppI18n.s(R.string.i18n_notify_src_lecture),
+        NOTICE_SOURCE_ACTIVITY to AppI18n.s(R.string.i18n_notify_src_activity),
+        NOTICE_SOURCE_LABOUR to AppI18n.s(R.string.i18n_notify_src_labour),
+    )
     ScheduleNoticeSelector(
-        items = listOf(NOTICE_SOURCE_DAILY to AppI18n.s(R.string.i18n_demo_0040), NOTICE_SOURCE_LECTURE to AppI18n.s(R.string.i18n_demo_0119)),
-        selected = selected.coerceIn(NOTICE_SOURCE_DAILY, NOTICE_SOURCE_LECTURE),
+        items = items,
+        selected = selected.coerceIn(NOTICE_SOURCE_DAILY, NOTICE_SOURCE_LABOUR),
         onSelected = onSelect,
         modifier = Modifier.fillMaxWidth(),
+        itemContent = { id, _ ->
+            NotifyFilterLabel(label = items.first { it.first == id }.second)
+        },
     )
 }
 
@@ -991,6 +1175,173 @@ private fun LectureNoticeRow(lecture: Lecture, modifier: Modifier = Modifier, on
             Text("›", fontSize = 16.sp, color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f))
         }
     }
+}
+
+@Composable
+private fun ActivityNoticeRow(activity: ActivityDetail, modifier: Modifier = Modifier, onOpenDetail: () -> Unit = {}) {
+    val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    val ended = activity.state == "ended" || activity.state == "cancelled"
+    val needsForm = !ended && !activity.formGroupId.isNullOrBlank()
+    val statusText = when {
+        ended -> "已结束"
+        needsForm -> "需填表"
+        else -> "可报名"
+    }
+    val pillColor = when {
+        ended -> colors.onSurfaceVariantSummary
+        needsForm -> androidx.compose.ui.graphics.Color(0xFFC27803)
+        else -> colors.primary
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface.copy(alpha = 0.78f))
+            .border(1.dp, if (!ended) pillColor.copy(alpha = 0.22f) else colors.dividerLine.copy(alpha = 0.6f), shape)
+            .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0006), onClick = onOpenDetail)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = activity.name.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
+                fontSize = Type.rowTitle,
+                lineHeight = Type.lineRowTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            NoticeStatusPill(text = statusText, color = pillColor)
+        }
+        val meta = listOfNotNull(
+            formatActivityShortTime(activity.startTimeIso),
+            activity.address.takeIf { it.isNotBlank() },
+            activity.type.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                fontSize = Type.secondary,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val registeredText = activity.registeredCount?.toString() ?: "—"
+        val capacityText = if (activity.unlimitedRegistration) {
+            "不限（已报 $registeredText 人）"
+        } else {
+            "$registeredText / ${activity.registrationNumber?.toString() ?: "—"}"
+        }
+        val extra = listOfNotNull(
+            capacityText,
+            formatActivityShortTime(activity.registrationDeadlineIso)?.let { AppI18n.f(R.string.i18n_cjh_0057, it) },
+        ).joinToString(" · ")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = extra,
+                fontSize = Type.caption,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("›", fontSize = 16.sp, color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f))
+        }
+    }
+}
+
+@Composable
+private fun LabourNoticeRow(labour: LabourDetail, modifier: Modifier = Modifier, onOpenDetail: () -> Unit = {}) {
+    val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    val ended = labour.state == "ended" || labour.state == "cancelled"
+    val statusText = if (ended) "已结束" else "可报名"
+    val pillColor = if (ended) colors.onSurfaceVariantSummary else colors.primary
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface.copy(alpha = 0.78f))
+            .border(1.dp, if (!ended) pillColor.copy(alpha = 0.22f) else colors.dividerLine.copy(alpha = 0.6f), shape)
+            .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0006), onClick = onOpenDetail)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = labour.name.ifBlank { AppI18n.s(R.string.i18n_ui_0021) },
+                fontSize = Type.rowTitle,
+                lineHeight = Type.lineRowTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            NoticeStatusPill(text = statusText, color = pillColor)
+        }
+        val meta = listOfNotNull(
+            formatNoticeMillis(labour.startMillis),
+            labour.address.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                fontSize = Type.secondary,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val extra = listOfNotNull(
+            "${labour.registeredCount?.toString() ?: "—"} / ${labour.capacity?.toString() ?: "—"}",
+            formatNoticeMillis(labour.deadlineMillis)?.let { AppI18n.f(R.string.i18n_cjh_0057, it) },
+        ).joinToString(" · ")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = extra,
+                fontSize = Type.caption,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("›", fontSize = 16.sp, color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f))
+        }
+    }
+}
+
+private fun formatActivityShortTime(iso: String): String? {
+    val clean = iso.trim()
+        .replace('T', ' ')
+        .replace(Regex("\\.000(?:\\+08:00|Z)$"), "")
+        .replace(Regex("(?:\\+08:00|Z)$"), "")
+        .takeIf { it.isNotBlank() } ?: return null
+    val datePart = boardShortDate(clean)
+    val timePart = clean.substringAfter(' ', missingDelimiterValue = "").take(5)
+    return if (timePart.isNotBlank() && timePart != datePart) "$datePart $timePart" else datePart
 }
 
 @Composable

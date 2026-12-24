@@ -193,11 +193,7 @@ class LiveNoticeRepository(
                     onSuccess = { items ->
                         _state.value.settleFirstPage(items, clock()) { n -> n.id }.also { diskSeeded = true }
                     },
-                    onFailure = { error ->
-                        if (silent && error !is com.muyao.wanzaihyperos.net.HzcuException.LoginExpired &&
-                            (_state.value is ListState.Content || _state.value is ListState.Empty)) _state.value
-                        else retainCachedOnFailure(_state.value, error.asCjh52Failure())
-                    },
+                    onFailure = { error -> retainCachedOnFailure(_state.value, error.asCjh52Failure()) },
                 )
             }
             val current = _state.value

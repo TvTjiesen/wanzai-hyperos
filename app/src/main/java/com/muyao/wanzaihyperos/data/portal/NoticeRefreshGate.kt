@@ -3,7 +3,7 @@ package com.muyao.wanzaihyperos.data.portal
 import com.muyao.wanzaihyperos.data.ListState
 import com.muyao.wanzaihyperos.data.metaOrNull
 
-internal const val NOTICE_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+internal const val NOTICE_REFRESH_INTERVAL_MS = 60 * 1000L
 
 internal class NoticeRefreshGate {
     private val attempts = mutableMapOf<String, Long>()

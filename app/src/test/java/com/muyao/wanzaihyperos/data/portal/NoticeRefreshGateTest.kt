@@ -25,7 +25,7 @@ class NoticeRefreshGateTest {
     @Test fun failureWithoutTimestampDoesNotRetryOnEveryCheck() {
         val gate = NoticeRefreshGate()
         assertTrue(gate.claim("messages", ListState.FirstLoad, now))
-        assertFalse(gate.claim("messages", ListState.FirstLoad, now + 60_000))
+        assertFalse(gate.claim("messages", ListState.FirstLoad, now + NOTICE_REFRESH_INTERVAL_MS - 1))
         assertTrue(gate.claim("messages", ListState.FirstLoad, now + NOTICE_REFRESH_INTERVAL_MS))
     }
 
