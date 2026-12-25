@@ -70,20 +70,22 @@ fun ActivityDetailSheet(
     val colors = MiuixTheme.colorScheme
     val registered = (regState as? ActivityRegistrationState.Registered)?.cancelled == false
     val ended = detail.state == "ended" || detail.state == "cancelled"
+    val pastDeadline = !ended && !registered && isIsoPastNow(detail.registrationDeadlineIso)
     val status = when {
         registered -> "已报名"
         ended -> "已结束"
+        pastDeadline -> "已截止"
         !detail.formGroupId.isNullOrBlank() -> "需填表"
         else -> "可报名"
     }
     val statusColor = when {
         registered -> Color(0xFF1E8E5A)
-        ended -> colors.onSurfaceVariantSummary
+        ended || pastDeadline -> colors.onSurfaceVariantSummary
         !detail.formGroupId.isNullOrBlank() -> Color(0xFFC27803)
         else -> colors.primary
     }
     val title = detail.name.ifBlank { activity.name }
-    val canRegister = !ended && !busy
+    val canRegister = !ended && !pastDeadline && !busy
     val displayTime = listOf(detail.startTimeIso, detail.endTimeIso)
         .filter { it.isNotBlank() }.joinToString(" – ") { formatActivityTime(it) }
     val primaryAction = when {
@@ -109,9 +111,14 @@ fun ActivityDetailSheet(
                     DetailLine("地点", detail.address)
                     DetailLine("类型", detail.type)
                     val count = detail.registeredCount?.toString() ?: "—"
-                    DetailLine("名额", if (detail.unlimitedRegistration) "不限（已报 $count 人）" else "${count} / ${detail.registrationNumber?.toString() ?: "—"}")
+                    val capText = when {
+                        detail.unlimitedRegistration -> "不限（已报 $count 人）"
+                        detail.registrationNumber == null || detail.registrationNumber!! <= 0 -> "— / —"
+                        else -> "$count / ${detail.registrationNumber}"
+                    }
+                    DetailLine("名额", capText)
                     DetailLine("报名截止", formatActivityTime(detail.registrationDeadlineIso))
-                    DetailLine("范围", detail.participation)
+                    DetailLine("范围", formatParticipationLabel(detail.participation))
                     if (detail.introduction.isNotBlank()) {
                         HairlineDivider()
                         SelectionContainer { Text(detail.introduction, modifier = Modifier.fillMaxWidth(), fontSize = Type.body, lineHeight = Type.body * 1.45f, color = colors.onSurface) }
@@ -163,8 +170,30 @@ fun ActivityDetailSheet(
 
 private fun formatActivityTime(value: String): String = value.trim()
     .replace("T", " ")
-    .replace(Regex("\\.000(?:\\+08:00|Z)$"), "")
-    .replace(Regex("(?:\\+08:00|Z)$"), "")
+    .replace(Regex("\\.\\d+(?:[+-]\\d{2}:?\\d{2}|Z)$"), "")
+    .replace(Regex("(?:[+-]\\d{2}:?\\d{2}|Z)$"), "")
+    .replace(Regex(":00$"), "")
+
+private fun formatParticipationLabel(raw: String): String = when (raw.trim().lowercase()) {
+    "attendance" -> "现场签到参与"
+    "registration" -> "线上报名参与"
+    "all" -> "全校"
+    "" -> ""
+    else -> if (raw.all { it.isLetter() || it == '_' }) "" else raw.trim()
+}
+
+private fun isIsoPastNow(iso: String): Boolean {
+    val clean = iso.trim().takeIf { it.isNotBlank() } ?: return false
+    return runCatching {
+        java.time.OffsetDateTime.parse(clean).toInstant().toEpochMilli() < System.currentTimeMillis()
+    }.getOrElse {
+        runCatching {
+            val formatted = clean.replace('T', ' ').take(16)
+            val ldt = java.time.LocalDateTime.parse(formatted, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+            ldt.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() < System.currentTimeMillis()
+        }.getOrDefault(false)
+    }
+}
 
 @Composable
 private fun StatusPill(text: String, color: Color) {

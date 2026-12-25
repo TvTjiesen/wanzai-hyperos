@@ -221,6 +221,8 @@ class Cjh52Client(
             "/dapi/v2/activity/labour_service/is_registered",
             "/dapi/v2/activity/labour_service/find_labours_with_self_scope",
             "/dapi/v2/school_manager/student_evaluate_service/find_student_if_write_by_batch_id_and_teacher_id",
+            "/dapi/v2/school_manager/direct_information_service/get_my_direct_information_list_for_app",
+            "/dapi/v2/school_manager/direct_information_service/get_direct_information_detail_for_app",
             "/dapi/v2/autoform/autoform_service/query_group_schema",
             "/dapi/v2/autoform/document_service/find_document_by_id",
         )

@@ -222,6 +222,13 @@ class AppGraph internal constructor(
             snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/cjh52-labours.json"),
         )
     }
+    val directInfos: com.muyao.wanzaihyperos.data.cjh52.DirectInfoRepository by lazy {
+        if (isDemo) com.muyao.wanzaihyperos.data.cjh52.DemoDirectInfoRepository()
+        else com.muyao.wanzaihyperos.data.cjh52.LiveDirectInfoRepository(
+            cjh52, epoch = accountEpoch,
+            snapshotFile = java.io.File(appContext.filesDir, "content-snapshots/cjh52-direct-info.json"),
+        )
+    }
 
     init {
         accountEpoch.registerReset { busy.reset() }

@@ -14,7 +14,9 @@ import com.muyao.wanzaihyperos.data.startRefresh
 import com.muyao.wanzaihyperos.net.Cjh52Client
 import com.muyao.wanzaihyperos.net.HzcuException
 import com.muyao.wanzaihyperos.net.asArrayOrNull
+import com.muyao.wanzaihyperos.net.asBoolOrNull
 import com.muyao.wanzaihyperos.net.asObjectOrNull
+import com.muyao.wanzaihyperos.net.asStringOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -258,6 +260,161 @@ class DemoCampusLabourRepository : CampusLabourRepository {
             LabourDetail("demo-labour-service", "图书整理与阅读空间服务", "published", "图书馆", 1808614800000L, 1808623800000L, 1808560800000L, 24, 11, "协助整理书籍上架，维护阅读区域安静整洁的秩序。"),
         )
     }
+}
+
+interface DirectInfoRepository {
+    val state: StateFlow<ListState<DirectInfoItem>>
+    suspend fun restoreSnapshot() {}
+    suspend fun refresh(silent: Boolean = false)
+    suspend fun fetchDetail(id: String): Result<DirectInfoItem>
+}
+
+data class DirectInfoItem(
+    val id: String,
+    val title: String,
+    val publishTime: String,
+    val finishTime: String,
+    val collegeName: String,
+    val userName: String,
+    val noticeTypeName: String,
+    val memo: String,
+    val read: Boolean,
+)
+
+class LiveDirectInfoRepository(
+    private val client: Cjh52Client,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val epoch: AccountEpoch = AccountEpoch(),
+    snapshotFile: File? = null,
+) : DirectInfoRepository {
+    private val disk = OwnerSnapshotStore(snapshotFile, "cjh52-direct-info", epoch)
+    private val guard = StaleGuard(epoch)
+    private val mutex = Mutex()
+    @Volatile private var diskSeeded = false
+    private val _state = MutableStateFlow<ListState<DirectInfoItem>>(ListState.FirstLoad)
+    override val state: StateFlow<ListState<DirectInfoItem>> = _state.asStateFlow()
+
+    init { epoch.registerReset { guard.invalidate(); _state.value = ListState.FirstLoad; diskSeeded = false } }
+
+    override suspend fun restoreSnapshot() {
+        val token = epoch.token()
+        withContext(Dispatchers.IO) {
+            val raw = disk.read(token)
+            val snapshot = raw?.let { catchingActive { Json.decodeFromString<DirectSnapshot>(it) }.getOrNull() }
+            epoch.publishData(token) {
+                if (snapshot != null && _state.value === ListState.FirstLoad) {
+                    _state.value = snapshot.items.mapNotNull(::parseDirectInfoItem)
+                        .toListState(snapshot.updatedAtMillis, stale = true)
+                }
+                diskSeeded = true
+            }
+        }
+    }
+
+    override suspend fun refresh(silent: Boolean) {
+        if (!diskSeeded) restoreSnapshot()
+        val token = guard.begin()
+        val ownerToken = epoch.token()
+        try {
+            mutex.withLock {
+                if (!guard.isCurrent(token)) return
+                val preserve = silent && (_state.value is ListState.Content || _state.value is ListState.Empty)
+                if (!guard.publish(token) { if (!preserve) _state.value = _state.value.startRefresh() }) return
+                val result = catchingActive {
+                    val active = fetchPage(finished = false, sortDirection = "ASC")
+                    val finished = fetchPage(finished = true, sortDirection = "DESC")
+                    (active + finished)
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.publishTime.ifBlank { it.finishTime } }
+                }
+                guard.publish(token) {
+                    _state.value = result.fold(
+                        onSuccess = { items -> diskSeeded = true; _state.value.settleFirstPage(items, clock()) { it.id } },
+                        onFailure = { retainCachedOnFailure(_state.value, it.asCampusException()) },
+                    )
+                }
+                if (result.isSuccess && guard.isCurrent(token)) {
+                    val current = _state.value
+                    if (current is ListState.Content || current is ListState.Empty) {
+                        val snapshot = DirectSnapshot(
+                            (current as? ListState.Content)?.items.orEmpty().map(::directInfoJson),
+                            current.metaOrNull?.updatedAtMillis ?: clock(),
+                        )
+                        withContext(Dispatchers.IO) { catchingActive { disk.write(ownerToken, Json.encodeToString(snapshot)) } }
+                    }
+                }
+            }
+        } finally { guard.publish(token) { _state.value = _state.value.finishRefresh() } }
+    }
+
+    override suspend fun fetchDetail(id: String): Result<DirectInfoItem> = catchingActive {
+        val root = client.post(DIRECT_DETAIL_PATH, buildJsonObject { put("directInformationId", id) })
+        val obj = root["data"].asObjectOrNull() ?: throw HzcuException.Parse("直达通知详情数据无效")
+        parseDirectInfoItem(obj) ?: throw HzcuException.Parse("直达通知详情数据无效")
+    }
+
+    private suspend fun fetchPage(finished: Boolean, sortDirection: String): List<DirectInfoItem> {
+        val root = client.post(DIRECT_LIST_PATH, buildJsonObject {
+            put("title", "")
+            put("pageNum", 0)
+            put("pageSize", 20)
+            put("sortDirection", sortDirection)
+            put("finished", finished)
+        })
+        val rows = root["data"].asObjectOrNull()?.get("data").asArrayOrNull()
+            ?: root["data"].asArrayOrNull().orEmpty()
+        return rows.mapNotNull { it.asObjectOrNull()?.let(::parseDirectInfoItem) }
+    }
+
+    @Serializable private data class DirectSnapshot(val items: List<JsonObject>, val updatedAtMillis: Long)
+    companion object {
+        private const val DIRECT_LIST_PATH = "/dapi/v2/school_manager/direct_information_service/get_my_direct_information_list_for_app"
+        private const val DIRECT_DETAIL_PATH = "/dapi/v2/school_manager/direct_information_service/get_direct_information_detail_for_app"
+    }
+}
+
+class DemoDirectInfoRepository : DirectInfoRepository {
+    private val _state = MutableStateFlow<ListState<DirectInfoItem>>(demoList(samples))
+    override val state: StateFlow<ListState<DirectInfoItem>> = _state.asStateFlow()
+    override suspend fun refresh(silent: Boolean) { _state.value = demoList(samples) }
+    override suspend fun fetchDetail(id: String): Result<DirectInfoItem> =
+        samples.find { it.id == id }?.let { Result.success(it) } ?: Result.failure(NoSuchElementException(id))
+    companion object {
+        private val samples = listOf(
+            DirectInfoItem(
+                id = "demo-direct-1",
+                title = "关于期末考前宿舍安全用电排查的直达提醒",
+                publishTime = "2026-12-25 10:00",
+                finishTime = "2026-12-30 22:00",
+                collegeName = "学生工作处",
+                userName = "值班老师",
+                noticeTypeName = "安全提醒",
+                memo = "请在离校及考前检查寝室插排与大功率电器，确保人走断电。",
+                read = false,
+            ),
+        )
+    }
+}
+
+private fun parseDirectInfoItem(data: JsonObject): DirectInfoItem? {
+    val id = data["id"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    return DirectInfoItem(
+        id = id,
+        title = data["title"].asStringOrNull().orEmpty(),
+        publishTime = data["publishTime"].asStringOrNull().orEmpty(),
+        finishTime = data["finishTime"].asStringOrNull().orEmpty(),
+        collegeName = data["collegeName"].asStringOrNull().orEmpty(),
+        userName = data["userName"].asStringOrNull().orEmpty(),
+        noticeTypeName = data["directInformationNoticeTypeName"].asStringOrNull().orEmpty(),
+        memo = htmlToPlainText(data["memo"].asStringOrNull().orEmpty()),
+        read = data["read"].asBoolOrNull() ?: true,
+    )
+}
+
+private fun directInfoJson(value: DirectInfoItem): JsonObject = buildJsonObject {
+    put("id", value.id); put("title", value.title); put("publishTime", value.publishTime)
+    put("finishTime", value.finishTime); put("collegeName", value.collegeName); put("userName", value.userName)
+    put("directInformationNoticeTypeName", value.noticeTypeName); put("memo", value.memo); put("read", value.read)
 }
 
 private fun <T> List<T>.toListState(updatedAtMillis: Long, stale: Boolean): ListState<T> =

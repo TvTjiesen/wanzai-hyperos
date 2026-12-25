@@ -72,18 +72,20 @@ fun LabourDetailSheet(
     val colors = MiuixTheme.colorScheme
     val registered = isRegistered == true
     val ended = detail.state == "ended" || detail.state == "cancelled"
+    val pastDeadline = !ended && !registered && (detail.deadlineMillis?.let { it in 1 until System.currentTimeMillis() } == true)
     val status = when {
         registered -> "已报名"
         ended -> "已结束"
+        pastDeadline -> "已截止"
         else -> "可报名"
     }
     val statusColor = when {
         registered -> Color(0xFF1E8E5A)
-        ended -> colors.onSurfaceVariantSummary
+        ended || pastDeadline -> colors.onSurfaceVariantSummary
         else -> colors.primary
     }
     val title = detail.name.ifBlank { labour.name }
-    val canRegister = !ended && !busy
+    val canRegister = !ended && !pastDeadline && !busy
     val displayTime = listOfNotNull(detail.startMillis, detail.endMillis).map(::formatLabourMillis).filter { it.isNotBlank() }.joinToString(" – ")
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

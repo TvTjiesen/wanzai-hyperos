@@ -181,6 +181,40 @@ class CampusFeedRepositoriesTest {
         assertEquals(expectedQw, headers.xQw)
     }
 
+    @Test fun directInfoRepositoryMergesActiveAndFinishedAndUsesDirectInformationId() = runBlocking {
+        withTimeout(8000) {
+            FakeRig { path, body ->
+                when (path) {
+                    "/dapi/v2/school_manager/direct_information_service/get_my_direct_information_list_for_app" -> {
+                        val req = Json.parseToJsonElement(body).jsonObject
+                        val finished = req["finished"]!!.jsonPrimitive.content.toBoolean()
+                        if (!finished) {
+                            200 to """{"code":200,"msg":"ok","data":{"data":[{"id":"d1","title":"活跃直达","publishTime":"2026-12-25 10:00","read":false}]}}"""
+                        } else {
+                            200 to """{"code":200,"msg":"ok","data":{"data":[{"id":"d1","title":"活跃直达","publishTime":"2026-12-25 10:00","read":false},{"id":"d2","title":"历史直达","publishTime":"2026-12-20 09:00","read":true}]}}"""
+                        }
+                    }
+                    "/dapi/v2/school_manager/direct_information_service/get_direct_information_detail_for_app" -> {
+                        val req = Json.parseToJsonElement(body).jsonObject
+                        assertEquals("d1", req["directInformationId"]!!.jsonPrimitive.content)
+                        200 to """{"code":200,"msg":"ok","data":{"id":"d1","title":"活跃直达","memo":"<p>正文内容</p>","collegeName":"学工部","read":false}}"""
+                    }
+                    else -> 200 to """{"code":200,"msg":"ok","data":{}}"""
+                }
+            }.use { rig ->
+                val repo = LiveDirectInfoRepository(rig.client, clock = { 3000L }, epoch = rig.epoch)
+                repo.refresh(silent = false)
+                val list = (repo.state.value as ListState.Content).items
+                assertEquals(listOf("d1", "d2"), list.map { it.id })
+                assertFalse(list.first().read)
+
+                val detail = repo.fetchDetail("d1").getOrThrow()
+                assertEquals("正文内容", detail.memo)
+                assertEquals("学工部", detail.collegeName)
+            }
+        }
+    }
+
     @Test fun demoRepositoriesToggleRegistrationInMemory() = runBlocking {
         val activities = DemoCampusActivityRepository()
         val actId = (activities.state.value as ListState.Content).items.first().id

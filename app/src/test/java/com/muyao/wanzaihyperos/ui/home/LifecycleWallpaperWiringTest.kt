@@ -86,8 +86,8 @@ class LifecycleWallpaperWiringTest {
         assertFalse(helper.contains("Lifecycle.State.RESUMED"))
         // 数量是「每一处订阅都必须经过可见性闸门」的登记簿：新增订阅就得在这里加，
         // 逼人确认它真的走了 collectAsVisibleStateWithLifecycle 而不是裸 collectAsState。
-        // 移除旧门户通知 3 处订阅后为 10 处；新增活动/劳动两路订阅（均走可见性闸门），合计 12 处。
-        for ((name, count) in mapOf("TimetableSectionPage" to 1, "AppsSectionPage" to 5, "NotifySectionPage" to 12, "SettingsSectionPage" to 0)) {
+        // 新增活动/劳动/信息直达三路订阅（均走可见性闸门），合计 13 处。
+        for ((name, count) in mapOf("TimetableSectionPage" to 1, "AppsSectionPage" to 5, "NotifySectionPage" to 13, "SettingsSectionPage" to 0)) {
             val text = page(name)
             assertEquals(name, count, Regex("\\.collectAsVisibleStateWithLifecycle\\(\\)").findAll(text).count())
             assertFalse("$name still has unrestricted flow collection", text.contains(".collectAsState()"))

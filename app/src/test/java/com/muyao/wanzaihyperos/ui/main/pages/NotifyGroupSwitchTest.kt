@@ -58,7 +58,9 @@ class NotifyGroupSwitchTest {
     fun `通知来源覆盖四路CJH52且不读取旧门户通知`() {
         val src = source()
         val body = bodyOf(src, "private fun NoticeSourceChips(")
+        assertTrue(body.contains("NOTICE_SOURCE_ALL to \"全部\""))
         assertTrue(body.contains("NOTICE_SOURCE_DAILY to \"日常\""))
+        assertTrue(body.contains("NOTICE_SOURCE_DIRECT to \"直达\""))
         assertTrue(body.contains("NOTICE_SOURCE_LECTURE to \"讲座\""))
         assertTrue(body.contains("NOTICE_SOURCE_ACTIVITY to \"活动\""))
         assertTrue(body.contains("NOTICE_SOURCE_LABOUR to \"劳动\""))
