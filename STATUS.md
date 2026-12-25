@@ -5,6 +5,14 @@
 
 ---
 
+- **v1.0.8 正式版更新（2026-12-25，Release `012AA099...`，`com.muyao.wanzaihyperos` `versionCode=11`）**：
+  - **真机真实数据实测根治的 3 个关键问题**：
+    1. **P0：`Cjh52Signature` 哈希算法修正（彻底消除 `/dapi/v2/activity/...` HTTP 403）**：核对公开前端 `umi.48becfea.js` 源码（模块 `57735` = `SHA-256`，模块 `99045` = `SHA-512`），将 [Cjh52Signature.kt](app/src/main/java/com/muyao/wanzaihyperos/net/Cjh52Signature.kt) 从错误的双 MD5 修正为 `SHA-256(body) + SHA-512(X-QW)`，并同步更新 [Cjh52InteractionContractTest.kt](app/src/test/java/com/muyao/wanzaihyperos/data/cjh52/Cjh52InteractionContractTest.kt) 与 [CampusFeedRepositoriesTest.kt](app/src/test/java/com/muyao/wanzaihyperos/data/cjh52/CampusFeedRepositoriesTest.kt)。无凭据探针实测 `find_lectures` 从 HTTP 403 立即恢复 `HTTP 200 / code:200 / total:2704`。
+    2. **校园活动列表 `key`/`kind` 字段兼容（保持 0-based 分页）**：真实列表响应返回 `"key"` 与 `"kind"`（而非 `"id"`/`"type"`），[Cjh52InteractionModels.kt](app/src/main/java/com/muyao/wanzaihyperos/data/cjh52/Cjh52InteractionModels.kt) 补齐 `key`/`kind` 兜底；结合 `umi.48becfea.js` 与实机验证确认 [CampusFeedRepositories.kt](app/src/main/java/com/muyao/wanzaihyperos/data/cjh52/CampusFeedRepositories.kt) 保持 `pageNum = 0`（此前误试 `1` 会跳过唯一首页数据）。
+    3. **日常通知级别中文映射**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 新增 `noticeLevelLabel()`，将后端英文原值 `school` / `college` / `class` 映射为 `校级` / `院级` / `班级`。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`255 suites / 1773 tests / 0 failures / 0 errors / 12 skipped`**（含 `Cjh52Signature` 确定性校验）；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 全绿；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.8`，`versionCode=11`，`56,993,985 B`，SHA-256 `012AA09983749B7CCB311CA0DC7B74918FA9D49DE921DD5D3334ABC8B33590FD`），`apksigner verify` v2 签名通过。
+  - **真实账号只读实测与后续小优化记录**：测试机正式包升级（保留登录态，0 崩溃 / 0 ANR）完成四路真实数据验收：日常（16 条，`校级` 标签）、讲座（最新 `2026-12-14`）、校园活动（`PC义务维修` 等真实列表 + 详情弹窗）、劳动教育（`校内大型科创赛事志愿者` 等真实列表 + 详情弹窗）全部 HTTP 200 无 403 报错；未提交任何真实报名/取消。留待后续打磨的 2 个后端字段细节：活动详情 `范围` 显示英文 `attendance` / `0 / 0`，以及已过截止时间但后端 `state` 仍为 `published` 的劳动项目仍标 `可报名`。
+
 - **v1.0.7 正式版更新（2026-12-24，Release `15029543...`，`com.muyao.wanzaihyperos` `versionCode=10`）**：
   - **本轮变更**：
     1. **消息页升级四路实时通知源（日常 / 讲座 / 活动 / 劳动）**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 将通知来源扩展为 `日常 | 讲座 | 活动 | 劳动` 四路分段选择器；新建 [CampusFeedRepositories.kt](app/src/main/java/com/muyao/wanzaihyperos/data/cjh52/CampusFeedRepositories.kt)（`LiveCampusActivityRepository` / `LiveCampusLabourRepository` + Demo 内存态实现，均支持 `OwnerSnapshotStore` 跨账号隔离磁盘快照），在 [AppGraph.kt](app/src/main/java/com/muyao/wanzaihyperos/app/AppGraph.kt) 按 lazy 属性挂载；[Cjh52Client.kt](app/src/main/java/com/muyao/wanzaihyperos/net/Cjh52Client.kt) 仅向 `RECOVERABLE_READS` 新增 2 条只读列表路径（不添加写接口）。

@@ -82,7 +82,7 @@ class CampusFeedRepositoriesTest {
         assertEquals(60 * 1000L, NOTICE_REFRESH_INTERVAL_MS)
     }
 
-    @Test fun activityListUsesPageZeroAndSurfacesSilentRefreshErrors() = runBlocking {
+    @Test fun activityListUsesPageOneParsesKeyFallbackAndSurfacesSilentRefreshErrors() = runBlocking {
         withTimeout(8000) {
             var failNext = false
             FakeRig { path, body ->
@@ -92,13 +92,15 @@ class CampusFeedRepositoriesTest {
                     val req = Json.parseToJsonElement(body).jsonObject
                     assertEquals(0, req["pageNum"]!!.jsonPrimitive.int)
                     assertEquals(20, req["pageSize"]!!.jsonPrimitive.int)
-                    200 to """{"code":200,"msg":"ok","data":{"data":[{"id":"abcdef0123456789abcdef01","name":"春季市集","state":"published","type":"志愿","address":"中心广场","startTime":"2027-04-18T09:00:00+08:00","endTime":"2027-04-18T12:00:00+08:00","registrationDeadline":"2027-04-17T20:00:00+08:00","introduction":"<p>公益活动</p>","unlimitedRegistration":true,"registeredCount":12}]}}"""
+                    200 to """{"code":200,"msg":"ok","data":{"data":[{"key":"abcdef0123456789abcdef01","name":"春季市集","state":"published","kind":"鼓励参加","address":"中心广场","startTime":"2027-04-18T09:00:00+08:00","endTime":"2027-04-18T12:00:00+08:00","registrationDeadline":"2027-04-17T20:00:00+08:00","introduction":"<p>公益活动</p>","unlimitedRegistration":true,"registeredCount":12}]}}"""
                 }
             }.use { rig ->
                 val repo = LiveCampusActivityRepository(rig.client, clock = { 1000L }, epoch = rig.epoch)
                 repo.refresh(silent = false)
                 val first = repo.state.value as ListState.Content
                 assertEquals(1, first.items.size)
+                assertEquals("abcdef0123456789abcdef01", first.items.single().id)
+                assertEquals("鼓励参加", first.items.single().type)
                 assertEquals("春季市集", first.items.single().name)
                 assertTrue(first.items.single().unlimitedRegistration)
                 assertEquals("公益活动", first.items.single().introduction)
@@ -113,7 +115,7 @@ class CampusFeedRepositoriesTest {
         }
     }
 
-    @Test fun labourListUsesPageZeroAndRegisterSelfSendsNumericUserSid() = runBlocking {
+    @Test fun labourListUsesPageOneAndRegisterSelfSendsNumericUserSid() = runBlocking {
         withTimeout(8000) {
             var failList = false
             FakeRig { path, body ->
@@ -157,6 +159,26 @@ class CampusFeedRepositoriesTest {
                 assertNotNull(after.metaOrNull?.lastRefreshError)
             }
         }
+    }
+
+    @Test fun cjh52SignatureUsesSha256BodyAndSha512Qw() {
+        val headers = com.muyao.wanzaihyperos.net.Cjh52Signature.sign(
+            path = "/dapi/v2/activity/lecture_service/find_lectures",
+            bodyJson = """{"pageNum":1,"pageSize":20}""",
+            appCode = "6",
+            timestampMillis = 1700000000000L,
+            nonce = "AbCdEfGhIjKlMnOp",
+        )
+        assertEquals("AbCdEfGhIjKlMnOp", headers.xBd)
+        assertEquals("1700000000000", headers.xXw)
+        assertEquals(128, headers.xQw.length)
+        val expectedBody = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("""{"pageNum":1,"pageSize":20}""".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val expectedQw = java.security.MessageDigest.getInstance("SHA-512")
+            .digest(("${'$'}4holys**t6${expectedBody}dEfGhIjK1700000000000/dapi/v2/activity/lecture_service/find_lectures").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(expectedQw, headers.xQw)
     }
 
     @Test fun demoRepositoriesToggleRegistrationInMemory() = runBlocking {

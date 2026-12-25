@@ -107,7 +107,7 @@ class Cjh52InteractionContractTest {
         assertNull(Cjh52SurveyParser.parseWrittenDocId(obj("""{"data":false}""")))
     }
 
-    @Test fun signatureHeadersAreNonblankAndMd5Deterministic() {
+    @Test fun signatureHeadersAreNonblankAndSha256Sha512Deterministic() {
         val path = "/dapi/v2/test"
         val body = "{}"
         val appCode = "6"
@@ -117,8 +117,8 @@ class Cjh52InteractionContractTest {
         assertNotNull(headers.xBd.takeIf { it.isNotBlank() })
         assertNotNull(headers.xXw.takeIf { it.isNotBlank() })
         assertNotNull(headers.xQw.takeIf { it.isNotBlank() })
-        fun md5(value: String) = MessageDigest.getInstance("MD5").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
-        val expected = md5("\$4holys**t" + appCode + md5(body) + nonce.substring(3, 11) + timestamp + path)
+        fun hex(alg: String, value: String) = MessageDigest.getInstance(alg).digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        val expected = hex("SHA-512", "\$4holys**t" + appCode + hex("SHA-256", body) + nonce.substring(3, 11) + timestamp + path)
         assertEquals(expected, headers.xQw)
     }
 }

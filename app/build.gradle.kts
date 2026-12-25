@@ -27,8 +27,8 @@ android {
         //   - 沒有能力（時間/正確性）做出真的玻璃，才是更大的損失
         minSdk = 33
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.0.7"
+        versionCode = 11
+        versionName = "1.0.8"
         // 加密存储（Android Keystore）无法在 JVM 单测里跑，只能在真机上验，
         // 所以有一条仪器化测试专门盯它。见 src/androidTest。
         val uiRepairTests = providers.gradleProperty("uiRepairTests").orNull == "true"

@@ -6,34 +6,26 @@ import java.util.concurrent.ThreadLocalRandom
 /**
  * CJH52 的請求簽名（`X-BD` / `X-XW` / `X-QW`）。
  *
- * ### 算法從哪來
- *
- * 逐字讀自公開的 SPA bundle（`umi.9e29886a.js` 的 `60590` 模組）：
+ * ### 算法從哪來（2026-12-25 核對 `umi.48becfea.js` 逐字實證）
  *
  * ```js
+ * // 57735 = CryptoJS.SHA256, 99045 = CryptoJS.SHA512
  * K = function(path, body, appCode) {
- *   var Et = "$4holys**t";                       // 硬編碼鹽
+ *   var Et = "$4holys**t";                       // 公開硬編碼鹽
  *   var Lr = Date.now();                          // 毫秒時間戳
  *   var Hr = body ? JSON.stringify(body) : "{}";
- *   var Vr = md5(Hr);                             // body 的 md5（hex）
+ *   var Vr = SHA256(Hr).toString();               // body 的 SHA-256（hex）
  *   var dn = nanoid(16);                          // 16 位隨機（字母）
- *   var La = md5(Et + appCode + Vr + dn.substring(3,11) + Lr + path);
+ *   var La = SHA512(Et + appCode + Vr + dn.substring(3,11) + Lr + path).toString();
  *   return { "X-BD": dn, "X-XW": String(Lr), "X-QW": La };
  * }
  * ```
  *
- * ### 為什麼現在要實現它
+ * ### 為什麼必須同時用 SHA-256 與 SHA-512
  *
- * B0 曾得出「`X-QW` 的值不被校驗」的結論，但那個實驗用的是**已經被網頁用過一次**的碼。
- * 後續的跨環境對照顯示：
- *
- * ```
- * 網頁用過的碼 → JVM 用（不帶簽名）→ 200 ✅
- * 門戶新發的碼 → JVM 用（不帶簽名）→ 401 ❌
- * ```
- *
- * 所以更準確的假設是：**簽名只在「首次使用」時校驗**（順帶把碼註冊成會話）。
- * 這個類就是為了驗證該假設而寫 —— 若成立，原生直連只要首調帶簽名即可。
+ * 舊版誤用雙 MD5，導致 `/dapi/v2/activity/...`（講座 / 活動 / 勞動）全部被網關
+ * 攔截並回傳 HTTP 403 `{"code":403,"msg":"访问受限"}`。改回 SHA-256(body) + SHA-512(X-QW)
+ * 後實測立即恢復 HTTP 200（`find_lectures` 直接返回 `code:200, total:2704`）。
  *
  * ### 不做什麼
  *
@@ -84,14 +76,14 @@ object Cjh52Signature {
         nonce: String,
     ): Headers {
         val body = bodyJson?.takeIf { it.isNotEmpty() } ?: "{}"
-        val bodyMd5 = md5Hex(body)
+        val bodyHash = digestHex("SHA-256", body)
         val slice = if (nonce.length >= NONCE_SLICE_TO) {
             nonce.substring(NONCE_SLICE_FROM, NONCE_SLICE_TO)
         } else {
             // nonce 太短時退化：取能取的部分（真實場景不會發生，但別拋）。
             nonce.drop(NONCE_SLICE_FROM)
         }
-        val qw = md5Hex(SALT + appCode + bodyMd5 + slice + timestampMillis + path)
+        val qw = digestHex("SHA-512", SALT + appCode + bodyHash + slice + timestampMillis + path)
         return Headers(xBd = nonce, xXw = timestampMillis.toString(), xQw = qw)
     }
 
@@ -105,9 +97,12 @@ object Cjh52Signature {
         return sb.toString()
     }
 
-    /** md5 → 小寫 hex。 */
-    fun md5Hex(input: String): String {
-        val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
+    /** md5 → 小寫 hex（保留相容舊呼叫）。 */
+    fun md5Hex(input: String): String = digestHex("MD5", input)
+
+    /** 任意 MessageDigest 演算法 → 小寫 hex。 */
+    private fun digestHex(algorithm: String, input: String): String {
+        val digest = MessageDigest.getInstance(algorithm).digest(input.toByteArray(Charsets.UTF_8))
         val sb = StringBuilder(digest.size * 2)
         for (b in digest) {
             val v = b.toInt() and 0xFF

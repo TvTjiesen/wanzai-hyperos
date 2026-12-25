@@ -1032,8 +1032,9 @@ private fun StatusHint(text: String) {
 private fun DailyNoticeRow(notice: Cjh52Notice, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     val colors = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
-    val isImportant = notice.level == "重要"
-    val showLevel = notice.level.isNotBlank() && notice.level != "普通"
+    val levelText = noticeLevelLabel(notice.level)
+    val isImportant = levelText == "重要"
+    val showLevel = levelText.isNotBlank() && levelText != "普通"
     val levelColor = if (isImportant) androidx.compose.ui.graphics.Color(0xFFC27803) else colors.primary
     Column(
         modifier = modifier
@@ -1062,7 +1063,7 @@ private fun DailyNoticeRow(notice: Cjh52Notice, modifier: Modifier = Modifier, o
                 modifier = Modifier.weight(1f),
             )
             if (showLevel) {
-                NoticeStatusPill(text = notice.level, color = levelColor)
+                NoticeStatusPill(text = levelText, color = levelColor)
             }
         }
         if (notice.detail.isNotBlank()) {
@@ -1365,8 +1366,9 @@ private fun NoticeStatusPill(text: String, color: androidx.compose.ui.graphics.C
 @Composable
 private fun DailyNoticeSheet(notice: Cjh52Notice, onDismiss: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val isImportant = notice.level == "重要"
-    val showLevel = notice.level.isNotBlank() && notice.level != "普通"
+    val levelText = noticeLevelLabel(notice.level)
+    val isImportant = levelText == "重要"
+    val showLevel = levelText.isNotBlank() && levelText != "普通"
     val levelColor = if (isImportant) androidx.compose.ui.graphics.Color(0xFFC27803) else colors.primary
     val timeText = formatNoticeMillis(notice.publishedAt ?: notice.createdAt).orEmpty()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -1389,7 +1391,7 @@ private fun DailyNoticeSheet(notice: Cjh52Notice, onDismiss: () -> Unit) {
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    if (showLevel) NoticeStatusPill(text = notice.level, color = levelColor)
+                    if (showLevel) NoticeStatusPill(text = levelText, color = levelColor)
                 }
                 if (timeText.isNotBlank() || notice.publisher.isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1415,6 +1417,15 @@ private fun DailyNoticeSheet(notice: Cjh52Notice, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+private fun noticeLevelLabel(raw: String): String = when (raw.trim().lowercase()) {
+    "school" -> "校级"
+    "college" -> "院级"
+    "class", "clazz" -> "班级"
+    "important" -> "重要"
+    "normal" -> "普通"
+    else -> raw.trim()
 }
 
 @Composable

@@ -44,12 +44,12 @@ sealed interface ActivityRegistrationState {
 object Cjh52ActivityParser {
     fun parseAbstract(root: JsonObject?): ActivityDetail? {
         val data = root?.get("data").asObjectOrNull() ?: return null
-        val id = data["id"].asStringOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val id = (data["id"].asStringOrNull() ?: data["key"].asStringOrNull())?.takeIf { it.isNotBlank() } ?: return null
         return ActivityDetail(
             id = id,
             name = data["name"].asStringOrNull().orEmpty(),
             state = data["state"].asStringOrNull().orEmpty(),
-            type = data["type"].asStringOrNull().orEmpty(),
+            type = data["type"].asStringOrNull() ?: data["kind"].asStringOrNull().orEmpty(),
             address = data["address"].asStringOrNull().orEmpty(),
             startTimeIso = data["startTime"].asStringOrNull().orEmpty(),
             endTimeIso = data["endTime"].asStringOrNull().orEmpty(),
