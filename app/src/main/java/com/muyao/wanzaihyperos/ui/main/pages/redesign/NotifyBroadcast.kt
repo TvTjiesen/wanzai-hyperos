@@ -62,7 +62,16 @@ fun LazyListScope.notifyBroadcastItems(
             TextButton(AppI18n.s(R.string.i18n_redesign_0005), onRefresh)
         }
         is ListState.Content -> {
-            // 刷新时间与大胶囊更新按钮已移除，刷新统一由顶栏小球双击或下拉触发。
+            // 刷新时间与大胶囊更新按钮已移除，刷新统一由顶栏小球双击或下拉触发；仅在后台刷新失败时诚实提示。
+            state.meta.lastRefreshError?.let { error ->
+                item(key = "broadcast-refresh-error") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(AppI18n.s(R.string.i18n_main_0280), fontSize = Type.body, color = MiuixTheme.colorScheme.error)
+                        if (error.userText.isNotBlank()) BroadcastHint(error.userText)
+                        TextButton(AppI18n.s(R.string.i18n_main_0281), onRefresh, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+            }
             val shape = RoundedCornerShape(20.dp)
             state.items.forEach { announcement ->
                 item(key = "broadcast-${announcement.id}") {
@@ -98,10 +107,10 @@ fun NotifyBroadcastSheet(
 ) {
     val colors = MiuixTheme.colorScheme
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.88f)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(colors.surface).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                .background(colors.surface).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(selected.title, fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                 if (selected.sendTime.isNotBlank()) BroadcastHint(selected.sendTime)
                 androidx.compose.foundation.layout.Box(

@@ -141,7 +141,7 @@ class LivePortalBroadcastRepository(
                         persistedRows = rows
                         _state.value.settleFirstPage(rows, checkedAt) { item -> item.id }.withHasMore(false)
                     },
-                    onFailure = { if (silent && it.asPortalException() !is HzcuException.LoginExpired) settled(_state.value) else failed(_state.value, it) },
+                    onFailure = { failed(_state.value, it) },
                 )
             }
             if (result.isSuccess) withContext(Dispatchers.IO) {

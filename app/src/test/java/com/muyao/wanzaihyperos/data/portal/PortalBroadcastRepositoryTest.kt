@@ -31,6 +31,18 @@ class PortalBroadcastRepositoryTest {
         assertFalse(state.meta.hasMore)
     }
 
+    @Test fun silentRefreshFailureSurfacesErrorWhileKeepingContent() = runBlocking {
+        var broken = false
+        val repo = LivePortalBroadcastRepository({ if (broken) throw IOException("Synthetic silent failure") else listing() },
+            { response("""{"data":{"content":"Text"}}""") }, clock = { 100L })
+        repo.refresh(); broken = true; repo.refresh(silent = true)
+        val state = repo.state.value as ListState.Content
+        assertEquals("Synthetic", state.items.single().title)
+        assertTrue(state.meta.hasRefreshProblem)
+        assertNotNull(state.meta.lastRefreshError)
+        assertFalse(state.meta.refreshing)
+    }
+
     @Test fun malformedFirstResponseIsFailureNotEmpty() = runBlocking {
         val repo = LivePortalBroadcastRepository({ response("{}") }, { response("{}") })
         repo.refresh()

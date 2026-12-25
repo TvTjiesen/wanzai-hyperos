@@ -32,7 +32,7 @@ object PortalBroadcastParser {
             if (HzcuEndpoints.portalBroadcastDetailPath(id) == null || title.isBlank())
                 throw HzcuException.Parse(AppI18n.s(R.string.i18n_data_portal_0006))
             PortalBroadcastItem(id, title, text(row, "describe"), text(row, "sendtime"))
-        }.distinctBy { it.id }
+        }.distinctBy { it.id }.sortedByDescending { it.sendTime }
     }
 
     fun parseDetail(envelope: JsonObject, item: PortalBroadcastItem): PortalBroadcastDetail {

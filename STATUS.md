@@ -5,6 +5,15 @@
 
 ---
 
+- **v1.0.10 正式版更新（2026-12-25，Release `B8A446C6...`，`com.muyao.wanzaihyperos` `versionCode=13`）**：
+  - **本轮变更**：
+    1. **核验门户公告接口并修复 3 处确定性缺陷**：逐字对照保存的官方门户前端 `broadcast-0.txt` 确认 `/api/app/exclude/listMessageBroadcast`（`{pageindex:1, pagesize:1000}`，顶层 `rows`）与详情 `/api/app/exclude/listMessageBroadcastDetail/{id}` 接口契约未更换（另记录未接线的首页公告栏接口 `/api/app/ydmhbilllist/getbillboad` 备查）。
+    2. [PortalBroadcastRepository.kt](app/src/main/java/com/muyao/wanzaihyperos/data/portal/PortalBroadcastRepository.kt)：修复 `refresh(silent = true)` 静默吞掉非 401 错误的问题，保留旧列表同时诚实上报 `lastRefreshError`。
+    3. [PortalBroadcast.kt](app/src/main/java/com/muyao/wanzaihyperos/data/portal/PortalBroadcast.kt)：显式按 `sendTime` 倒序排列，杜绝服务端乱序导致旧公告置顶。
+    4. [NotifyBroadcast.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/redesign/NotifyBroadcast.kt)：补齐后台刷新失败提示与重试入口；将 `navigationBarsPadding()` 移入背景面内，修复详情弹窗底部约 30dp 圆角缝隙露出底卡文字的视觉问题。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`255 suites / 1775 tests / 0 failures / 0 errors / 12 skipped`**（新增 `PortalBroadcastParser` 倒序与 `LivePortalBroadcastRepository` 静默失败上报单测）；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 全绿；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.10`，`versionCode=13`，`57,050,549 B`，SHA-256 `B8A446C6F02E0C16CC8C33CFFC18122CC0519CC2D950B1AE5A5B0FC6897476C7`），`apksigner verify` v2 签名通过。
+  - **装机与边界**：测试机正式包已无损覆盖升级至 `v1.0.10`（保留登录态）。
+
 - **v1.0.9 正式版更新（2026-12-25，Release `F51EAC20...`，`com.muyao.wanzaihyperos` `versionCode=12`）**：
   - **本轮变更**：
     1. **接入「信息直达」官方接口（`direct_information_service`）**：核对 `umi.48becfea.js` 与 `app.23eb5b9c.async.js` 确认 `get_my_direct_information_list_for_app`（活跃 `finished=false` + 历史 `finished=true` 合并去重）与详情 `get_direct_information_detail_for_app`（参数名为 **`directInformationId`**，非 `id`）；在 [CampusFeedRepositories.kt](app/src/main/java/com/muyao/wanzaihyperos/data/cjh52/CampusFeedRepositories.kt) 新增 `DirectInfoItem` / `LiveDirectInfoRepository` / `DemoDirectInfoRepository`，[Cjh52Client.kt](app/src/main/java/com/muyao/wanzaihyperos/net/Cjh52Client.kt) 仅加入 2 条只读路径，新建 [DirectInfoDetailSheet.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/cjh52/DirectInfoDetailSheet.kt) 并挂载至 [AppGraph.kt](app/src/main/java/com/muyao/wanzaihyperos/app/AppGraph.kt)。实测 `bto/org_activity_service/find_my_participant_activities` 返回 HTTP 405，未接入。

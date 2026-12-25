@@ -11,12 +11,15 @@ class PortalBroadcastParserTest {
     private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
     private val item = PortalBroadcastItem("7", "Synthetic announcement", "", "")
 
-    @Test fun topLevelRowsPreserveFieldsAndDeduplicateIds() {
+    @Test fun topLevelRowsPreserveFieldsDeduplicateIdsAndSortNewestFirst() {
         val rows = PortalBroadcastParser.parseList(json("""{"data":null,"rows":[
+            {"id":"old","title":"Older","sendtime":"2026-01-01 09:00:00"},
             {"id":7,"title":"Synthetic announcement","describe":"Summary","sendtime":"2026-11-16"},
             {"id":"7","title":"Duplicate"},{"id":"a-b_2","title":"Second"}]}"""))
-        assertEquals(2, rows.size)
+        assertEquals(3, rows.size)
         assertEquals(item.copy(description = "Summary", sendTime = "2026-11-16"), rows.first())
+        assertEquals("old", rows[1].id)
+        assertEquals("a-b_2", rows[2].id)
     }
 
     @Test fun onlyExplicitEmptyRowsMeanNoAnnouncements() {
