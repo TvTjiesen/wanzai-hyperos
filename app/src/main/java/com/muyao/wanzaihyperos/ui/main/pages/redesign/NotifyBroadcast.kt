@@ -106,7 +106,7 @@ fun NotifyBroadcastSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.88f)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))

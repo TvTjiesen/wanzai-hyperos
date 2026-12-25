@@ -71,7 +71,7 @@ class NotifyPillCountTest {
         assertTrue(body.contains("ScheduleNoticeSelector("))
         assertTrue(body.contains("itemContent ="))
         assertTrue(body.contains("NotifyFilterLabel(label = items.first { it.first == id }.second)"))
-        assertEquals(4, Regex("[1-4] to ").findAll(body).count())
+        assertEquals(3, Regex("[1-4] to ").findAll(body).count())
     }
 
 }

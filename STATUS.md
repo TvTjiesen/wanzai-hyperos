@@ -5,6 +5,14 @@
 
 ---
 
+- **v1.0.11 正式版更新（2026-12-25，Release `C53A52DA...`，`com.muyao.wanzaihyperos` `versionCode=14`）**：
+  - **本轮变更**：
+    1. **校园新闻合并至「公告」并精简顶栏**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 将 `校园新闻`（`graph.news`）直接并入 `公告` 分页，顶栏由 4 项精简为 **`通知 | 公告 | 待处理`** 3 项（兼容保留旧 `filter == 3` 映射至公告）；新闻分组超过 1 个时在列表上方展示轻量横向分类胶囊条（`新闻动态 | 教育教学 | 科学研究 | 校务管理 | 会议通知` 等）；切换与下拉/双击刷新时同步刷新 `broadcasts` 与 `news`。
+    2. **修复公告详情弹窗底部留缝**：[NotifyBroadcast.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/redesign/NotifyBroadcast.kt) 为 `DialogProperties` 补齐 `decorFitsSystemWindows = false`，使详情底弹面板完全贴合屏幕底边。
+    3. **同步守卫单测**：更新 [NotifyCorrectnessTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/main/pages/NotifyCorrectnessTest.kt)、[NotifyPillCountTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/main/pages/NotifyPillCountTest.kt) 及 [PullToRefreshWiringTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/PullToRefreshWiringTest.kt) 以匹配 3 项顶栏与联合刷新行为。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`255 suites / 1775 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 全绿；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.11`，`versionCode=14`，`57,050,549 B`，SHA-256 `C53A52DA571994A5F04A423171B3A7EF8DD4161E325A431FB067322680190B63`），`apksigner verify` v2 签名通过。
+  - **真机实测与待打磨项**：测试机无损覆盖升级 `v1.0.11`（保留登录态，`0` 崩溃），完成 4 屏实拍与独立视觉审阅：3 项顶栏（`通知 | 公告 | 待处理`）、`NotifyBroadcastSheet` 底边 100% 贴合无漏缝、`系统公告` 倒序列表、及合并后的 `校园新闻`（5 分类胶囊 + `12/23` 实时条目 + `加载更多`）均通过；留待后续可选打磨的 4 处体验细节：2021–2022 历史系统公告（含上游 `111` 测试条目）置顶将最新新闻压在下方、`• 新闻` 分组头字重弱于 `系统公告`、刷新状态气泡换行折字、以及公告详情纯文本链接高亮与横滑胶囊右缘渐隐。
+
 - **v1.0.10 正式版更新（2026-12-25，Release `B8A446C6...`，`com.muyao.wanzaihyperos` `versionCode=13`）**：
   - **本轮变更**：
     1. **核验门户公告接口并修复 3 处确定性缺陷**：逐字对照保存的官方门户前端 `broadcast-0.txt` 确认 `/api/app/exclude/listMessageBroadcast`（`{pageindex:1, pagesize:1000}`，顶层 `rows`）与详情 `/api/app/exclude/listMessageBroadcastDetail/{id}` 接口契约未更换（另记录未接线的首页公告栏接口 `/api/app/ydmhbilllist/getbillboad` 备查）。

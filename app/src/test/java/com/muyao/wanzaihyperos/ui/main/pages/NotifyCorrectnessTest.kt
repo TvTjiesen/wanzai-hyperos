@@ -87,7 +87,7 @@ class NotifyCorrectnessTest {
         val src = page()
         val filters = src.substringAfter("private fun NotifyFilters(").substringBefore("private const val NOTICE_SOURCE_DAILY")
         val selector = source("main/ui/main/pages/ScheduleNoticeControls.kt")
-        for (label in listOf("通知", "公告", "待处理", "新闻")) assertTrue(filters.contains("\"$label\""))
+        for (label in listOf("通知", "公告", "待处理")) assertTrue(filters.contains("\"$label\""))
         assertTrue(filters.contains("ScheduleNoticeSelector("))
         assertTrue(selector.contains("GlasmioSegmentedControl("))
         assertTrue(selector.contains("selectOnIndicatorTap = selectOnIndicatorTap"))

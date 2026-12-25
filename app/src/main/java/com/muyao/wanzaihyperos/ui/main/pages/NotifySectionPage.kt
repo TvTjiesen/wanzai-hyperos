@@ -345,11 +345,10 @@ fun NotifySectionPage(
     }
     val pendingCount: Int? =
         if (rollCount != null && todoCount != null) rollCount + todoCount else null
-    val sourceLabel = when (filter) { 1 -> AppI18n.s(R.string.i18n_main_0237); 3 -> AppI18n.s(R.string.i18n_main_0238); 4 -> AppI18n.s(R.string.i18n_main_0239); else -> AppI18n.s(R.string.i18n_data_0068) }
+    val sourceLabel = when (filter) { 1 -> AppI18n.s(R.string.i18n_main_0237); 3, 4 -> AppI18n.s(R.string.i18n_main_0239); else -> AppI18n.s(R.string.i18n_data_0068) }
     val currentStates: List<ListState<*>> = when (filter) {
         1 -> listOf(rollState, todoState)
-        3 -> listOf(newsGroupsState, newsState)
-        4 -> listOf(broadcastState)
+        3, 4 -> listOf(broadcastState, newsGroupsState, newsState)
         else -> when (noticeSource) {
             NOTICE_SOURCE_ALL -> listOf(noticeState, directState, lectureState, activityState, labourState)
             NOTICE_SOURCE_DAILY -> listOf(noticeState)
@@ -372,8 +371,8 @@ fun NotifySectionPage(
     val sourceDescription = when (filter) {
         1 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_data_0059), rollState) + "\n" +
             com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_data_0060), todoState)
-        3 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_main_0240), newsState)
-        4 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_net_0061), broadcastState)
+        3, 4 -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_net_0061), broadcastState) + "\n" +
+            com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_main_0240), newsState)
         else -> when (noticeSource) {
             NOTICE_SOURCE_ALL -> AppI18n.s(R.string.i18n_notify_src_all)
             NOTICE_SOURCE_DAILY -> com.muyao.wanzaihyperos.ui.common.listStateDescription(AppI18n.s(R.string.i18n_demo_0040), noticeState)
@@ -404,8 +403,11 @@ fun NotifySectionPage(
                         NOTICE_SOURCE_ACTIVITY -> graph.campusActivities.refresh(silent = false)
                         NOTICE_SOURCE_LABOUR -> graph.campusLabours.refresh(silent = false)
                     }
-                    3 -> { graph.news.refreshGroups(); if (graph.news.selectedGroup.value != null) graph.news.refreshKeepingContent() }
-                    4 -> graph.broadcasts.refresh()
+                    3, 4 -> {
+                        graph.broadcasts.refresh(silent = false)
+                        graph.news.refreshGroups()
+                        if (graph.news.selectedGroup.value != null) graph.news.refreshKeepingContent()
+                    }
                     else -> Unit
                 }
             } finally { refreshing = false }
@@ -876,7 +878,7 @@ fun NotifySectionPage(
 
             }
 
-            if (filter == 4) {
+            if (filter == 4 || filter == 3) {
                 notifyBroadcastItems(
                     state = broadcastState,
                     onRefresh = { graph.fetch { graph.broadcasts.refresh() } },
@@ -887,25 +889,62 @@ fun NotifySectionPage(
                     },
                     onAccounts = onOpenAccounts,
                 )
-            }
 
-            if (filter == 3) {
+                // ══════════ 校园新闻（合并至公告页）══════════
+                item(key = "news-header") {
+                    GroupHead(
+                        name = AppI18n.s(R.string.i18n_main_0240),
+                        count = newsCount ?: 0,
+                        note = when {
+                            newsCount == null -> AppI18n.s(R.string.i18n_main_0266)
+                            newsMeta?.hasMore == true -> AppI18n.f(R.string.i18n_main_0267, newsCount)
+                            else -> AppI18n.f(R.string.i18n_main_0268, newsCount)
+                        },
+                    )
+                }
 
-            // ══════════ 新聞 ══════════
-            item(key = "news-header") {
-                // 同样不放「更多 ›」：它以前把新闻跳到 cjh52 的「日常通知」，
-                // 那是另一个系统、另一份数据（审查 2026-10-21）。没有正确的目的地就不画入口。
-                GroupHead(
-                    name = AppI18n.s(R.string.i18n_main_0240),
-                    count = newsCount ?: 0,
-                    // 新闻一次取 8 条（门户 NEWS_PAGE_SIZE）。只报 8 会让人以为校园新闻只有 8 条。
-                    note = when {
-                        newsCount == null -> AppI18n.s(R.string.i18n_main_0266)
-                        newsMeta?.hasMore == true -> AppI18n.f(R.string.i18n_main_0267, newsCount)
-                        else -> AppI18n.f(R.string.i18n_main_0268, newsCount)
-                    },
-                )
-            }
+                when (val s = newsGroupsState) {
+                    is ListState.Content -> if (s.items.size > 1) {
+                        item(key = "news-group-chips") {
+                            val colors = MiuixTheme.colorScheme
+                            androidx.compose.foundation.lazy.LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                s.items.forEach { group ->
+                                    val active = newsSelected?.id == group.id
+                                    item(key = "news-grp-${group.id}") {
+                                        Box(
+                                            modifier = Modifier
+                                                .heightIn(min = 32.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(if (active) colors.primary.copy(alpha = 0.16f) else colors.surface.copy(alpha = 0.62f))
+                                                .border(
+                                                    1.dp,
+                                                    if (active) colors.primary.copy(alpha = 0.45f) else colors.dividerLine.copy(alpha = 0.55f),
+                                                    RoundedCornerShape(999.dp),
+                                                )
+                                                .clickable(role = Role.Button) {
+                                                    graph.fetch { graph.news.selectGroup(group) }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = group.name,
+                                                fontSize = Type.caption,
+                                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (active) colors.primary else colors.onSurfaceVariantSummary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
 
             when (val s = newsGroupsState) {
                 is ListState.SessionExpired -> item(key = "news-groups-expired") {
@@ -1031,10 +1070,11 @@ private fun NotifyFilters(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val items = listOf(2 to AppI18n.s(R.string.i18n_data_0068), 4 to AppI18n.s(R.string.i18n_net_0061), 1 to AppI18n.s(R.string.i18n_main_0237), 3 to AppI18n.s(R.string.i18n_main_0240))
+    val items = listOf(2 to AppI18n.s(R.string.i18n_data_0068), 4 to AppI18n.s(R.string.i18n_net_0061), 1 to AppI18n.s(R.string.i18n_main_0237))
+    val active = when (selected) { 0 -> 2; 3 -> 4; else -> selected }
     ScheduleNoticeSelector(
         items = items,
-        selected = if (selected == 0) 2 else selected,
+        selected = active,
         onSelected = onSelect,
         modifier = Modifier.fillMaxWidth(),
         itemContent = { id, _ ->

@@ -117,6 +117,12 @@ class PullToRefreshWiringTest {
         val s = text(page)
         assertFalse("未读功能已废弃，消息页不得请求 unread", s.contains("graph.unread.refresh"))
         val refresh = s.substringAfter("fun refreshCurrent() {").substringBefore("\n    }")
-        assertTrue("下拉应通过当前筛选刷新对应列表", refresh.contains("when (filter)") && refresh.contains("graph.broadcasts.refresh()"))
+        assertTrue(
+            "下拉应通过当前筛选刷新对应列表",
+            refresh.contains("when (filter)") &&
+                refresh.contains("graph.broadcasts.refresh(silent = false)") &&
+                refresh.contains("graph.news.refreshGroups()") &&
+                refresh.contains("graph.news.refreshKeepingContent()"),
+        )
     }
 }
