@@ -463,7 +463,7 @@ fun LargeTitle(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leading != null) {
-                com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(ball = leading)
+                com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(maxWidth = 192.dp, ball = leading)
                 Spacer(Modifier.width(if (threeLine) HeroBallGap else LargeTitleLeadingGap))
             }
             if (!threeLine) {
@@ -477,6 +477,8 @@ fun LargeTitle(
                     letterSpacing = (-0.02).em,
                     lineHeight = Type.lineDisplayTitle,
                     color = onBackground,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             } else {

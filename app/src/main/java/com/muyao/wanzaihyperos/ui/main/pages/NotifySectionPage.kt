@@ -133,6 +133,7 @@ fun NotifySectionPage(
         mutableStateOf<com.muyao.wanzaihyperos.data.portal.PortalBroadcastItem?>(null)
     }
     var broadcastJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var broadcastsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(graph.broadcasts, broadcastOwner) {
         onDispose {
             broadcastJob?.cancel()
@@ -888,6 +889,8 @@ fun NotifySectionPage(
                         broadcastJob = graph.fetch { graph.broadcasts.open(announcement) }
                     },
                     onAccounts = onOpenAccounts,
+                    expanded = broadcastsExpanded,
+                    onToggleExpanded = { broadcastsExpanded = !broadcastsExpanded },
                 )
 
                 // ══════════ 校园新闻（合并至公告页）══════════
@@ -900,6 +903,7 @@ fun NotifySectionPage(
                             newsMeta?.hasMore == true -> AppI18n.f(R.string.i18n_main_0267, newsCount)
                             else -> AppI18n.f(R.string.i18n_main_0268, newsCount)
                         },
+                        prominent = true,
                     )
                 }
 
@@ -1861,17 +1865,20 @@ private fun GroupHead(
     count: Int?,
     note: String = "",
     trailing: (@Composable () -> Unit)? = null,
+    prominent: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (prominent) 16.dp else 8.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(5.3.dp).clip(CircleShape).background(colors.onSurfaceVariantSummary.copy(alpha = 0.55f)))
+            if (!prominent) {
+                Box(Modifier.size(5.3.dp).clip(CircleShape).background(colors.onSurfaceVariantSummary.copy(alpha = 0.55f)))
+            }
             Text(
                 text = name,
-                fontSize = Type.caption,
-                fontWeight = Type.weightTitle,
+                fontSize = if (prominent) Type.body else Type.caption,
+                fontWeight = if (prominent) FontWeight.SemiBold else Type.weightTitle,
                 letterSpacing = 0.02.em,
-                color = colors.onSurfaceVariantSummary,
+                color = if (prominent) colors.onBackground else colors.onSurfaceVariantSummary,
                 modifier = Modifier.weight(1f),
             )
         }

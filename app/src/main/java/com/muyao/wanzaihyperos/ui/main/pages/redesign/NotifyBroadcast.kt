@@ -37,11 +37,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.muyao.wanzaihyperos.R
 import com.muyao.wanzaihyperos.data.AppI18n
 
+private const val DEFAULT_BROADCAST_LIMIT = 5
+
 fun LazyListScope.notifyBroadcastItems(
     state: ListState<PortalBroadcastItem>,
     onRefresh: () -> Unit,
     onOpen: (PortalBroadcastItem) -> Unit,
     onAccounts: () -> Unit,
+    expanded: Boolean = false,
+    onToggleExpanded: (() -> Unit)? = null,
 ) {
     item(key = "broadcast-header") {
         Text(AppI18n.s(R.string.i18n_net_0029), fontSize = Type.body, fontWeight = FontWeight.SemiBold,
@@ -73,7 +77,9 @@ fun LazyListScope.notifyBroadcastItems(
                 }
             }
             val shape = RoundedCornerShape(20.dp)
-            state.items.forEach { announcement ->
+            val collapsible = onToggleExpanded != null && state.items.size > DEFAULT_BROADCAST_LIMIT
+            val visibleItems = if (!collapsible || expanded) state.items else state.items.take(DEFAULT_BROADCAST_LIMIT)
+            visibleItems.forEach { announcement ->
                 item(key = "broadcast-${announcement.id}") {
                     // 系统公告默认页的条目同样是一张玻璃卡，与门户通知/新闻一致。
                     Column(Modifier.fillMaxWidth()
@@ -90,6 +96,30 @@ fun LazyListScope.notifyBroadcastItems(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                         if (announcement.sendTime.isNotBlank()) BroadcastHint(announcement.sendTime)
+                    }
+                }
+            }
+            if (collapsible) {
+                item(key = "broadcast-toggle") {
+                    val colors = MiuixTheme.colorScheme
+                    val pillShape = RoundedCornerShape(999.dp)
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 40.dp)
+                            .clip(pillShape)
+                            .background(colors.primary.copy(alpha = 0.10f))
+                            .border(1.dp, colors.primary.copy(alpha = 0.28f), pillShape)
+                            .clickable(role = Role.Button) { onToggleExpanded?.invoke() }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = AppI18n.s(if (expanded) R.string.i18n_main_0114 else R.string.i18n_main_0113),
+                            fontSize = Type.caption,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.primary,
+                        )
                     }
                 }
             }

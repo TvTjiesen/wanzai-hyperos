@@ -147,9 +147,10 @@ fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false)
             text = shown?.text.orEmpty(),
             color = if (shown?.warning == true) colors.error else colors.onSurface,
             fontSize = Type.caption,
-            maxLines = 2,
+            maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 148.dp)
+            modifier = Modifier.widthIn(max = 220.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .then(if (inBall) Modifier else Modifier.background(colors.surface, RoundedCornerShape(20.dp))
                     .border(1.dp, colors.dividerLine, RoundedCornerShape(20.dp)))

@@ -5,6 +5,14 @@
 
 ---
 
+- **v1.0.12 正式版更新（2026-12-25，Release `D9AB0D45...`，`com.muyao.wanzaihyperos` `versionCode=15`）**：
+  - **本轮变更**：
+    1. **系统公告默认折叠为近 5 条并支持一键展开/收起**：[NotifyBroadcast.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/redesign/NotifyBroadcast.kt) 新增 `DEFAULT_BROADCAST_LIMIT = 5` 与 `expanded` / `onToggleExpanded` 参数，超过 5 条时渲染全宽胶囊 `展开全部 ›` / `收起 ›`（复用多语言资源 `i18n_main_0113` / `i18n_main_0114`），并在 [NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 以 `rememberSaveable` 持有展开态，使最新校园新闻直接出现在首屏视野附近。
+    2. **统一「公告」页标题层级**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 为 `GroupHead` 新增 `prominent` 参数，在 `新闻` 分组头去掉弱化圆点并对齐 `系统公告` 的 `Type.body` / `SemiBold` / `onBackground` 视觉层级。
+    3. **刷新状态气泡改单行显示**：[RefreshStatusCapsule.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/RefreshStatusCapsule.kt) 将 `InlineRefreshToast` 设为 `maxLines = 1, softWrap = false, widthIn(max = 220.dp)`；[IosChrome.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/IosChrome.kt) 将 `AiBallFeedbackRow` `maxWidth` 提至 `192.dp` 并为大标题加 `maxLines = 1`。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；`:app:testDebugUnitTest` **`255 suites / 1775 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 全绿；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.12`，`versionCode=15`，`57,050,553 B`，SHA-256 `D9AB0D45D3434EAE456ED6A016FF1301288C8DA126D0AF1BEFAB5EF8CFBA4446`），`apksigner verify` v2 签名通过。
+  - **真机实测与待微调观察**：测试机无损覆盖升级 `v1.0.12`（保留登录态，`0` 崩溃），3 屏实拍与独立视觉审阅确认：默认仅显示近 5 条系统公告、`展开全部 ›` 胶囊点击正常展开 2025 历史公告、`新闻` 标题层级与 `系统公告` 一致无圆点、刷新气泡单行完整呈现无折字；遗留 2 处轻微视觉观察：窄屏下气泡展开态使 `校园消息` 右缘贴近搜索按钮（约 0–2px），首屏最底部 `12/23` 新闻标题受悬浮底栏轻微遮挡（轻滑即可完整查看）。
+
 - **v1.0.11 正式版更新（2026-12-25，Release `C53A52DA...`，`com.muyao.wanzaihyperos` `versionCode=14`）**：
   - **本轮变更**：
     1. **校园新闻合并至「公告」并精简顶栏**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 将 `校园新闻`（`graph.news`）直接并入 `公告` 分页，顶栏由 4 项精简为 **`通知 | 公告 | 待处理`** 3 项（兼容保留旧 `filter == 3` 映射至公告）；新闻分组超过 1 个时在列表上方展示轻量横向分类胶囊条（`新闻动态 | 教育教学 | 科学研究 | 校务管理 | 会议通知` 等）；切换与下拉/双击刷新时同步刷新 `broadcasts` 与 `news`。
