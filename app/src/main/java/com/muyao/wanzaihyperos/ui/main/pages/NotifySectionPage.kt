@@ -459,7 +459,7 @@ fun NotifySectionPage(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(
                     start = Dims.screenH + contentInsets.primary.start,
-                    end = Dims.screenH,
+                    end = Dims.screenH + contentInsets.primary.end,
                     top = 0.dp,
                     bottom = pageBottomInsetDp(LocalNavBarVisible.current),
                 ),
@@ -1120,6 +1120,7 @@ private fun NotifyDualDetailPane(
     onClearSelection: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
+    val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
     val topInset = com.muyao.wanzaihyperos.ui.design.liquid.iosHeaderInset() + 8.dp
     val bottomInset = pageBottomInsetDp(LocalNavBarVisible.current)
     val title: String? = selectedBroadcast?.title
@@ -1168,7 +1169,12 @@ private fun NotifyDualDetailPane(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = Dims.screenH, end = Dims.screenH, top = topInset, bottom = bottomInset),
+            .padding(
+                start = Dims.screenH + (contentInsets.secondary?.start ?: 0.dp),
+                end = Dims.screenH + (contentInsets.secondary?.end ?: 0.dp),
+                top = topInset,
+                bottom = bottomInset,
+            ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (title == null) {

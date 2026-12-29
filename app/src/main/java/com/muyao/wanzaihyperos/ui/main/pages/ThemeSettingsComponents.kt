@@ -256,10 +256,28 @@ internal fun PhoneThemePreview(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val configuration = LocalConfiguration.current
-    val aspect = themePreviewAspect(configuration.screenWidthDp, configuration.screenHeightDp)
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val snapshot = com.muyao.wanzaihyperos.ui.home.HomePreviewSnapshotStore.bitmap.value
+    val snapshotAspect = snapshot?.takeIf { it.width > 0 && it.height > 0 }
+        ?.let { it.width.toFloat() / it.height }
+    val windowAspect = (configuration.screenWidthDp.toFloat() / configuration.screenHeightDp.coerceAtLeast(1))
+        .takeIf { it.isFinite() && it > 0f } ?: .46f
+    val wideOrFoldable = windowLayout.isDualPane ||
+        windowLayout.useNavigationRail ||
+        configuration.screenWidthDp >= 560 ||
+        (snapshotAspect != null && snapshotAspect > 0.72f)
+    val aspect = if (wideOrFoldable) {
+        (snapshotAspect ?: windowAspect).coerceIn(.62f, 1.65f)
+    } else {
+        themePreviewAspect(configuration.screenWidthDp, configuration.screenHeightDp)
+    }
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val width = themePreviewWidth(maxWidth.value).dp
-        val outerRadius = width * 0.148f
+        val width = when {
+            wideOrFoldable && aspect >= 1f -> minOf(maxWidth.value * .84f, 440f, 290f * aspect).dp
+            wideOrFoldable -> minOf(maxWidth.value * .64f, 276f, 360f * aspect).dp
+            else -> themePreviewWidth(maxWidth.value).dp
+        }
+        val outerRadius = if (wideOrFoldable && aspect >= 1f) 24.dp else width * 0.148f
         val innerRadius = (outerRadius - 5.dp).coerceAtLeast(16.dp)
         val shell = RoundedCornerShape(outerRadius)
         Box(modifier.width(width).height(width / aspect)

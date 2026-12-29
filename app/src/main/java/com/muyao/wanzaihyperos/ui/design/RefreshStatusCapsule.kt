@@ -143,19 +143,25 @@ fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false)
             shrinkOut(spec, shrinkTowards = if (vertical) Alignment.TopCenter else Alignment.TopStart),
     ) {
         val shown = feedback ?: retained
-        Text(
-            text = shown?.text.orEmpty(),
-            color = if (shown?.warning == true) colors.error else colors.onSurface,
-            fontSize = Type.caption,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 220.dp)
+        Box(
+            modifier = Modifier
+                .widthIn(max = 220.dp)
+                .heightIn(min = 34.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .then(if (inBall) Modifier else Modifier.background(colors.surface, RoundedCornerShape(20.dp))
                     .border(1.dp, colors.dividerLine, RoundedCornerShape(20.dp)))
-                .padding(start = if (inBall) 2.dp else 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp)
+                .padding(start = if (inBall) 4.dp else 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = shown?.text.orEmpty(),
+                color = if (shown?.warning == true) colors.error else colors.onSurface,
+                fontSize = Type.caption,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

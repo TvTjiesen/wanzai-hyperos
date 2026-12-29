@@ -195,7 +195,7 @@ fun AppsSectionPage(
             end = Dims.screenH + (paneInset?.end ?: 0.dp),
             // 大标题自己带状态栏 inset，这里 top 必须归零 ——
             // 留着原本那 56dp 会出现「标题下面凭空一大块空白」。
-            top = 0.dp,
+            top = if (rightPane) com.muyao.wanzaihyperos.ui.design.liquid.iosHeaderInset() else 0.dp,
             bottom = pageBottomInsetDp(LocalNavBarVisible.current),   // 留出玻璃底栏的高度（让内容能滚到它下面，玻璃才折射得到东西）
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -77,7 +77,7 @@ data class WanzaiWindowLayout(
     val useNavigationRail get() = navigation != NavigationPlacement.FLOATING_BOTTOM
     val isDualPane get() = secondaryPanePx != null
     val isCompactRail get() = formFactor == WanzaiFormFactor.PASSPORT
-    val railWidthDp get() = if (isCompactRail) 64.dp else 76.dp
+    val railWidthDp get() = if (isCompactRail) 58.dp else 64.dp
     val isSeparatingHinge get() = folds.any { it.separating }
 }
 
@@ -101,7 +101,7 @@ fun computeWanzaiWindowLayoutPx(
     val fold = validFolds.firstOrNull()
     val reserved = validFolds.map { f ->
         val b = f.boundsPx
-        val expand = (12f * d).toInt()
+        val expand = (8f * d).toInt()
         if (f.axis == FoldAxis.VERTICAL) IntRect((b.left - expand).coerceAtLeast(safeBoundsPx.left), b.top, (b.right + expand).coerceAtMost(safeBoundsPx.right), b.bottom)
         else IntRect(b.left, (b.top - expand).coerceAtLeast(safeBoundsPx.top), b.right, (b.bottom + expand).coerceAtMost(safeBoundsPx.bottom))
     }
@@ -113,28 +113,85 @@ fun computeWanzaiWindowLayoutPx(
         hingeBoundsDp = fold?.boundsPx?.let { DpRect((it.left / d).dp, (it.top / d).dp, (it.right / d).dp, (it.bottom / d).dp) }
     )
     if (fold != null) {
-        val b = fold.boundsPx; val tabletop = fold.axis == FoldAxis.HORIZONTAL
+        val b = fold.boundsPx
+        val isHorizontalFold = fold.axis == FoldAxis.HORIZONTAL
+        // Tabletop (STACKED) ONLY when physically half-opened with a horizontal fold.
+        // A FLAT horizontal fold in portrait (e.g. 1672x2364 unfolded portrait) must stay a clean
+        // single continuous canvas with the right-hand rail—never split with a giant void!
+        if (isHorizontalFold && !fold.halfOpened) {
+            return single(safeBoundsPx).copy(
+                formFactor = WanzaiFormFactor.FOLD_INNER,
+                posture = WindowPosture.FLAT,
+                navigation = NavigationPlacement.FLOATING_END,
+                arrangement = PaneArrangement.SINGLE,
+                dockMaxWidthDp = 520.dp,
+                paneGapDp = 16.dp,
+                contentMaxWidthDp = 1200.dp,
+            )
+        }
+        val tabletop = isHorizontalFold && fold.halfOpened
         val posture = if (tabletop) WindowPosture.TABLETOP else WindowPosture.BOOK
-        val leftRegion = IntRect(safeBoundsPx.left, safeBoundsPx.top, (b.left - (12*d).toInt()).coerceAtLeast(safeBoundsPx.left), safeBoundsPx.bottom)
-        val rightRegion = IntRect((b.right + (12*d).toInt()).coerceAtMost(safeBoundsPx.right), safeBoundsPx.top, safeBoundsPx.right, safeBoundsPx.bottom)
-        val topRegion = IntRect(safeBoundsPx.left, safeBoundsPx.top, safeBoundsPx.right, (b.top - (12*d).toInt()).coerceAtLeast(safeBoundsPx.top))
-        val bottomRegion = IntRect(safeBoundsPx.left, (b.bottom + (12*d).toInt()).coerceAtMost(safeBoundsPx.bottom), safeBoundsPx.right, safeBoundsPx.bottom)
+        val leftRegion = IntRect(safeBoundsPx.left, safeBoundsPx.top, (b.left - (8*d).toInt()).coerceAtLeast(safeBoundsPx.left), safeBoundsPx.bottom)
+        val rightRegion = IntRect((b.right + (8*d).toInt()).coerceAtMost(safeBoundsPx.right), safeBoundsPx.top, safeBoundsPx.right, safeBoundsPx.bottom)
+        val topRegion = IntRect(safeBoundsPx.left, safeBoundsPx.top, safeBoundsPx.right, (b.top - (8*d).toInt()).coerceAtLeast(safeBoundsPx.top))
+        val bottomRegion = IntRect(safeBoundsPx.left, (b.bottom + (8*d).toInt()).coerceAtMost(safeBoundsPx.bottom), safeBoundsPx.right, safeBoundsPx.bottom)
         val a = if (tabletop) topRegion else leftRegion; val z = if (tabletop) bottomRegion else rightRegion
-        val enough = a.valid() && z.valid() && (if (tabletop) a.heightDp(d) >= 240 && z.heightDp(d) >= 240 else a.widthDp(d) >= 240 && z.widthDp(d) >= 240)
-        if (!enough) return single(if (a.width * a.height >= z.width * z.height && a.valid()) a else z).copy(formFactor = WanzaiFormFactor.FOLD_INNER, posture = posture, folds = validFolds, reservedRegionsPx = reserved)
-        return single(a).copy(formFactor = WanzaiFormFactor.FOLD_INNER, posture = posture, navigation = NavigationPlacement.FLOATING_START,
-            arrangement = if (tabletop) PaneArrangement.STACKED else PaneArrangement.SIDE_BY_SIDE, primaryPanePx = a, secondaryPanePx = z,
-            dockMaxWidthDp = 520.dp, paneGapDp = 20.dp)
+        val enough = a.valid() && z.valid() && (if (tabletop) a.heightDp(d) >= 240 && z.heightDp(d) >= 240 else a.widthDp(d) >= 260 && z.widthDp(d) >= 260)
+        if (!enough) return single(safeBoundsPx).copy(
+            formFactor = WanzaiFormFactor.FOLD_INNER,
+            posture = posture,
+            navigation = NavigationPlacement.FLOATING_END,
+            folds = validFolds,
+            reservedRegionsPx = reserved,
+        )
+        return single(a).copy(
+            formFactor = WanzaiFormFactor.FOLD_INNER,
+            posture = posture,
+            navigation = NavigationPlacement.FLOATING_END,
+            arrangement = if (tabletop) PaneArrangement.STACKED else PaneArrangement.SIDE_BY_SIDE,
+            primaryPanePx = a,
+            secondaryPanePx = z,
+            dockMaxWidthDp = 520.dp,
+            paneGapDp = 20.dp,
+            contentMaxWidthDp = 1200.dp,
+        )
     }
+    // Wide-short Passport outer screen (e.g. Xiaomi 18 Fold 424.7dp x 622.5dp, ratio >= 0.65):
+    // iPhone Duo right-anchored compact Glasmio liquid glass rail to preserve vertical reading height.
     val ratio = widthDp.value / heightDp.value.coerceAtLeast(1f)
     if (widthDp >= 380.dp && heightDp <= 700.dp && ratio >= .65f && widthDp < 840.dp) {
-        return single().copy(formFactor = WanzaiFormFactor.PASSPORT, navigation = NavigationPlacement.FLOATING_START, dockMaxWidthDp = 520.dp)
+        return single(safeBoundsPx).copy(
+            formFactor = WanzaiFormFactor.PASSPORT,
+            navigation = NavigationPlacement.FLOATING_END,
+            arrangement = PaneArrangement.SINGLE,
+            dockMaxWidthDp = 520.dp,
+            contentMaxWidthDp = 720.dp,
+        )
     }
-    if (widthDp >= 840.dp || minOf(widthDp, heightDp) >= 600.dp) {
-        val gap = (20 * d).toInt(); val split = (safeBoundsPx.width * .42f).toInt()
+    if (widthDp >= 840.dp || (widthDp >= 600.dp && widthDp > heightDp)) {
+        val gap = (12 * d).toInt(); val split = (safeBoundsPx.width * .45f).toInt()
         val a = IntRect(safeBoundsPx.left, safeBoundsPx.top, safeBoundsPx.left + split - gap / 2, safeBoundsPx.bottom)
         val z = IntRect(a.right + gap, safeBoundsPx.top, safeBoundsPx.right, safeBoundsPx.bottom)
-        if (a.widthDp(d) >= 260 && z.widthDp(d) >= 300) return single(a).copy(formFactor = WanzaiFormFactor.TABLET, navigation = NavigationPlacement.FLOATING_START, arrangement = PaneArrangement.SIDE_BY_SIDE, primaryPanePx = a, secondaryPanePx = z, paneGapDp = 20.dp, contentMaxWidthDp = 1200.dp)
+        if (a.widthDp(d) >= 260 && z.widthDp(d) >= 300) {
+            return single(a).copy(
+                formFactor = WanzaiFormFactor.TABLET,
+                navigation = NavigationPlacement.FLOATING_END,
+                arrangement = PaneArrangement.SIDE_BY_SIDE,
+                primaryPanePx = a,
+                secondaryPanePx = z,
+                paneGapDp = 20.dp,
+                contentMaxWidthDp = 1200.dp,
+            )
+        }
+    }
+    if (widthDp >= 600.dp) {
+        return single(safeBoundsPx).copy(
+            formFactor = WanzaiFormFactor.FOLD_INNER,
+            navigation = NavigationPlacement.FLOATING_END,
+            arrangement = PaneArrangement.SINGLE,
+            dockMaxWidthDp = 520.dp,
+            contentMaxWidthDp = 1200.dp,
+        )
     }
     return single()
 }
@@ -183,16 +240,26 @@ fun ProvideWanzaiWindowLayout(content: @Composable () -> Unit) {
 }
 
 fun computeWanzaiContentInsets(layout: WanzaiWindowLayout, navBarHeightDp: Dp): WanzaiContentInsets =
-    if (layout.useNavigationRail) {
-        val railInset = layout.railWidthDp + 24.dp
-        val secondaryStart = if (layout.arrangement == PaneArrangement.STACKED) railInset else 0.dp
-        WanzaiContentInsets(
-            primary = PaneInsets(start = railInset, bottom = 16.dp),
-            secondary = layout.secondaryPanePx?.let { PaneInsets(start = secondaryStart, bottom = 16.dp) },
-            useBottomNavigation = false,
-        )
-    } else {
-        WanzaiContentInsets(
+    when (layout.navigation) {
+        NavigationPlacement.FLOATING_END -> {
+            val railInset = layout.railWidthDp + 14.dp
+            val primaryEnd = if (layout.arrangement == PaneArrangement.SIDE_BY_SIDE) 0.dp else railInset
+            WanzaiContentInsets(
+                primary = PaneInsets(end = primaryEnd, bottom = 16.dp),
+                secondary = layout.secondaryPanePx?.let { PaneInsets(end = railInset, bottom = 16.dp) },
+                useBottomNavigation = false,
+            )
+        }
+        NavigationPlacement.FLOATING_START -> {
+            val railInset = layout.railWidthDp + 20.dp
+            val secondaryStart = if (layout.arrangement == PaneArrangement.STACKED) railInset else 0.dp
+            WanzaiContentInsets(
+                primary = PaneInsets(start = railInset, bottom = 16.dp),
+                secondary = layout.secondaryPanePx?.let { PaneInsets(start = secondaryStart, bottom = 16.dp) },
+                useBottomNavigation = false,
+            )
+        }
+        NavigationPlacement.FLOATING_BOTTOM -> WanzaiContentInsets(
             primary = PaneInsets(bottom = navBarHeightDp),
             secondary = null,
             useBottomNavigation = true,

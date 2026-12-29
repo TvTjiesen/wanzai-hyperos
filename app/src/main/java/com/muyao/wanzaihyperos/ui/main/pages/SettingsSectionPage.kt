@@ -200,9 +200,11 @@ fun SettingsSectionPage(
     val ballState = AiBallStates.ofAccounts(accountSources, fetching = ballFacts.loading)
     val ballWork = AiBallWork(ballFacts.phase, ballFacts.resultRevision, ballFacts.errorRevision)
     Box(Modifier.fillMaxSize()) {
+    val rightListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val settingsList: @Composable (Boolean) -> Unit = { rightPane ->
-    LazyColumn(state = pilot.listState, modifier = Modifier.fillMaxSize(),
+    LazyColumn(state = if (rightPane) rightListState else pilot.listState, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Dims.screenH + (if (rightPane) contentInsets.secondary?.start ?: 0.dp else contentInsets.primary.start), end = Dims.screenH + (if (rightPane) contentInsets.secondary?.end ?: 0.dp else contentInsets.primary.end),
+            top = if (rightPane) com.muyao.wanzaihyperos.ui.design.liquid.iosHeaderInset() else 0.dp,
             bottom = pageBottomInsetDp(LocalNavBarVisible.current)),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (!rightPane) settingsTitleItem(pilot = pilot)

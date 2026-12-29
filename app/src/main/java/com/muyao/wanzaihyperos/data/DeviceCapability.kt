@@ -45,6 +45,7 @@ fun resolveDeviceMarketingName(
     }
     if (marketName.isNotBlank() && !marketName.trim().equals(raw, ignoreCase = true)) return marketName.trim()
     val models = mapOf(
+        "2608BPX34C" to "Xiaomi 18 Fold",
         "25128PNA1C" to "Xiaomi 17 Ultra", "M261DB" to "Xiaomi 18", "M2007J1SC" to "Xiaomi 10 Ultra",
         "24129PN74C" to "Xiaomi 15", "2410DPN6CC" to "Xiaomi 15 Pro", "25010PN30C" to "Xiaomi 15 Ultra",
         "23127PN0CC" to "Xiaomi 14", "23116PN5BC" to "Xiaomi 14 Pro", "24030PN60G" to "Xiaomi 14 Ultra",

@@ -8,13 +8,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveLayoutTest {
-    @Test fun allFormFactors() {
-        assertEquals(WanzaiFormFactor.COMPACT, computeWanzaiWindowLayout(393.dp, 852.dp).formFactor)
-        assertEquals(WanzaiFormFactor.PASSPORT, computeWanzaiWindowLayout(412.dp, 604.dp).formFactor)
-        assertEquals(WanzaiFormFactor.PASSPORT, computeWanzaiWindowLayout(520.dp, 534.dp).formFactor)
-        assertEquals(WanzaiFormFactor.FOLD_INNER, computeWanzaiWindowLayout(720.dp, 800.dp, DpRect(350.dp, 0.dp, 370.dp, 800.dp), true).formFactor)
-        assertEquals(WanzaiFormFactor.FOLD_INNER, computeWanzaiWindowLayout(848.dp, 600.dp, DpRect(410.dp, 0.dp, 430.dp, 600.dp), true).formFactor)
-        assertEquals(WanzaiFormFactor.TABLET, computeWanzaiWindowLayout(1280.dp, 800.dp).formFactor)
+    @Test fun allFormFactorsAndRightHandRail() {
+        val phone = computeWanzaiWindowLayout(393.dp, 852.dp)
+        assertEquals(WanzaiFormFactor.COMPACT, phone.formFactor)
+        assertEquals(NavigationPlacement.FLOATING_BOTTOM, phone.navigation)
+
+        val outerFold = computeWanzaiWindowLayout(425.dp, 622.dp)
+        assertEquals(WanzaiFormFactor.PASSPORT, outerFold.formFactor)
+        assertEquals(NavigationPlacement.FLOATING_END, outerFold.navigation)
+
+        val flatPortraitInner = computeWanzaiWindowLayout(608.dp, 860.dp, DpRect(0.dp, 425.dp, 608.dp, 435.dp), false, false)
+        assertEquals(WanzaiFormFactor.FOLD_INNER, flatPortraitInner.formFactor)
+        assertEquals(NavigationPlacement.FLOATING_END, flatPortraitInner.navigation)
+        assertEquals(PaneArrangement.SINGLE, flatPortraitInner.arrangement)
+
+        val landscapeInner = computeWanzaiWindowLayout(860.dp, 608.dp, DpRect(425.dp, 0.dp, 435.dp, 608.dp), true, false)
+        assertEquals(WanzaiFormFactor.FOLD_INNER, landscapeInner.formFactor)
+        assertEquals(NavigationPlacement.FLOATING_END, landscapeInner.navigation)
+        assertEquals(PaneArrangement.SIDE_BY_SIDE, landscapeInner.arrangement)
+
+        val tablet = computeWanzaiWindowLayout(1280.dp, 800.dp)
+        assertEquals(WanzaiFormFactor.TABLET, tablet.formFactor)
+        assertEquals(NavigationPlacement.FLOATING_END, tablet.navigation)
     }
 
     @Test fun offCenterCreaseIsReserved() {
@@ -27,9 +42,9 @@ class AdaptiveLayoutTest {
     @Test fun zeroWidthCreaseExpandsToTwentyFourDpBand() {
         val layout = computeWanzaiWindowLayout(720.dp, 800.dp, DpRect(360.dp, 0.dp, 360.dp, 800.dp), true)
         val reserved = layout.reservedRegionsPx.first()
-        assertEquals(IntRect(348, 0, 372, 800), reserved)
-        assertTrue(layout.primaryPanePx.right <= 348 || layout.primaryPanePx.left >= 372)
-        layout.secondaryPanePx?.let { assertTrue(it.right <= 348 || it.left >= 372) }
+        assertEquals(IntRect(352, 0, 368, 800), reserved)
+        assertTrue(layout.primaryPanePx.right <= 352 || layout.primaryPanePx.left >= 368)
+        layout.secondaryPanePx?.let { assertTrue(it.right <= 352 || it.left >= 368) }
     }
 
     @Test fun tabletopFoldStacksPanes() {

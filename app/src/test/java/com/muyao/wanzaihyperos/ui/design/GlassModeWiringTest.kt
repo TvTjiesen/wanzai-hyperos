@@ -312,7 +312,8 @@ class GlassModeWiringTest {
     private fun assertGlasmioAdapter(face: GlassSurfaceId, code: String) {
         val call = when (face) {
             GlassSurfaceId.NavBarContainer, GlassSurfaceId.NavBarSlider, GlassSurfaceId.NavBarHighlight -> "GlasmioNavigationBar("
-            GlassSurfaceId.SearchButton, GlassSurfaceId.SearchReturnCapsule, GlassSurfaceId.HomeFocusCard, GlassSurfaceId.HomeQuickTray, GlassSurfaceId.AppearanceChoice, GlassSurfaceId.WallpaperThumbnail, GlassSurfaceId.NavRailContainer -> "GlassSurface("
+            GlassSurfaceId.SearchButton, GlassSurfaceId.SearchReturnCapsule, GlassSurfaceId.HomeFocusCard, GlassSurfaceId.HomeQuickTray, GlassSurfaceId.AppearanceChoice, GlassSurfaceId.WallpaperThumbnail -> "GlassSurface("
+            GlassSurfaceId.NavRailContainer -> "navigationGlassBackground("
             GlassSurfaceId.CommonSwitch -> "GlasmioSwitch("
             GlassSurfaceId.CommonButton -> "GlasmioButton("
             GlassSurfaceId.CommonSegmentedControl -> "GlasmioSegmentedControl("
@@ -348,7 +349,7 @@ class GlassModeWiringTest {
             GlassSurfaceId.SearchButton -> assertTrue("search 必须传独立采样源", "backdrop = backdrop" in code)
             GlassSurfaceId.SearchReturnCapsule -> assertTrue("搜索返回胶囊必须传独立采样源并使用统一材质", "backdrop = source.backdrop" in code && "material = NavigationGlassMaterial.Clear" in code)
             GlassSurfaceId.NavRailContainer -> {
-                assertTrue("侧栏必须使用真实 backdrop 并遵循降透明开关", "backdrop = effectiveBackdrop" in code && "sampleBackdrop = sample" in code)
+                assertTrue("侧栏必须使用 Glasmio 原生 navigationGlassBackground 与 TabBarIndicator 折射透镜", "navigationGlassBackground(" in code && "NativeControlLensStyle.TabBarIndicator" in code && "sampleBackdrop = sample" in code)
             }
             GlassSurfaceId.TopBarBlur, GlassSurfaceId.SecondaryTopBarBlur -> {
                 val topCode = if (face == GlassSurfaceId.TopBarBlur) source("ui/design/liquid/IosChrome.kt").substringAfter("fun IosTopBar(").substringBefore("fun LargeTitle(") else code

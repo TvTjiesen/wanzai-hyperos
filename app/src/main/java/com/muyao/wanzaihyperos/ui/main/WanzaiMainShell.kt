@@ -707,7 +707,7 @@ fun WanzaiMainShell(
                     )
                 },
                 veilBlurDp = UiPrefs.themeCustomization.topBlur.toFloat(),
-                contentStartPadding = if (windowLayout.useNavigationRail) windowLayout.railWidthDp + 16.dp else 0.dp,
+                contentStartPadding = if (windowLayout.navigation == com.muyao.wanzaihyperos.ui.design.NavigationPlacement.FLOATING_START) windowLayout.railWidthDp + 16.dp else 0.dp,
                 actions = {
                     if (committedSection == MainSection.Home ||
                         committedSection == MainSection.Notify ||
@@ -764,6 +764,11 @@ fun WanzaiMainShell(
                 }
             }
             if (windowLayout.useNavigationRail) {
+                val railAlign = if (windowLayout.navigation == com.muyao.wanzaihyperos.ui.design.NavigationPlacement.FLOATING_END) {
+                    Alignment.CenterEnd
+                } else {
+                    Alignment.CenterStart
+                }
                 GlassNavRail(
                     items = barItems,
                     selected = navState.selectedIndex,
@@ -775,7 +780,12 @@ fun WanzaiMainShell(
                     backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
                     compact = windowLayout.isCompactRail,
                     sampleReady = shellSampleReady,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+                    modifier = Modifier
+                        .align(railAlign)
+                        .padding(
+                            start = if (railAlign == Alignment.CenterStart) 12.dp else 0.dp,
+                            end = if (railAlign == Alignment.CenterEnd) 12.dp else 0.dp,
+                        ),
                 )
             }
             }

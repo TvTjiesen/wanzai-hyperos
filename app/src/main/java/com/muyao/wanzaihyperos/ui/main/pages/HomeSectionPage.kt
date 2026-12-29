@@ -578,7 +578,12 @@ fun HomeSectionPage(
         reuseContent = true,
         sampledContent = {
             com.muyao.wanzaihyperos.ui.home.ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f)
-            val skyBaseHeight = homeDepthCanvasHeight(depthCardTop, depthCardHeight, preset == SkyPreset.ALBUM && wallpaper != null).dp
+            val rawSkyBaseHeight = homeDepthCanvasHeight(depthCardTop, depthCardHeight, preset == SkyPreset.ALBUM && wallpaper != null).dp
+            val skyBaseHeight = if (windowLayout.isDualPane && preset == SkyPreset.ALBUM && wallpaper != null) {
+                maxOf(rawSkyBaseHeight, 440.dp)
+            } else {
+                rawSkyBaseHeight
+            }
             val pullExtra = with(LocalDensity.current) {
                 (pullState.dragOffset * PULL_SKY_GAIN).toDp()
             }.coerceIn(0.dp, PULL_SKY_MAX_EXTRA)
@@ -678,8 +683,8 @@ fun HomeSectionPage(
                 state = if (secondaryPane) secondaryListState else listState,
                 modifier = if (secondaryPane) Modifier.fillMaxSize() else primaryListModifier,
                 contentPadding = PaddingValues(
-                    start = Dims.screenH + if (secondaryPane) 0.dp else contentInsets.primary.start,
-                    end = Dims.screenH,
+                    start = Dims.screenH + if (secondaryPane) (contentInsets.secondary?.start ?: 0.dp) else contentInsets.primary.start,
+                    end = Dims.screenH + if (secondaryPane) (contentInsets.secondary?.end ?: 0.dp) else contentInsets.primary.end,
                     // 顶栏是悬浮的：大日期从它下面开始，不能压在搜索钮上。
                     top = if (secondaryPane) iosHeaderInset() else (layoutEditing?.topInset ?: (iosHeaderInset() + 2.dp)),
                     bottom = if (windowLayout.isDualPane) pageBottomInsetDp(LocalNavBarVisible.current) else (layoutEditing?.bottomInset ?: (pageBottomInsetDp(LocalNavBarVisible.current) + 24.dp)),
@@ -729,6 +734,7 @@ fun HomeSectionPage(
                                         statusTipScene = statusTipScene,
                                         ballStatusTipHost = if (liquidStatusPanel) ballStatusHost else null,
                                         morphState = if (previewOnly) null else morphState,
+                                        ballOnEnd = windowLayout.useNavigationRail,
                                         taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
                                         onBallMotionActive = { ballDragMotion = it },
                                         onCardGeometry = { top, height ->
@@ -753,6 +759,7 @@ fun HomeSectionPage(
                                                     openRollcall = openRollcall, onClick = if (previewOnly) ({}) else onOpenTimetable,
                                                     onOpenRollcall = if (previewOnly) ({}) else onOpenRollcall,
                                                     statusText = status, ballState = ballState,
+                                                    ballOnEnd = windowLayout.useNavigationRail,
                                                     taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
                                                     morphState = if (previewOnly) null else morphState,
                                                 )
@@ -786,7 +793,7 @@ fun HomeSectionPage(
                         }
                         "todos" -> if (previewOnly || ("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) item(key = "todos") {
                             HomeLayoutEditableBlock("todos", layoutEditing, listState) {
-                                if (bentoSideBySide && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) {
+                                if (bentoSideBySide && !windowLayout.isDualPane && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(windowLayout.paneGapDp)) {
                                         HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                             TodoSummaryCard(state = todoState,
@@ -811,7 +818,7 @@ fun HomeSectionPage(
                                 }
                             }
                         }
-                        "rollcall" -> if ((!bentoSideBySide || !("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) item(key = "rollcall") {
+                        "rollcall" -> if ((!(bentoSideBySide && !windowLayout.isDualPane) || !("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) item(key = "rollcall") {
                             HomeLayoutEditableBlock("rollcall", layoutEditing, listState) {
                                 HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RollcallSection(open = openRollcall,
@@ -1219,6 +1226,7 @@ internal fun HomeSkyHeader(
     /** Page-owned liquid panel; null keeps the ball's own lightweight `AiBallStatusTooltip`. */
     ballStatusTipHost: AiBallStatusTipHost? = null,
     morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
+    ballOnEnd: Boolean = false,
     /** 状态球是否处于拖动/回弹运动态；供页面在球交互期暂停静态玻璃采样。 */
     onBallMotionActive: ((Boolean) -> Unit)? = null,
 ) {
@@ -1326,7 +1334,12 @@ internal fun HomeSkyHeader(
                                     translationY = response.cardYPx
                                 }
                                 .background(MiuixTheme.colorScheme.surface, com.kyant.capsule.ContinuousRoundedRectangle(38.dp))
-                                .padding(start = 136.dp, end = 20.dp, top = 18.dp, bottom = 22.dp)
+                                .padding(
+                                    start = if (ballOnEnd) 20.dp else 136.dp,
+                                    end = if (ballOnEnd) 136.dp else 20.dp,
+                                    top = 18.dp,
+                                    bottom = 22.dp,
+                                )
                                 .heightIn(min = 64.dp)) {
                                 Text(text = subline, color = MiuixTheme.colorScheme.onSurface,
                                     fontSize = Type.secondary)
@@ -1339,7 +1352,8 @@ internal fun HomeSkyHeader(
                 val ball: @Composable () -> Unit = {
                     Box(
                         Modifier
-                            .padding(start = 14.dp)
+                            .align(if (ballOnEnd) Alignment.TopEnd else Alignment.TopStart)
+                            .padding(start = if (ballOnEnd) 0.dp else 14.dp, end = if (ballOnEnd) 14.dp else 0.dp)
                             .homeMorphSource("home-ball", morphState, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(capsule = true))
                             .graphicsLayer {
                                 alpha = if (morphState?.isBallHiddenOnHome == true) 0f else 1f
@@ -1410,6 +1424,7 @@ internal fun FocusGlassCard(
     homeSources: List<HomeFeedbackSource> = emptyList(),
     homeFeedbackEnabled: Boolean = false,
     morphState: com.muyao.wanzaihyperos.nav.HomeMorphState? = null,
+    ballOnEnd: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
@@ -1596,8 +1611,12 @@ internal fun FocusGlassCard(
             blurRadius = 2f,
         )) else TextStyle.Default
         Column(Modifier.fillMaxWidth().then(com.muyao.wanzaihyperos.ui.home.homeCardImageModifier()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            val ballReserve = if (compact) 120.dp else 128.dp
             Column(
-                Modifier.fillMaxWidth().padding(start = if (compact) 120.dp else 128.dp).clipToBounds()
+                Modifier.fillMaxWidth().padding(
+                    start = if (ballOnEnd) 0.dp else ballReserve,
+                    end = if (ballOnEnd) ballReserve else 0.dp,
+                ).clipToBounds()
                     .heightIn(min = if (compact) 44.dp else 48.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

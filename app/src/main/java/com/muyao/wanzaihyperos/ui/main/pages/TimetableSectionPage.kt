@@ -306,13 +306,18 @@ fun TimetableSectionPage(
         JwHiddenEngine(graph.jwEngine, visible = pageVisible)
     }
 
+    val timetableEndInset = if (windowLayout.navigation == com.muyao.wanzaihyperos.ui.design.NavigationPlacement.FLOATING_END) {
+        windowLayout.railWidthDp + 14.dp
+    } else {
+        contentInsets.primary.end
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             start = Dims.screenH + contentInsets.primary.start,
-            end = Dims.screenH + contentInsets.primary.end,
+            end = Dims.screenH + timetableEndInset,
             // 标题自己带 inset，这里不再留 56dp 顶白
             // ★ #58 第 6 条：这里原来是写死的 132.dp —— 全工程第二个「底栏内距」真值。
             //   132 是「悬浮胶囊那会儿」拍的数：它等于共享公式 94dp（= 64 条高 + 24 inset + 2 + 4）

@@ -1324,12 +1324,73 @@ internal fun DrawScope.drawCoverBitmap(
     zoom: Float = 1f,
     rotation: Float = 0f,
 ) {
+    val imgAspect = if (img.height > 0) img.width.toFloat() / img.height else 1f
+    val boxAspect = if (size.height > 0f) size.width / size.height else 1f
+    val isPortraitPhoto = img.height > img.width
+    val effectivePanY = if (panY == 0f && isPortraitPhoto && boxAspect > imgAspect * 1.05f && rotation == 0f) {
+        0.48f
+    } else {
+        panY.coerceIn(-1f, 1f)
+    }
+
+    // Fold/tablet wide canvas displaying a portrait wallpaper: avoid 3x-4x cover blow-up by
+    // laying down a soft ambient cover fill first and compositing an aspect-true feathered hero.
+    if (isPortraitPhoto && boxAspect > imgAspect * 1.40f && zoom <= 1.05f && rotation == 0f) {
+        val cover = wallpaperGeometry(img.width, img.height, size.width, size.height, 1f, 0f)
+        withTransform({
+            translate(size.width / 2f, size.height / 2f)
+            translate(
+                -img.width * cover.scale / 2f + cover.slackX * panX.coerceIn(-1f, 1f),
+                -img.height * cover.scale / 2f + cover.slackY * effectivePanY,
+            )
+            scale(cover.scale, cover.scale, pivot = Offset.Zero)
+        }) {
+            drawImage(img, alpha = 0.42f)
+        }
+        drawRect(Color.Black.copy(alpha = 0.28f))
+
+        val heroScale = (size.height / img.height.coerceAtLeast(1)) * 1.12f * zoom.coerceAtLeast(1f)
+        val heroW = img.width * heroScale
+        val heroH = img.height * heroScale
+        val heroSlackY = ((heroH - size.height) / 2f).coerceAtLeast(0f)
+        val heroLeft = (size.width - heroW) / 2f + ((size.width - heroW) * 0.22f * panX.coerceIn(-1f, 1f))
+        val heroTop = (size.height - heroH) / 2f + heroSlackY * effectivePanY
+        val featherLeft = heroLeft.coerceAtLeast(0f)
+        val featherRight = (heroLeft + heroW).coerceAtMost(size.width)
+        val featherSpan = (featherRight - featherLeft).coerceAtLeast(1f)
+        drawIntoCanvas { canvas ->
+            val bounds = Rect(0f, 0f, size.width, size.height)
+            canvas.saveLayer(bounds, Paint())
+            withTransform({
+                translate(heroLeft, heroTop)
+                scale(heroScale, heroScale, pivot = Offset.Zero)
+            }) {
+                drawImage(img)
+            }
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.16f to Color.Black,
+                    0.84f to Color.Black,
+                    1f to Color.Transparent,
+                    startX = featherLeft,
+                    endX = featherLeft + featherSpan,
+                ),
+                topLeft = Offset(featherLeft, 0f),
+                size = Size(featherSpan, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+            canvas.restore()
+        }
+        return
+    }
+
     val geometry = wallpaperGeometry(img.width, img.height, size.width, size.height, zoom, rotation)
     withTransform({
         translate(size.width / 2f, size.height / 2f)
         rotate(rotation, pivot = Offset.Zero)
         translate(-img.width * geometry.scale / 2f + geometry.slackX * panX.coerceIn(-1f, 1f),
-            -img.height * geometry.scale / 2f + geometry.slackY * panY.coerceIn(-1f, 1f))
+            -img.height * geometry.scale / 2f + geometry.slackY * effectivePanY)
         scale(geometry.scale, geometry.scale, pivot = Offset.Zero)
     }) {
         drawImage(img)
