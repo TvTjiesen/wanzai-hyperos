@@ -42,6 +42,7 @@ object Credits {
         Credit("AndroidX Lifecycle Runtime KTX", "androidx.lifecycle:lifecycle-runtime-ktx", "2.11.0", APACHE),
         Credit("AndroidX Lifecycle ViewModel Compose", "androidx.lifecycle:lifecycle-viewmodel-compose", "2.11.0", APACHE),
         Credit("AndroidX Activity Compose", "androidx.activity:activity-compose", "1.13.0", APACHE),
+        Credit("AndroidX Window", "androidx.window:window", "1.4.0", APACHE),
         Credit("Miuix UI", "top.yukonga.miuix.kmp:miuix-ui-android", "0.9.4", APACHE),
         Credit("Miuix Preference", "top.yukonga.miuix.kmp:miuix-preference-android", "0.9.4", APACHE),
         Credit("Miuix Icons", "top.yukonga.miuix.kmp:miuix-icons-android", "0.9.4", APACHE),

@@ -32,6 +32,12 @@ fun resolveDeviceMarketingName(
     deviceName: String = "",
 ): String {
     val raw = model.trim()
+    val explicitFoldName = listOf(raw, marketName, deviceName).joinToString(" ")
+        .lowercase()
+        .replace(Regex("[_\\-]+"), " ")
+    if (explicitFoldName.contains("18 fold") || explicitFoldName.contains("18fold")) {
+        return "Xiaomi 18 Fold"
+    }
     if (marketName.isNotBlank() && !marketName.trim().equals(raw, ignoreCase = true)) return marketName.trim()
     val models = mapOf(
         "25128PNA1C" to "Xiaomi 17 Ultra", "M261DB" to "Xiaomi 18", "M2007J1SC" to "Xiaomi 10 Ultra",
@@ -59,8 +65,8 @@ fun resolveDeviceMarketingName(
 private fun looksLikeRawModel(value: String): Boolean =
     value.matches(Regex("(?i)(?:[A-Z]{1,4}\\d[A-Z0-9]{3,}|[A-Z0-9]{7,})"))
 
-private fun normalizeSocText(socModel: String, hardware: String, board: String): String =
-    "$socModel $hardware $board"
+private fun normalizeSocText(socModel: String, hardware: String, board: String, manufacturer: String = ""): String =
+    "$socModel $hardware $board $manufacturer"
         .lowercase()
         .replace(Regex("[_\\-/]+"), " ")
         .replace(Regex("\\s+"), " ")
@@ -72,8 +78,20 @@ private fun String.hasSocToken(token: String): Boolean =
 private fun String.hasSocPrefix(prefix: String): Boolean =
     Regex("(?<![a-z0-9])${Regex.escape(prefix)}").containsMatchIn(this)
 
-fun resolveSocMarketingName(socModel: String, hardware: String = "", board: String = ""): String {
-    val value = normalizeSocText(socModel, hardware, board)
+private fun xringVariant(value: String, variant: String): Boolean {
+    val compact = value.replace(Regex("[^a-z0-9]"), "")
+    val suffix = variant.removePrefix("o")
+    val numericAlias = if (suffix.length == 1 && suffix[0].isDigit()) "xr0$suffix" else "xr$suffix"
+    return compact.contains("xring$variant") || compact.contains(variant) || compact.contains(numericAlias)
+}
+
+fun resolveSocMarketingName(
+    socModel: String,
+    hardware: String = "",
+    board: String = "",
+    manufacturer: String = "",
+): String {
+    val value = normalizeSocText(socModel, hardware, board, manufacturer)
     if (value.isBlank()) return "未知处理器"
     // Most-specific patterns first so 8 Elite Gen 6 / Gen 5 never fall back to Gen 4 ("8 Elite"),
     // and short codenames (sun/kona/taro/cape/zuma) use strict word boundaries.
@@ -112,8 +130,13 @@ fun resolveSocMarketingName(socModel: String, hardware: String = "", board: Stri
         { value.hasSocPrefix("mt6896") || value.contains("dimensity 8200") } to "联发科天玑 8200",
         { value.hasSocPrefix("mt6895") || value.contains("dimensity 8100") } to "联发科天玑 8100",
         // Xiaomi XRING
-        { value.contains("xring o2") || value.hasSocToken("xr02") } to "小米玄戒 O2",
-        { value.contains("xring o1") || value.hasSocToken("xr01") } to "小米玄戒 O1",
+        { xringVariant(value, "o2pro") } to "小米玄戒 O2 Pro",
+        { xringVariant(value, "o2s") } to "小米玄戒 O2S",
+        { xringVariant(value, "o2") } to "小米玄戒 O2",
+        { xringVariant(value, "o1s") } to "小米玄戒 O1S",
+        { xringVariant(value, "o1") } to "小米玄戒 O1",
+        { xringVariant(value, "t1") } to "小米玄戒 T1",
+        { value.contains("xring") || manufacturer.contains("xring", ignoreCase = true) } to "小米玄戒",
         // Samsung Exynos
         { value.contains("exynos 2600") || value.hasSocPrefix("s5e9965") } to "三星 Exynos 2600",
         { value.contains("exynos 2500") || value.hasSocPrefix("s5e9955") } to "三星 Exynos 2500",
@@ -145,8 +168,8 @@ object DeviceCapability {
         else -> RenderTier.LOW
     }
 
-    fun classifySoc(socModel: String, hardware: String = "", board: String = ""): SocTier {
-        val value = normalizeSocText(socModel, hardware, board)
+    fun classifySoc(socModel: String, hardware: String = "", board: String = "", manufacturer: String = ""): SocTier {
+        val value = normalizeSocText(socModel, hardware, board, manufacturer)
         return when {
             listOf(
                 "sm8975", "sm8950", "sm8850", "sm8845", "sm8750",
@@ -157,7 +180,11 @@ object DeviceCapability {
                     "dimensity 9600", "dimensity 9500", "dimensity 9400",
                     "xring o2", "xring o1", "xr02", "xr01",
                     "exynos 2600", "exynos 2500", "tensor g6", "tensor g5", "kirin 9030",
-                ).any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } -> SocTier.FLAGSHIP_8E_PLUS
+                ).any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } ||
+                xringVariant(value, "o2pro") || xringVariant(value, "o2s") ||
+                xringVariant(value, "o2") || xringVariant(value, "o1s") ||
+                xringVariant(value, "o1") || xringVariant(value, "t1") ||
+                value.contains("xring") || manufacturer.contains("xring", ignoreCase = true) -> SocTier.FLAGSHIP_8E_PLUS
             listOf("sm8735", "sm8650", "sm8635", "sm8550", "sm8475", "sm8450", "mt6989", "mt6985", "s5e9945").any(value::hasSocPrefix) ||
                 listOf(
                     "8s gen 4", "8 gen 3", "8s gen 3", "8 gen 2", "8+ gen 1", "8 gen 1",
@@ -178,9 +205,9 @@ object DeviceCapability {
     fun evaluate(
         manufacturer: String, model: String, androidRelease: String, sdkInt: Int,
         totalRamMb: Long, socModel: String, hardware: String, board: String,
-        marketName: String = "", deviceName: String = "",
+        marketName: String = "", deviceName: String = "", socManufacturer: String = "",
     ): DeviceHardwareReport {
-        val soc = classifySoc(socModel, hardware, board)
+        val soc = classifySoc(socModel, hardware, board, socManufacturer)
         val tier = when (soc) {
             SocTier.FLAGSHIP_8E_PLUS -> RenderTier.HIGH
             SocTier.FLAGSHIP_PREV -> if (sdkInt >= 35 && totalRamMb >= HIGH_RAM_MB) RenderTier.HIGH else RenderTier.MID
@@ -199,7 +226,7 @@ object DeviceCapability {
                 SocTier.UNKNOWN -> "SoC 未识别，使用系统版本与内存保守估算"
             },
             displayDeviceName = resolveDeviceMarketingName(manufacturer, model, marketName, deviceName),
-            displaySocName = resolveSocMarketingName(socModel, hardware, board),
+            displaySocName = resolveSocMarketingName(socModel, hardware, board, socManufacturer),
         )
     }
 
@@ -219,21 +246,26 @@ object DeviceCapability {
         }.getOrDefault("")
         val buildSoc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.orEmpty().trim() else ""
         val propSoc = sysProp("ro.soc.model")
+        val socManufacturer = sysProp("ro.soc.manufacturer")
+        val bootHardware = sysProp("ro.boot.hardware")
         val chipName = sysProp("ro.hardware.chipname")
         val platform = sysProp("ro.board.platform")
         val mtkPlatform = sysProp("ro.mediatek.platform")
-        val mergedSoc = listOf(buildSoc, propSoc, chipName)
+        val vendorDevice = sysProp("ro.product.vendor.device")
+        val procSoc = runCatching { parseCpuInfoSocText(java.io.File("/proc/cpuinfo").readText()) }.getOrDefault("")
+        val mergedSoc = listOf(buildSoc, propSoc, chipName, procSoc)
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
             .joinToString(" ")
-        val mergedBoard = listOf(platform, mtkPlatform, Build.BOARD.orEmpty().trim())
+        val mergedBoard = listOf(platform, mtkPlatform, Build.BOARD.orEmpty().trim(), vendorDevice)
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
             .joinToString(" ")
         return evaluate(
             Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty(), Build.VERSION.RELEASE.orEmpty(),
             Build.VERSION.SDK_INT, ram, mergedSoc,
-            Build.HARDWARE.orEmpty(), mergedBoard, marketName, deviceName,
+            listOf(Build.HARDWARE.orEmpty(), bootHardware, vendorDevice, procSoc).filter { it.isNotBlank() }.joinToString(" "),
+            mergedBoard, marketName, deviceName, socManufacturer,
         )
     }
 
@@ -249,3 +281,14 @@ object DeviceCapability {
         RenderTier.LOW -> "low"
     }
 }
+
+internal fun parseCpuInfoSocText(cpuInfo: String): String = cpuInfo.lineSequence()
+    .mapNotNull { line ->
+        val separator = line.indexOf(':')
+        if (separator <= 0) return@mapNotNull null
+        val key = line.substring(0, separator).trim().lowercase()
+        if (key == "hardware" || key == "model name") line.substring(separator + 1).trim().takeIf { it.isNotBlank() }
+        else null
+    }
+    .distinct()
+    .joinToString(" ")

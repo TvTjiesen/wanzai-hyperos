@@ -80,7 +80,8 @@ fun rememberScrollProgress(
     val rangePx = with(LocalDensity.current) { TOP_VEIL_SCROLL_RANGE.toPx() }.coerceAtLeast(1f)
     return remember(state, rangePx) { derivedStateOf {
         if (state.firstVisibleItemIndex > 0) return@derivedStateOf 1f
-        (state.firstVisibleItemScrollOffset.toFloat() / rangePx).coerceIn(0f, 1f)
+        val raw = (state.firstVisibleItemScrollOffset.toFloat() / rangePx).coerceIn(0f, 1f)
+        (raw * 24f).toInt() / 24f
     } }
 }
 
@@ -100,6 +101,7 @@ fun rememberScrollProgress(
 ): State<Float> {
     val rangePx = with(LocalDensity.current) { TOP_VEIL_SCROLL_RANGE.toPx() }.coerceAtLeast(1f)
     return remember(state, rangePx) { derivedStateOf {
-        (state.value.toFloat() / rangePx).coerceIn(0f, 1f)
+        val raw = (state.value.toFloat() / rangePx).coerceIn(0f, 1f)
+        (raw * 24f).toInt() / 24f
     } }
 }

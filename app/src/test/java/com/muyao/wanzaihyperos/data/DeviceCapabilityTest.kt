@@ -36,6 +36,8 @@ class DeviceCapabilityTest {
         assertEquals("Xiaomi 18", resolveDeviceMarketingName("Xiaomi", "M261DB"))
         assertEquals("Xiaomi 10 Ultra", resolveDeviceMarketingName("Xiaomi", "M2007J1SC"))
         assertEquals("OnePlus 15T", resolveDeviceMarketingName("OnePlus", "PLZ110"))
+        assertEquals("Xiaomi 18 Fold", resolveDeviceMarketingName("Xiaomi", "M18-Fold"))
+        assertEquals("Xiaomi 18 Fold", resolveDeviceMarketingName("Xiaomi", "unknown", deviceName = "Xiaomi 18 Fold"))
     }
 
     @Test fun `market name overrides codename aliases`() {
@@ -55,6 +57,24 @@ class DeviceCapabilityTest {
         assertEquals("联发科天玑 9500", resolveSocMarketingName("MT6993"))
         assertEquals("联发科天玑 9400", resolveSocMarketingName("MT6991"))
         assertEquals("小米玄戒 O1", resolveSocMarketingName("XRING O1"))
+        assertEquals("小米玄戒 O2 Pro", resolveSocMarketingName("xring_o2-pro"))
+        assertEquals("小米玄戒 O2S", resolveSocMarketingName("xringo2s"))
+        assertEquals("小米玄戒 O1S", resolveSocMarketingName("xring-o1s"))
+        assertEquals("小米玄戒 T1", resolveSocMarketingName("XRING T1"))
+        assertEquals("小米玄戒", resolveSocMarketingName("unknown", manufacturer = "Xiaomi/XRING"))
         assertEquals("SamsungUnknown", resolveSocMarketingName("SamsungUnknown"))
+    }
+
+    @Test fun `XRING variants are flagship and recommend liquid glass`() {
+        listOf("XRING O1", "XRING O2", "O2 Pro", "xringo2", "xr02", "xring").forEach { soc ->
+            val report = DeviceCapability.evaluate("Xiaomi", "Phone", "16", 36, 8_000, soc, "", "")
+            assertEquals(SocTier.FLAGSHIP_8E_PLUS, DeviceCapability.classifySoc(soc))
+            assertEquals(RenderTier.HIGH, report.recommendedTier)
+            assertEquals("liquid", report.recommendedGlassMode)
+        }
+    }
+
+    @Test fun `cpuinfo parser reads hardware and model name`() {
+        assertEquals("XRING O2 Qualcomm ARM", parseCpuInfoSocText("Hardware : XRING O2\nmodel name: Qualcomm ARM\nFeatures: neon"))
     }
 }

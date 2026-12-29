@@ -541,7 +541,7 @@ class GlassModeWiringTest {
         assertTrue("录制 modifier 必须受同一闸门约束", Regex("""if\s*\(recordEnabled\)\s*Modifier\.layerBackdrop\(pageBackdrop\)\.trackBackdropPosition\(pageBackdrop\)\s*else Modifier""").containsMatchIn(shell))
         assertTrue("页面底色必须位于 layer recording 内，而不是透明内容外侧", Regex("""Modifier\.layerBackdrop\(pageBackdrop\)\.trackBackdropPosition\(pageBackdrop\)\s*else Modifier\s*\)\s*\.containerBackground\(isDark\)""").containsMatchIn(shell))
         assertTrue("普通背景保留根兜底，桌面壁纸不能被假渐变覆盖", "val pageBaseBackdrop = rememberCanvasBackdrop { if (!desktopWallpaper) drawRect(pageBrush) }" in shell)
-        assertEquals("nav/search/topbar 必须先画根底色再画当前页面，不能反序或丢失兜底", 3, Regex("""rememberCombinedBackdrop\(pageBaseBackdrop, it\)""").findAll(shell).count())
+        assertEquals("主壳共用单一 CombinedBackdrop，先画根底色再画当前页面", 1, Regex("""rememberCombinedBackdrop\(pageBaseBackdrop, it\)""").findAll(shell).count())
         val home = source("ui/main/pages/HomeSectionPage.kt")
         assertTrue("Home 必须记录同一个背景选择器", "sampledContent = {" in home && "ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f)" in home)
         val pageBackground = source("ui/home/DesktopWallpaper.kt")
@@ -550,7 +550,7 @@ class GlassModeWiringTest {
         assertTrue("每次重新启用录制都须等待新帧，不能重放旧 source", "remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }" in shell && "LaunchedEffect(pageBackdrop, recordEnabled)" in shell && Regex("""withFrameNanos\s*\{\s*\}""").findAll(shell).count() == 2)
         assertTrue("必须按Pager当前页面和新帧就绪状态登记 source", "val isCurrent = s == pagerState.currentPage" in shell && "LaunchedEffect(s, pageBackdrop, isCurrent, recordEnabled, sampleReady.value)" in shell && "if (isCurrent && recordEnabled && sampleReady.value) activeBackdrop.value = pageBackdrop" in shell)
         assertTrue("销毁页面必须释放 source", "if (activeBackdrop.value === pageBackdrop) activeBackdrop.value = null" in shell)
-        assertEquals("只有nav/search受透明录制闸门约束，普通模糊独立", 2, Regex("""activeBackdrop\.value\.takeIf\s*\{\s*motion\.glassIsTranslucent\s*&&\s*!recorderOff\s*\}""").findAll(shell).count())
+        assertEquals("只有nav/rail/search受透明录制闸门约束，普通模糊独立", 3, Regex("""combinedChromeBackdrop\.takeIf\s*\{\s*motion\.glassIsTranslucent\s*\}""").findAll(shell).count())
     }
 
     @Test

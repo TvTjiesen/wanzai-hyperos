@@ -13,6 +13,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.snapshotFlow
@@ -53,6 +55,7 @@ import com.muyao.wanzaihyperos.ui.design.glass.GlassTheme
 import com.muyao.wanzaihyperos.ui.design.glass.LocalBarMaterial
 import com.muyao.wanzaihyperos.ui.design.liquid.GlassNavBar
 import com.muyao.wanzaihyperos.ui.design.liquid.GlassNavItem
+import com.muyao.wanzaihyperos.ui.design.liquid.GlassNavRail
 import com.muyao.wanzaihyperos.ui.design.liquid.GlassTuning
 import com.muyao.wanzaihyperos.ui.design.liquid.IosTopBar
 import com.muyao.wanzaihyperos.ui.design.liquid.LocalLargeTitle
@@ -73,7 +76,6 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.trackBackdropPosition
-import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import com.muyao.wanzaihyperos.ui.design.liquid.GlasmioSearchButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.NonCancellable
@@ -174,6 +176,7 @@ fun WanzaiMainShell(
     val entryGate = remember { PageEntryGate() }
     val entryOwner by graph.accountRevision.collectAsState()
     val navHaptics = com.muyao.wanzaihyperos.ui.design.rememberHaptics()
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
 
     /**
      * 「外觀」子頁：殼內全屏覆蓋層，**不是新路由**。
@@ -330,14 +333,18 @@ fun WanzaiMainShell(
         val freezeShellUnderOverlay = baseOverlaysVisible ||
             (searchActive && com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == true)
         var luminanceSamplingEnabled by remember { mutableStateOf(!freezeShellUnderOverlay) }
-        LaunchedEffect(freezeShellUnderOverlay) {
-            if (freezeShellUnderOverlay) {
+        val chromeScrolling = chrome.scrolling
+        val samplingPaused = freezeShellUnderOverlay || chromeScrolling || pagerState.isScrollInProgress
+        LaunchedEffect(samplingPaused) {
+            if (samplingPaused) {
                 luminanceSamplingEnabled = false
             } else {
-                kotlinx.coroutines.delay(140L)
+                kotlinx.coroutines.delay(120L)
                 luminanceSamplingEnabled = true
             }
         }
+        val combinedChromeBackdrop = activeBackdrop.value.takeIf { !recorderOff }
+            ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) }
         val shellFreezeKey = Triple(section, UiPrefs.wallpaperRev, Triple(UiPrefs.glassMode, isDark, UiPrefs.containerStyle))
         val homeSnapshotLayer = rememberGraphicsLayer()
         val wallpaperReadyRev = HomePreviewSnapshotStore.wallpaperReadyRev.value
@@ -432,7 +439,7 @@ fun WanzaiMainShell(
                 HorizontalPager(
                     state = pagerState,
                     key = { MainSection.entries[it] },
-                    beyondViewportPageCount = 0,
+                    beyondViewportPageCount = 1,
                     userScrollEnabled = swipeEnabled && !crossAxis,
                     flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
                         state = pagerState,
@@ -442,7 +449,9 @@ fun WanzaiMainShell(
                         ) else androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
                     ),
                     overscrollEffect = null,
-                    modifier = Modifier.fillMaxSize().crossAxisPageSwipe(swipeEnabled && crossAxis, crossAxisStep),
+                    modifier = Modifier.fillMaxSize()
+                        .padding(start = if (windowLayout.useNavigationRail) 92.dp else 0.dp)
+                        .crossAxisPageSwipe(swipeEnabled && crossAxis, crossAxisStep),
                 ) { s ->
                 // 层与 page key 同寿命，不能让邻页共用录制对象。
                 val pageBackdrop = rememberLayerBackdrop()
@@ -476,7 +485,8 @@ fun WanzaiMainShell(
                 CompositionLocalProvider(
                     LocalPageActive provides (s == pagerState.settledPage && !pagerState.isScrollInProgress &&
                         (!overlaysVisible || returnFrameReady)),
-                    LocalPageVisible provides (s == pagerState.settledPage && (!overlaysVisible || returnFrameReady)),
+                    LocalPageVisible provides (s == pagerState.settledPage && !pagerState.isScrollInProgress &&
+                        (!overlaysVisible || returnFrameReady)),
                     LocalPageChrome provides pageChromes[s],
                     LocalLargeTitle provides MainSection.entries[s].label,
                 ) {
@@ -630,8 +640,7 @@ fun WanzaiMainShell(
                 chrome = chrome,
                 canGoBack = false,
                 onBack = {},
-                backdrop = activeBackdrop.value.takeIf { !recorderOff }
-                    ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) },
+                backdrop = combinedChromeBackdrop,
                 // 这一屏顶栏后面真正铺的色：首页是天空最上一站（浅色主题 × 夜航时它很暗），
                 // 其它页是页面渐变最上一站 —— 都**不是**主题令牌。
                 backdropColor = if (section == 0) {
@@ -658,9 +667,8 @@ fun WanzaiMainShell(
                     ) {
                     GlasmioSearchButton(
                         onClick = onOpenSearch,
-                        backdrop = activeBackdrop.value.takeIf { motion.glassIsTranslucent && !recorderOff }
-                            ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) }
-                            ?: LocalGlassBackdrop.current,
+                        backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent }
+                            ?: io.github.neoruaa.glasmio.glass.LocalGlassBackdrop.current,
                     )
                     }
                     // 「整理」不在顶栏：板 `.topbar` 只有标题与搜索钮，
@@ -668,11 +676,12 @@ fun WanzaiMainShell(
                     // 上一版按注释（写的是 `.topbar .meta .tidybtn`）把它放在顶栏，
                     // 真机截图与板面一比就露馅：板面顶栏根本没有这颗。
                 },
+                modifier = Modifier.padding(start = if (windowLayout.useNavigationRail) 92.dp else 0.dp),
             )
 
             // ── 固定底栏：Pager 的单实例兄弟节点 ──
             AnimatedVisibility(
-                visible = true,
+                visible = !windowLayout.useNavigationRail,
                 enter = (if (com.muyao.wanzaihyperos.ui.design.rememberMotion().canMove)
                         slideInVertically(
                             animationSpec = spring(dampingRatio = Motion.OVERLAY_IN_DAMPING, stiffness = Motion.OVERLAY_IN_STIFFNESS),
@@ -684,7 +693,9 @@ fun WanzaiMainShell(
                 ) + fadeOut(tween(140)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .then(if (windowLayout.formFactor == com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.FOLD_DUO)
+                        Modifier.widthIn(max = windowLayout.dockMaxWidthDp) else Modifier),
             ) {
                 GlassNavBar(
                     items = barItems,
@@ -696,8 +707,7 @@ fun WanzaiMainShell(
                         consumedRequestRevision = uiState.tabRequestRevision
                         selectPage(idx)
                     },
-                    backdrop = activeBackdrop.value.takeIf { motion.glassIsTranslucent && !recorderOff }
-                        ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) },
+                    backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
                     pagerBridgeProgress = {
                         // Only bridge magnetically during manual user horizontal drags across the 4<->5 split gap,
                         // never during programmatic tab taps (prevents double-bounce on tap).
@@ -708,6 +718,21 @@ fun WanzaiMainShell(
                             (1f - kotlin.math.abs((pos - (splitEdge - 0.5f)) * 2f)).coerceIn(0f, 1f)
                         } else 0f
                     },
+                )
+            }
+            if (windowLayout.useNavigationRail) {
+                GlassNavRail(
+                    items = barItems,
+                    selected = requestedPage ?: section,
+                    onSelect = { idx ->
+                        if (idx != (requestedPage ?: pagerState.settledPage)) navHaptics.tick()
+                        committedPage = idx
+                        uiState.selectedTab = idx
+                        consumedRequestRevision = uiState.tabRequestRevision
+                        selectPage(idx)
+                    },
+                    backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
                 )
             }
             }

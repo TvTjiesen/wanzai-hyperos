@@ -28,6 +28,7 @@ import com.muyao.wanzaihyperos.ui.main.pages.redesign.notifyFreshnessLabel
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -117,6 +118,7 @@ fun NotifySectionPage(
     listPositions: MutableMap<String, Pair<Int, Int>> = remember { mutableMapOf() },
     morphState: HomeMorphState? = null,
 ) {
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
     val newsState by graph.news.news.collectAsVisibleStateWithLifecycle()
     val broadcastState by graph.broadcasts.state.collectAsVisibleStateWithLifecycle()
     val broadcastDetail by graph.broadcasts.detail.collectAsVisibleStateWithLifecycle()
@@ -445,9 +447,11 @@ fun NotifySectionPage(
         // 中文界面里冒出一句英文。顺序是 下拉 / 松开 / 正在刷 / 刷完了。
         refreshTexts = listOf(AppI18n.s(R.string.i18n_main_0161), AppI18n.s(R.string.i18n_main_0162), AppI18n.s(R.string.i18n_main_0163), AppI18n.s(R.string.i18n_main_0164)),
     ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = pilot.listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth()
+                .then(if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) Modifier.widthIn(max = windowLayout.contentMaxWidthDp) else Modifier),
             contentPadding = PaddingValues(
                 start = Dims.screenH,
                 end = Dims.screenH,
@@ -1010,6 +1014,7 @@ fun NotifySectionPage(
                 item(key = "news-await-group") { StatusHint(AppI18n.s(R.string.i18n_main_0279)) }
             }
             }
+        }
         }
     }
 

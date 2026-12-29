@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -249,6 +250,8 @@ fun HomeSectionPage(
     allowStatusBarIcons: Boolean = true,
 ) {
     val previewOnly = layoutEditing != null
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val bentoSideBySide = windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT && windowLayout.widthDp >= 600.dp
     val statusTipScene = remember(previewOnly) { if (previewOnly) null else MotionSceneController() }
     val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
@@ -665,6 +668,14 @@ fun HomeSectionPage(
         // 下拉刷新：四份数据各发一发，谁失败都不影响其他（runCatching 各自兜住）。
         // contentPadding 只挪下拉指示器，不给内容加 padding —— 内容 inset 仍由 LazyColumn 自己消费。
         val homeContent: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) {
+                    Modifier.fillMaxSize().widthIn(max = windowLayout.contentMaxWidthDp)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().then(editorGestures),
@@ -779,15 +790,32 @@ fun HomeSectionPage(
                         }
                         "todos" -> if (previewOnly || ("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) item(key = "todos") {
                             HomeLayoutEditableBlock("todos", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
-                                    TodoSummaryCard(state = todoState,
-                                        fetching = todoState is ListState.FirstLoad && inFlight > 0,
-                                        onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
-                                    )
+                                if (bentoSideBySide && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(windowLayout.paneGapDp)) {
+                                        HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                            TodoSummaryCard(state = todoState,
+                                                fetching = todoState is ListState.FirstLoad && inFlight > 0,
+                                                onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
+                                            )
+                                        }
+                                        HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                            RollcallSection(open = openRollcall,
+                                                onOpen = { if (!previewOnly) { morphState?.prepare("rollcall"); onOpenRollcall() } },
+                                                narrow = false,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                        TodoSummaryCard(state = todoState,
+                                            fetching = todoState is ListState.FirstLoad && inFlight > 0,
+                                            onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
+                                        )
+                                    }
                                 }
                             }
                         }
-                        "rollcall" -> if (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections)) item(key = "rollcall") {
+                        "rollcall" -> if ((!bentoSideBySide || !("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) item(key = "rollcall") {
                             HomeLayoutEditableBlock("rollcall", layoutEditing, listState) {
                                 HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RollcallSection(open = openRollcall,
@@ -819,6 +847,8 @@ fun HomeSectionPage(
                     }
                 }
                 item(key = "tail") { Spacer(Modifier.height(8.dp)) }
+            }
+            }
             }
         }
         if (previewOnly) {

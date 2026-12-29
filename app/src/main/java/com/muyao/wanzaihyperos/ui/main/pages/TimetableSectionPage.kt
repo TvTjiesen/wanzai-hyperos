@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -161,6 +162,7 @@ fun TimetableSectionPage(
     modifier: Modifier = Modifier,
     morphState: HomeMorphState? = null,
 ) {
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
     val colors = MiuixTheme.colorScheme
     val jwState by graph.jwTimetable.state.collectAsVisibleStateWithLifecycle()
 
@@ -303,9 +305,11 @@ fun TimetableSectionPage(
         JwHiddenEngine(graph.jwEngine, visible = pageVisible)
     }
 
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxWidth()
+            .then(if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) Modifier.widthIn(max = windowLayout.contentMaxWidthDp) else Modifier),
         contentPadding = PaddingValues(
             start = Dims.screenH,
             end = Dims.screenH,
@@ -755,6 +759,7 @@ fun TimetableSectionPage(
             }
 
         }
+    }
     }
     // 節次時間就地编辑：**存一次就落盘**（PeriodTimeEditor 每改一格就 save），
     // 所以这里不需要「保存」钮，也不会有「改了但忘了存」那种状态。

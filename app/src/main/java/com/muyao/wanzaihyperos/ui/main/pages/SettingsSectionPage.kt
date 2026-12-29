@@ -163,6 +163,7 @@ fun SettingsSectionPage(
     refreshKey: Int = 0,
     morphState: HomeMorphState? = null,
 ) {
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
     val colors = MiuixTheme.colorScheme
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
     val context = LocalContext.current
@@ -188,7 +189,9 @@ fun SettingsSectionPage(
     val entrance = com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance(pilot.listState)
     val ballState = AiBallStates.ofAccounts(accountSources, fetching = ballFacts.loading)
     val ballWork = AiBallWork(ballFacts.phase, ballFacts.resultRevision, ballFacts.errorRevision)
-    LazyColumn(state = pilot.listState, modifier = modifier.fillMaxSize(),
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(state = pilot.listState, modifier = modifier.fillMaxWidth()
+        .then(if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) Modifier.widthIn(max = windowLayout.contentMaxWidthDp) else Modifier),
         contentPadding = PaddingValues(start = Dims.screenH, end = Dims.screenH,
             bottom = pageBottomInsetDp(LocalNavBarVisible.current)),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -311,6 +314,7 @@ fun SettingsSectionPage(
                 }
             }
         }
+    }
     }
 }
 

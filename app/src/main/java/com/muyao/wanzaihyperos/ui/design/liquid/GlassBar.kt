@@ -76,15 +76,7 @@ fun GlassNavBar(
     val density = LocalDensity.current
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val inset = systemInset ?: WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val tabs = items.mapIndexed { index, item ->
-        GlasmioTabItem(
-            key = index,
-            label = item.label,
-            symbol = SfSymbol.House,
-            icon = ImageVector.vectorResource(item.iconRes),
-            badge = item.badge.coerceAtLeast(0),
-        )
-    }
+    val tabs = rememberGlassNavTabs(items)
     val appearance = LocalGlassAppearance.current
     val effectiveReduceTransparency = appearance.reduceTransparency || !custom.bottomBarGlass
     val clampedSelected = if (items.isEmpty()) -1 else selected.coerceIn(items.indices)
@@ -102,9 +94,13 @@ fun GlassNavBar(
         derivedStateOf { pagerBridgeProgress().coerceIn(0f, 1f) }
     }
     // Only engage native Glasmio magnetic liquid contact during actual drag/swipe approach across the split gap.
-    val rawProximity = if (motion.canMove) {
-        maxOf(barPullBridge, orbPullBridge, pagerBridge).coerceIn(0f, 1f)
-    } else 0f
+    val rawProximity by remember(motion.canMove) {
+        derivedStateOf {
+            if (motion.canMove) {
+                maxOf(barPullBridge, orbPullBridge, pagerBridge).coerceIn(0f, 1f)
+            } else 0f
+        }
+    }
     val smoothProximityState = animateFloatAsState(
         targetValue = rawProximity,
         animationSpec = spring(
@@ -211,7 +207,7 @@ fun GlassNavBar(
                     },
                 ) {
                     androidx.compose.foundation.Image(
-                        imageVector = ImageVector.vectorResource(detachedItem.iconRes),
+                        imageVector = tabs.last().icon ?: ImageVector.vectorResource(detachedItem.iconRes),
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
@@ -242,6 +238,22 @@ fun GlassNavBar(
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
                 content = barContent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberGlassNavTabs(items: List<GlassNavItem>): List<GlasmioTabItem<Int>> {
+    val icons = items.map { item -> ImageVector.vectorResource(item.iconRes) }
+    return remember(items, icons) {
+        items.mapIndexed { index, item ->
+            GlasmioTabItem(
+                key = index,
+                label = item.label,
+                symbol = SfSymbol.House,
+                icon = icons[index],
+                badge = item.badge.coerceAtLeast(0),
             )
         }
     }

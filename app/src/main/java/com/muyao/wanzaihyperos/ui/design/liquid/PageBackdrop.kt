@@ -13,6 +13,11 @@ import androidx.compose.ui.graphics.Color
 import io.github.neoruaa.glasmio.glass.render.backdrops.isLiveBackdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import java.lang.reflect.Method
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
+
+private val layerCoordinatesGetterCache = ConcurrentHashMap<Class<*>, Optional<Method>>()
 
 /**
  * 页面内容自己的采样层：由"当前这一页"创建，进场时贴给栏类读。
@@ -108,7 +113,9 @@ private fun backdropHasCoordinates(backdrop: Any?): Boolean {
     if (backdrop == null) return false
     if (backdrop is io.github.neoruaa.glasmio.glass.render.Backdrop) return backdrop.isLiveBackdrop
     return runCatching {
-        val m = backdrop.javaClass.methods.firstOrNull { it.name.startsWith("getLayerCoordinates") }
+        val m = layerCoordinatesGetterCache.computeIfAbsent(backdrop.javaClass) { type ->
+            Optional.ofNullable(type.methods.firstOrNull { it.name.startsWith("getLayerCoordinates") })
+        }.orElse(null)
             ?: return false
         m.invoke(backdrop) != null
     }.getOrDefault(false)

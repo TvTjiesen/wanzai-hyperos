@@ -11,7 +11,7 @@ class SectionPagerWiringTest {
         val shell = source("WanzaiMainShell")
         assertEquals(1, Regex("\\bHorizontalPager\\(").findAll(shell).count())
         assertTrue(shell.contains("key = { MainSection.entries[it] }"))
-        assertTrue(shell.contains("beyondViewportPageCount = 0"))
+        assertTrue(shell.contains("beyondViewportPageCount = 1"))
         assertTrue(shell.contains("val swipeEnabled = !overlaysVisible && customization.swipePages"))
         assertTrue(shell.contains("userScrollEnabled = swipeEnabled && !crossAxis"))
         for (old in listOf("AnimatedContent(", "swipePx", "swipeGen", "navDir", ".swipeToSwitchSection(", "delay(280)", "translationX =")) {

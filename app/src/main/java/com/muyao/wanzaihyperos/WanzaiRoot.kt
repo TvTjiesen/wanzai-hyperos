@@ -669,6 +669,7 @@ fun WanzaiApp(
             com.muyao.wanzaihyperos.nav.LocalMorphNavTracker provides morphNavTracker,
             com.muyao.wanzaihyperos.ui.design.ai.LocalAiBallStatusTipHost provides if (globalBallLiquidEnabled) globalBallTipHost else null,
         ) {
+            com.muyao.wanzaihyperos.ui.design.ProvideWanzaiWindowLayout {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.Box(
                 Modifier
@@ -1655,6 +1656,7 @@ fun WanzaiApp(
             }
         }
     }
+}
 }
 
 @Composable
