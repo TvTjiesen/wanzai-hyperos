@@ -578,12 +578,7 @@ fun HomeSectionPage(
         reuseContent = true,
         sampledContent = {
             com.muyao.wanzaihyperos.ui.home.ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f)
-            val rawSkyBaseHeight = homeDepthCanvasHeight(depthCardTop, depthCardHeight, preset == SkyPreset.ALBUM && wallpaper != null).dp
-            val skyBaseHeight = if (windowLayout.isDualPane && preset == SkyPreset.ALBUM && wallpaper != null) {
-                maxOf(rawSkyBaseHeight, 440.dp)
-            } else {
-                rawSkyBaseHeight
-            }
+            val skyBaseHeight = homeDepthCanvasHeight(depthCardTop, depthCardHeight, preset == SkyPreset.ALBUM && wallpaper != null).dp
             val pullExtra = with(LocalDensity.current) {
                 (pullState.dragOffset * PULL_SKY_GAIN).toDp()
             }.coerceIn(0.dp, PULL_SKY_MAX_EXTRA)
@@ -612,12 +607,30 @@ fun HomeSectionPage(
             // 注意只撤「天光这一层」，球、大日期、焦点卡一个都不动 —— 那是他要的上半屏。
             val showSky = LocalContainerStyle.current == ContainerStyle.Designed && !desktop
             if (showSky) {
-                Box(Modifier.fillMaxWidth().height(skyBaseHeight + pullExtra).graphicsLayer()) {
+                val skyWidthModifier = if (windowLayout.isDualPane && windowLayout.primaryPanePx.width > 0) {
+                    val primaryWidthDp = with(LocalDensity.current) { windowLayout.primaryPanePx.width.toDp() }
+                    Modifier.width(primaryWidthDp + 24.dp)
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                Box(skyWidthModifier.height(skyBaseHeight + pullExtra).graphicsLayer()) {
                     drawSky(Modifier.fillMaxSize())
                     if (skyBlur > 0.dp) {
                         drawSky(Modifier.fillMaxSize().blur(skyBlur, BlurredEdgeTreatment.Unbounded))
                     }
-
+                    if (windowLayout.isDualPane) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        0.72f to Color.Transparent,
+                                        1f to colors.background,
+                                    ),
+                                ),
+                        )
+                    }
                 }
             }
         },
@@ -734,7 +747,6 @@ fun HomeSectionPage(
                                         statusTipScene = statusTipScene,
                                         ballStatusTipHost = if (liquidStatusPanel) ballStatusHost else null,
                                         morphState = if (previewOnly) null else morphState,
-                                        ballOnEnd = windowLayout.useNavigationRail,
                                         taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
                                         onBallMotionActive = { ballDragMotion = it },
                                         onCardGeometry = { top, height ->
@@ -759,7 +771,6 @@ fun HomeSectionPage(
                                                     openRollcall = openRollcall, onClick = if (previewOnly) ({}) else onOpenTimetable,
                                                     onOpenRollcall = if (previewOnly) ({}) else onOpenRollcall,
                                                     statusText = status, ballState = ballState,
-                                                    ballOnEnd = windowLayout.useNavigationRail,
                                                     taskFactText = AiBallStates.homeFactText(ballState, todoFacts, rollcallFacts),
                                                     morphState = if (previewOnly) null else morphState,
                                                 )

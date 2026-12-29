@@ -85,6 +85,7 @@ fun AiBallFeedbackRow(
     onRowSizeChanged: ((IntSize) -> Unit)? = null,
     maxWidth: Dp = Dp.Unspecified,
     stackToast: Boolean = false,
+    ballOnEnd: Boolean = false,
     ball: @Composable () -> Unit,
 ) {
     val feedback = LocalAppFeedback.current.takeIf { LocalPageActive.current }
@@ -118,8 +119,16 @@ fun AiBallFeedbackRow(
         val width = if (stacked) maxOf(ballPlaceable.width, toast.width) else ballPlaceable.width + toast.width
         val height = if (stacked) ballPlaceable.height + toast.height else maxOf(ballPlaceable.height, toast.height)
         layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
-            ballPlaceable.placeRelative(0, if (stacked) 0 else (height - ballPlaceable.height) / 2)
-            toast.placeRelative(if (stacked) 0 else ballPlaceable.width, if (stacked) ballPlaceable.height else (height - toast.height) / 2)
+            if (stacked) {
+                ballPlaceable.placeRelative(if (ballOnEnd) width - ballPlaceable.width else 0, 0)
+                toast.placeRelative(if (ballOnEnd) width - toast.width else 0, ballPlaceable.height)
+            } else if (ballOnEnd) {
+                toast.placeRelative(0, (height - toast.height) / 2)
+                ballPlaceable.placeRelative(toast.width, (height - ballPlaceable.height) / 2)
+            } else {
+                ballPlaceable.placeRelative(0, (height - ballPlaceable.height) / 2)
+                toast.placeRelative(ballPlaceable.width, (height - toast.height) / 2)
+            }
         }
     }
 }

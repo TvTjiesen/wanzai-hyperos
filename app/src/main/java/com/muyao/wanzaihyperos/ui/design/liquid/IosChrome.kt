@@ -466,6 +466,7 @@ fun LargeTitle(
     val threeLine = kicker.isNotEmpty() || subtitle.isNotEmpty()
     val onBackground = MiuixTheme.colorScheme.onBackground
     val quiet = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val ballOnEnd = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current.useNavigationRail
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -482,7 +483,7 @@ fun LargeTitle(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leading != null) {
+            if (leading != null && !ballOnEnd) {
                 com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(maxWidth = 192.dp, ball = leading)
                 Spacer(Modifier.width(if (threeLine) HeroBallGap else LargeTitleLeadingGap))
             }
@@ -537,6 +538,10 @@ fun LargeTitle(
                         )
                     }
                 }
+            }
+            if (leading != null && ballOnEnd) {
+                Spacer(Modifier.width(if (threeLine) HeroBallGap else LargeTitleLeadingGap))
+                com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(maxWidth = 192.dp, ballOnEnd = true, ball = leading)
             }
         }
         if (threeLine && divider) {

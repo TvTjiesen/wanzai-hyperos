@@ -71,6 +71,7 @@ fun SettingsConnectionCard(
 ) {
     val colors = GlasmioTheme.colors
     val density = LocalDensity.current
+    val ballOnEnd = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current.useNavigationRail
     val ballBox = 72.dp
     var feedbackSize by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -86,7 +87,13 @@ fun SettingsConnectionCard(
                         .heightIn(min = 116.dp).padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(start = 76.dp), verticalAlignment = Alignment.Top) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(
+                            start = if (ballOnEnd) 0.dp else 76.dp,
+                            end = if (ballOnEnd) 76.dp else 0.dp,
+                        ),
+                        verticalAlignment = Alignment.Top,
+                    ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(AppI18n.s(R.string.i18n_main_0002), style = IosTypography.title2, color = colors.content)
                             Text(configuration.countText(), style = IosTypography.subheadline.merge(TextStyle(fontFeatureSettings = Type.tabular)), color = colors.accent)
@@ -98,9 +105,13 @@ fun SettingsConnectionCard(
             }
         }
         com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(
-            modifier = Modifier.padding(start = 12.dp).onSizeChanged { feedbackSize = it },
+            modifier = Modifier
+                .align(if (ballOnEnd) Alignment.TopEnd else Alignment.TopStart)
+                .padding(start = if (ballOnEnd) 0.dp else 12.dp, end = if (ballOnEnd) 12.dp else 0.dp)
+                .onSizeChanged { feedbackSize = it },
             maxWidth = feedbackWidth,
             stackToast = true,
+            ballOnEnd = ballOnEnd,
             ball = { Box(Modifier.size(ballBox), contentAlignment = Alignment.Center) { leading() } },
         )
     }

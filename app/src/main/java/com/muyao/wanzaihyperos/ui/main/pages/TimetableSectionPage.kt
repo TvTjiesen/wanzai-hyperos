@@ -311,6 +311,226 @@ fun TimetableSectionPage(
     } else {
         contentInsets.primary.end
     }
+    val dualPaneReady = windowLayout.isDualPane && jwState is ListState.Content && stripTargetWeek != null && stripSlots.isNotEmpty()
+    val secondaryListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    if (dualPaneReady) {
+        val targetWeek = stripTargetWeek!!
+        val slots = stripSlots
+        val columns = com.muyao.wanzaihyperos.data.schedule.WeekLayout.columns(slots)
+        val courseCount = com.muyao.wanzaihyperos.data.schedule.WeekLayout.courseCount(slots)
+        val periodCount = slots.sumOf { (it.periodEnd - it.periodStart + 1).coerceAtLeast(1) }
+        val source = com.muyao.wanzaihyperos.data.tronclass.ScheduleSource.JIAOWU
+        val today = LocalDate.now()
+        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong()).plusWeeks(weekOffset.toLong())
+        val selectedDate = monday.plusDays((selectedDay - 1).toLong())
+        val daySlots = slots.filter { it.dayOfWeek == selectedDay }.sortedBy { it.periodStart }
+        val dayCourses = daySlots.map { if (it.courseId != 0) "id:${it.courseId}" else "name:${it.courseName}" }.distinct().size
+        val isToday = weekOffset == 0 && selectedDay == today.dayOfWeek.value
+        com.muyao.wanzaihyperos.ui.design.AdaptiveTwoPane(
+            modifier = Modifier.fillMaxSize(),
+            layout = windowLayout,
+            primary = {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Dims.screenH + contentInsets.primary.start,
+                        end = Dims.screenH + contentInsets.primary.end,
+                        bottom = pageBottomInsetDp(barVisible) + 12.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dims.cardGap),
+                ) {
+                    item(key = "dual-header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { if (it.height > 0) pilot.titleHeightPx = it.height.toFloat() }
+                                .padding(top = statusBarTopPadding() + 4.dp, bottom = 6.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = AppI18n.f(R.string.i18n_data_sched_0018, targetWeek),
+                                    style = TextStyle(fontFeatureSettings = Type.tabular),
+                                    fontSize = Type.body,
+                                    fontWeight = Type.weightTitle,
+                                    letterSpacing = (-0.02).em,
+                                    color = colors.onBackground,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .scheduleNoticeClick(onClickLabel = AppI18n.s(R.string.i18n_main_0380)) {
+                                            showWeekCalibration = true
+                                        }
+                                        .padding(vertical = 8.dp),
+                                )
+                                WeekNavButton("‹", desc = AppI18n.s(R.string.i18n_main_0381), backwards = true) { weekOffset -= 1 }
+                                Text(
+                                    text = AppI18n.s(R.string.i18n_main_0382),
+                                    fontSize = Type.caption,
+                                    fontWeight = Type.weightBody,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .scheduleNoticeClick(onClickLabel = AppI18n.s(R.string.i18n_main_0382)) {
+                                            weekOffset = 0
+                                            selectedDay = LocalDate.now().dayOfWeek.value
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                )
+                                WeekNavButton("›", desc = AppI18n.s(R.string.i18n_main_0383)) { weekOffset += 1 }
+                            }
+                            com.muyao.wanzaihyperos.ui.design.InlineRefreshToast()
+                        }
+                    }
+                    item(key = "dual-week-strip") {
+                        WeekDateStrip(
+                            monday = monday,
+                            selected = selectedDay,
+                            today = if (weekOffset == 0) today.dayOfWeek.value else 0,
+                            dotsFor = { day -> slots.count { it.dayOfWeek == day }.coerceAtMost(3) },
+                            onSelect = { day -> selectedDay = day },
+                        )
+                    }
+                    item(key = "dual-day-heading") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = DAY_WEEK[selectedDay - 1],
+                                fontSize = Type.title,
+                                fontWeight = Type.weightTitle,
+                                color = colors.onBackground,
+                            )
+                            Text(
+                                text = buildString {
+                                    append(AppI18n.f(R.string.i18n_main_0169, selectedDate.monthValue, selectedDate.dayOfMonth))
+                                    if (daySlots.isNotEmpty()) append(AppI18n.f(R.string.i18n_main_0387, dayCourses))
+                                },
+                                style = TextStyle(fontFeatureSettings = Type.tabular),
+                                fontSize = Type.caption,
+                                color = colors.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                    item(key = "dual-day-agenda") {
+                        if (daySlots.isEmpty()) {
+                            TimetableEmpty(AppI18n.f(R.string.i18n_main_0398, DAY_WEEK[selectedDay - 1]))
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                daySlots.forEachIndexed { idx, slot ->
+                                    if (idx > 0) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(1.dp)
+                                                .background(colors.onBackground.copy(alpha = 0.07f)),
+                                        )
+                                    }
+                                    CourseCell(
+                                        slot = slot,
+                                        isToday = isToday,
+                                        onOpen = { s, r ->
+                                            picked = s
+                                            pickedAnchor = r
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "dual-footer") {
+                        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = termLabel,
+                                style = TextStyle(fontFeatureSettings = Type.tabular),
+                                fontSize = Type.micro,
+                                color = colors.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                            )
+                            FreshnessLine(jwState, now = System.currentTimeMillis(), onOpenJw = onOpenJw) {
+                                graph.fetch { graph.jwTimetable.refresh() }
+                            }
+                        }
+                    }
+                }
+            },
+            secondary = {
+                LazyColumn(
+                    state = secondaryListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Dims.screenH + (contentInsets.secondary?.start ?: 0.dp),
+                        end = Dims.screenH + (contentInsets.secondary?.end ?: 0.dp),
+                        top = statusBarTopPadding() + 8.dp,
+                        bottom = pageBottomInsetDp(barVisible) + 12.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "dual-board-head") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = buildString {
+                                    append(if (weekOffset == 0) AppI18n.s(R.string.i18n_main_0384) else AppI18n.f(R.string.i18n_data_sched_0018, targetWeek))
+                                    append(" · ")
+                                    append(AppI18n.f(R.string.i18n_main_0169, monday.monthValue, monday.dayOfMonth))
+                                    val sun = monday.plusDays(6)
+                                    append(" – ")
+                                    if (sun.monthValue != monday.monthValue) append(AppI18n.f(R.string.i18n_main_0385, sun.monthValue))
+                                    append(AppI18n.f(R.string.i18n_main_0386, sun.dayOfMonth))
+                                },
+                                style = TextStyle(fontFeatureSettings = Type.tabular),
+                                fontSize = Type.summary,
+                                fontWeight = Type.weightTitle,
+                                color = colors.onBackground,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = AppI18n.f(R.string.i18n_main_0399, periodCount, courseCount),
+                                style = TextStyle(fontFeatureSettings = Type.tabular),
+                                fontSize = Type.caption,
+                                color = colors.onSurfaceVariantSummary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    item(key = "dual-week-board") {
+                        WeekBoard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { co ->
+                                    val y = co.positionInRoot().y
+                                    if (kotlin.math.abs(y - boardTopPx) > 0.5f) boardTopPx = y
+                                },
+                            boardHeightPx = if (pageHeightPx > 0f && boardTopPx > 0f) {
+                                val reserve = with(LocalDensity.current) { 24.dp.toPx() }
+                                (pageHeightPx - boardTopPx - reserve).coerceAtLeast(0f)
+                            } else {
+                                0f
+                            },
+                            columns = columns,
+                            today = if (weekOffset == 0) today.dayOfWeek.value else 0,
+                            week = targetWeek,
+                            courseCount = courseCount,
+                            source = source,
+                            dayDate = { dow -> monday.plusDays((dow - 1).toLong()).dayOfMonth },
+                            onPickDay = { dow -> selectedDay = dow },
+                            onPick = { s, b ->
+                                picked = s
+                                pickedAnchor = b
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    } else {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
         state = listState,
@@ -767,6 +987,7 @@ fun TimetableSectionPage(
             }
 
         }
+    }
     }
     }
     // 節次時間就地编辑：**存一次就落盘**（PeriodTimeEditor 每改一格就 save），

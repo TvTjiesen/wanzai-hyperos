@@ -63,7 +63,7 @@ class SettingsPlanTest {
         val card = overview.substringAfter("fun SettingsConnectionCard").substringBefore("internal data class")
         assertTrue(card.contains("val ballBox = 72.dp"))
         assertTrue(card.contains("feedbackSize.height.toDp() + 8.dp"))
-        assertTrue(card.contains("modifier = Modifier.padding(start = 12.dp).onSizeChanged") && card.contains("Box(Modifier.size(ballBox)"))
+        assertTrue(card.contains("onSizeChanged { feedbackSize = it }") && card.contains("Box(Modifier.size(ballBox)"))
         assertTrue(card.contains("maxWidth = feedbackWidth") && card.contains("feedbackSize.height.toDp() + 8.dp"))
         assertTrue(card.contains("Box(Modifier.fillMaxWidth().padding(top = cardTop))"))
         assertTrue(card.indexOf("{ leading() }") > card.indexOf("configuration.boundaryText()"))
@@ -71,7 +71,7 @@ class SettingsPlanTest {
         assertFalse(card.contains("offset("))
         assertFalse(card.contains("clip("))
         assertFalse(card.contains("LiquidGlass"))
-        assertTrue(card.contains("padding(start = 76.dp)"))
+        assertTrue(card.contains("76.dp"))
     }
 
     @Test fun connectionPagesShareConfigurationSemanticsAndReadSnapshotsOnIo() {

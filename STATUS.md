@@ -5,6 +5,13 @@
 
 ---
 
+- **v1.0.16 正式版更新（2026-12-30，Release `33789FA7...`，`com.muyao.wanzaihyperos` `versionCode=19`）**：
+  - **本轮真机反馈精修（折叠屏内/外屏）**：
+    1. **首页 AI 状态球回左 + 其余页面小球右置**：[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 还原首页主角小球至左上角（`TopStart`）；[IosChrome.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/IosChrome.kt) `LargeTitle`、[RefreshStatusCapsule.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/RefreshStatusCapsule.kt) `AiBallFeedbackRow`（支持 `ballOnEnd` 向左展开气泡）与 [SettingsOverview.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/redesign/SettingsOverview.kt) `SettingsConnectionCard` 在折叠屏侧栏形态下将「消息 / 应用 / 设置」三页小球统一移至右侧，贴合右手操作。
+    2. **展开内屏首页壁纸仅铺左栏**：[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 双栏展开态将 `HomeSky` 宽度收敛至左栏（`primaryPanePx.width + 24.dp`）并对右缘做平滑背景渐隐过渡；[HomeSky.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/home/HomeSky.kt) `drawCoverBitmap` 恢复纯净单层等比铺图，彻底杜绝宽屏拉伸。
+    3. **展开内屏课表重构为真双栏**：[TimetableSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/TimetableSectionPage.kt) 在 `windowLayout.isDualPane` 且有课时接入 `AdaptiveTwoPane`——左栏承载「第 N 周 + 手机比例七天条 + 选中日日程列表 + 新鲜度」，右栏承载「本周概览 + 满高 `WeekBoard` 整周课表网格」，消除宽屏巨型横向拉伸并避开右侧导航栏；同步更新 [SettingsPlanTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/main/pages/SettingsPlanTest.kt) 并保持 `TnumOnChangingNumbersTest` 全绿。
+  - **宿主验证与正式包校验（已验证事实）**：`:app:testDebugUnitTest` **`1788 tests / 0 failures / 0 errors / 12 skipped`**；`:app:assembleRelease` + `lintVitalRelease` + `minifyReleaseWithR8` 全绿；正式包 `app/build/outputs/apk/release/app-release.apk`（`com.muyao.wanzaihyperos`，`versionName=1.0.16`，`versionCode=19`，`57,148,897 B`，SHA-256 `33789FA7EACA97F6BCD2E8DE5D03F04C2332F66C6B0813F726445FCAF19ED4E3`），`apksigner verify` v2 签名通过并已覆盖安装至小米 18 Fold。
+
 - **v1.0.15 正式版更新（2026-12-30，Release `8FF473A9...`，`com.muyao.wanzaihyperos` `versionCode=18`）**：
   - **本轮真机实测与折叠屏精修（目标小米 18 Fold 内外屏）**：
     1. **右侧 Glasmio 原生液态玻璃侧栏**：[GlassNavRail.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassNavRail.kt) 全面接入 Glasmio 原生 `navigationGlassBackground` + `rememberNavigationInnerShadows` + `DampedDragAnimation(NativeControlLensStyle.TabBarIndicator)` + `InteractiveHighlight` + 隐藏 `tabsBackdrop`（1.16× 放大折射水滴透镜），彻底移除乳白塑料感；[AdaptiveLayout.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/AdaptiveLayout.kt) 与 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 将折叠屏内屏与外屏（Passport）导航栏统一锚定至屏幕右侧（`NavigationPlacement.FLOATING_END`），并将平坦态水平折痕保持单栏不误触发 Tabletop。
