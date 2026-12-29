@@ -164,15 +164,12 @@ fun WanzaiMainShell(
     modifier: Modifier = Modifier,
 ) {
     val maxIdx = MainSection.entries.size - 1
-    val pagerState = rememberPagerState(initialPage = uiState.selectedTab.coerceIn(0, maxIdx)) { MainSection.entries.size }
-    val section = pagerState.currentPage
+    val initialSection = MainSection.entries[uiState.selectedTab.coerceIn(0, maxIdx)]
+    val pagerState = rememberPagerState(initialPage = initialSection.ordinal) { MainSection.entries.size }
     val selectionScope = rememberCoroutineScope()
-    var selectionJob by remember { mutableStateOf<Job?>(null) }
-    var selectionGeneration by remember { mutableIntStateOf(0) }
-    var requestedPage by remember { mutableStateOf<Int?>(null) }
-    var committedPage by remember { mutableIntStateOf(uiState.selectedTab.coerceIn(0, maxIdx)) }
-    var consumedRequestRevision by remember { mutableStateOf(uiState.tabRequestRevision) }
-    var notifiedPage by remember { mutableIntStateOf(uiState.selectedTab.coerceIn(0, maxIdx)) }
+    var navState by remember { mutableStateOf(SectionNavigationState(settled = initialSection)) }
+    var programmaticJob by remember { mutableStateOf<Job?>(null) }
+    var lastObservedExternalRev by remember { mutableStateOf(uiState.tabRequestRevision) }
     val entryGate = remember { PageEntryGate() }
     val entryOwner by graph.accountRevision.collectAsState()
     val navHaptics = com.muyao.wanzaihyperos.ui.design.rememberHaptics()
@@ -236,57 +233,87 @@ fun WanzaiMainShell(
     val desktopWallpaper = UiPrefs.themeCustomization.useSystemWallpaper
     val pageBaseBackdrop = rememberCanvasBackdrop { if (!desktopWallpaper) drawRect(pageBrush) }
 
-    fun selectPage(target: Int) {
-        val page = target.coerceIn(0, maxIdx)
-        val generation = ++selectionGeneration
-        requestedPage = page
-        selectionJob?.cancel()
-        selectionJob = selectionScope.launch {
-            try {
-                if (motion.canMove) {
-                    // Keep every tab change on one cancellable motion path. A fast tap from a
-                    // non-adjacent tab must not fall through to an instant jump/flash.
-                    pagerState.animateScrollToPage(page, animationSpec = spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 420f))
-                } else {
-                    pagerState.scrollToPage(page)
-                }
-            } finally {
-                withContext(NonCancellable) {
-                    if (generation == selectionGeneration) {
-                        requestedPage = null
+    fun dispatchNavigation(event: SectionNavigationEvent) {
+        val transition = reduceSectionNavigation(navState, event)
+        navState = transition.state
+        transition.committedChange?.let { committed ->
+            if (uiState.publishSettledTab(committed.ordinal, lastObservedExternalRev)) {
+                onOpenSection(committed)
+            } else {
+                onOpenSection(committed)
+            }
+        }
+        val req = transition.startProgrammatic
+        if (req != null) {
+            programmaticJob?.cancel()
+            programmaticJob = selectionScope.launch {
+                try {
+                    if (motion.canMove) {
+                        val distance = kotlin.math.abs(pagerState.currentPage - req.target.ordinal)
+                        if (distance > 1) {
+                            pagerState.scrollToPage(req.target.ordinal)
+                        } else {
+                            pagerState.animateScrollToPage(
+                                req.target.ordinal,
+                                animationSpec = spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                    stiffness = 420f,
+                                ),
+                            )
+                        }
+                    } else {
+                        pagerState.scrollToPage(req.target.ordinal)
+                    }
+                    withContext(NonCancellable) {
+                        val landed = MainSection.entries[pagerState.settledPage.coerceIn(0, maxIdx)]
+                        dispatchNavigation(SectionNavigationEvent.ProgrammaticSettled(req.id, landed))
+                    }
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                    withContext(NonCancellable) {
+                        dispatchNavigation(SectionNavigationEvent.ProgrammaticCancelled(req.id))
                     }
                 }
             }
         }
     }
-    DisposableEffect(Unit) { onDispose { selectionJob?.cancel() } }
-    LaunchedEffect(uiState, pagerState, motion.canMove) {
-        snapshotFlow { uiState.tabRequestRevision to uiState.selectedTab.coerceIn(0, maxIdx) }.collect { (revision, target) ->
-            if (revision == uiState.tabRequestRevision && revision != consumedRequestRevision) {
-                consumedRequestRevision = revision
-                committedPage = target
-                selectPage(target)
-            }
-        }
-    }
-    LaunchedEffect(pagerState, uiState) {
-        snapshotFlow {
-            (Triple(pagerState.settledPage, pagerState.isScrollInProgress, requestedPage) to selectionGeneration) to uiState.tabRequestRevision
-        }.collect { (transition, revision) ->
-            val (snapshot, generation) = transition
-            val (settled, scrolling, pending) = snapshot
-            if (!scrolling && pending == null && generation == selectionGeneration &&
-                requestedPage == null && !pagerState.isScrollInProgress && pagerState.settledPage == settled &&
-                revision == uiState.tabRequestRevision && revision == consumedRequestRevision &&
-                uiState.selectedTab.coerceIn(0, maxIdx) == committedPage &&
-                uiState.publishSettledTab(settled, revision)
-            ) {
-                committedPage = settled
-                if (notifiedPage != settled) {
-                    notifiedPage = settled
-                    onOpenSection(MainSection.entries[settled])
+    DisposableEffect(Unit) { onDispose { programmaticJob?.cancel() } }
+
+    // External navigation requests (Home shortcuts, global search, deep links)
+    LaunchedEffect(uiState) {
+        snapshotFlow { uiState.tabRequestRevision to uiState.selectedTab.coerceIn(0, maxIdx) }
+            .collect { (revision, targetIdx) ->
+                if (revision != lastObservedExternalRev) {
+                    lastObservedExternalRev = revision
+                    dispatchNavigation(
+                        SectionNavigationEvent.Request(
+                            target = MainSection.entries[targetIdx],
+                            origin = NavigationOrigin.EXTERNAL,
+                        ),
+                    )
                 }
             }
+    }
+
+    // Manual swipe gesture lifecycle (never steals ownership from active programmatic transitions)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }
+            .collect { (scrolling, settledIdx) ->
+                if (scrolling && navState.phase == NavigationPhase.IDLE) {
+                    dispatchNavigation(SectionNavigationEvent.GestureStarted)
+                } else if (!scrolling && navState.phase == NavigationPhase.DRAGGING) {
+                    dispatchNavigation(
+                        SectionNavigationEvent.GestureSettled(
+                            MainSection.entries[settledIdx.coerceIn(0, maxIdx)],
+                        ),
+                    )
+                }
+            }
+    }
+
+    // Preserve settled/pending tab smoothly across fold/unfold/rotation geometry changes
+    LaunchedEffect(windowLayout.geometryRevision) {
+        if (windowLayout.geometryRevision > 0L) {
+            dispatchNavigation(SectionNavigationEvent.GeometryChanged)
         }
     }
 
@@ -301,12 +328,17 @@ fun WanzaiMainShell(
     val recorderOff = remember(tuningVersion) { GlassTuning.recorderOff >= 0.5f }
 
     val pageChromes = remember { MainSection.entries.map { PageChrome() } }
-    val chrome = pageChromes[section]
-    val baseOverlaysVisible = secondaryStack.isNotEmpty() || navDepth > 1 || navTransitionRunning
+    val committedSection = navState.settled
+    val chrome = pageChromes[committedSection.ordinal]
+    val baseOverlaysVisible = ShellChromePolicy.hasBlockingOverlay(
+        secondaryStackNotEmpty = secondaryStack.isNotEmpty(),
+        embedSecondaryInDetailPane = false,
+        navDepth = navDepth,
+        navTransitionRunning = navTransitionRunning,
+    )
     val overlaysVisible = baseOverlaysVisible || searchActive
-    BackHandler(enabled = navDepth == 1 && !overlaysVisible && section != 0) {
-        uiState.selectedTab = 0
-        selectPage(0)
+    BackHandler(enabled = navDepth == 1 && !overlaysVisible && committedSection != MainSection.Home) {
+        dispatchNavigation(SectionNavigationEvent.Request(MainSection.Home, NavigationOrigin.BACK))
     }
 
     // 未读角标只挂在「消息」那颗上（MainSection.Notify），其余恒 0。
@@ -328,8 +360,25 @@ fun WanzaiMainShell(
     //   （`git show HEAD` 里它一直在调），而是「被 provide 成常量 LIQUID」。机理写错下一轮还会照错的修。
     //   现在显式把外层那份传进来（`AppTheme.kt` 里按 `UiPrefs.glassMode` 算好的那一份）。
     GlassTheme(material = LocalBarMaterial.current) {
-        // 在场页面的采样层；底栏读它的 value（不是直接持有，避免两页抢一份）。
-        val activeBackdrop = remember { mutableStateOf<LayerBackdrop?>(null) }
+        // Single full-bleed shell LayerBackdrop shared by top bar, search button, bottom bar, and side rail.
+        val shellBackdrop = rememberLayerBackdrop()
+        val glassAppearance = io.github.neoruaa.glasmio.core.LocalGlassAppearance.current
+        val returnFrameReady = searchActive &&
+            com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == false
+        val shellRecordEnabled = ShellChromePolicy.shouldRecordShellBackdrop(
+            usesBackdrop = glassAppearance.usesBackdrop || motion.glassIsTranslucent,
+            recorderOff = recorderOff,
+        ) && (!searchActive || returnFrameReady)
+        var shellSampleReady by remember(shellBackdrop, shellRecordEnabled) { mutableStateOf(false) }
+        LaunchedEffect(shellBackdrop, shellRecordEnabled, windowLayout.geometryRevision) {
+            if (shellRecordEnabled) {
+                withFrameNanos { }
+                withFrameNanos { }
+                shellSampleReady = true
+            } else {
+                shellSampleReady = false
+            }
+        }
         val freezeShellUnderOverlay = baseOverlaysVisible ||
             (searchActive && com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == true)
         var luminanceSamplingEnabled by remember { mutableStateOf(!freezeShellUnderOverlay) }
@@ -343,9 +392,9 @@ fun WanzaiMainShell(
                 luminanceSamplingEnabled = true
             }
         }
-        val combinedChromeBackdrop = activeBackdrop.value.takeIf { !recorderOff }
+        val combinedChromeBackdrop = shellBackdrop.takeIf { shellRecordEnabled && shellSampleReady }
             ?.let { rememberCombinedBackdrop(pageBaseBackdrop, it) }
-        val shellFreezeKey = Triple(section, UiPrefs.wallpaperRev, Triple(UiPrefs.glassMode, isDark, UiPrefs.containerStyle))
+        val shellFreezeKey = Triple(committedSection.ordinal, UiPrefs.wallpaperRev, Triple(UiPrefs.glassMode, isDark, UiPrefs.containerStyle))
         val homeSnapshotLayer = rememberGraphicsLayer()
         val wallpaperReadyRev = HomePreviewSnapshotStore.wallpaperReadyRev.value
         val wallpaperReady = UiPrefs.wallpaperPreset != com.muyao.wanzaihyperos.ui.home.SkyPreset.ALBUM.id ||
@@ -355,42 +404,55 @@ fun WanzaiMainShell(
             appearance = UiPrefs.appearanceSnapshot(),
             wallpaperRevision = UiPrefs.wallpaperRev,
             wallpaperReadyRevision = wallpaperReadyRev,
+            viewportWidthPx = windowLayout.windowPx.width,
+            viewportHeightPx = windowLayout.windowPx.height,
+            layoutSignature = "${windowLayout.formFactor.name}:${windowLayout.arrangement.name}",
         )
+        var snapshotInFlightKey by remember { mutableStateOf<HomePreviewSnapshotKey?>(null) }
         val homeSnapshotMissing = HomePreviewSnapshotStore.bitmap.value == null ||
             HomePreviewSnapshotStore.key.value != snapshotKey
-        val canCaptureHomeSnapshot = section == MainSection.Home.ordinal &&
-            pagerState.settledPage == MainSection.Home.ordinal &&
+        val canCaptureHomeSnapshot = committedSection == MainSection.Home &&
+            !navState.isTransitioning &&
             !pagerState.isScrollInProgress &&
             !chrome.scrolling &&
-            requestedPage == null &&
             !overlaysVisible &&
             !freezeShellUnderOverlay &&
             wallpaperReady &&
             homeSnapshotMissing
         LaunchedEffect(snapshotKey, canCaptureHomeSnapshot) {
-            if (!canCaptureHomeSnapshot) return@LaunchedEffect
+            if (!canCaptureHomeSnapshot || snapshotInFlightKey == snapshotKey) return@LaunchedEffect
             kotlinx.coroutines.delay(350L)
-            val captured = runCatching {
-                if (homeSnapshotLayer.size.width > 0 && homeSnapshotLayer.size.height > 0) {
-                    homeSnapshotLayer.toImageBitmap()
-                } else null
-            }.getOrNull()
-            if (captured != null && captured.width > 0 && captured.height > 0) {
-                HomePreviewSnapshotStore.update(captured, snapshotKey)
-            }
-        }
-        fun captureHomeSnapshotIfNeeded() {
-            if (!canCaptureHomeSnapshot) return
-            if (HomePreviewSnapshotStore.bitmap.value != null && HomePreviewSnapshotStore.key.value == snapshotKey) return
-            val keyAtTap = snapshotKey
-            selectionScope.launch {
+            snapshotInFlightKey = snapshotKey
+            try {
                 val captured = runCatching {
                     if (homeSnapshotLayer.size.width > 0 && homeSnapshotLayer.size.height > 0) {
                         homeSnapshotLayer.toImageBitmap()
                     } else null
                 }.getOrNull()
                 if (captured != null && captured.width > 0 && captured.height > 0) {
-                    HomePreviewSnapshotStore.update(captured, keyAtTap)
+                    HomePreviewSnapshotStore.update(captured, snapshotKey)
+                }
+            } finally {
+                if (snapshotInFlightKey == snapshotKey) snapshotInFlightKey = null
+            }
+        }
+        fun captureHomeSnapshotIfNeeded() {
+            if (!canCaptureHomeSnapshot || snapshotInFlightKey == snapshotKey) return
+            if (HomePreviewSnapshotStore.bitmap.value != null && HomePreviewSnapshotStore.key.value == snapshotKey) return
+            val keyAtTap = snapshotKey
+            snapshotInFlightKey = keyAtTap
+            selectionScope.launch {
+                try {
+                    val captured = runCatching {
+                        if (homeSnapshotLayer.size.width > 0 && homeSnapshotLayer.size.height > 0) {
+                            homeSnapshotLayer.toImageBitmap()
+                        } else null
+                    }.getOrNull()
+                    if (captured != null && captured.width > 0 && captured.height > 0) {
+                        HomePreviewSnapshotStore.update(captured, keyAtTap)
+                    }
+                } finally {
+                    if (snapshotInFlightKey == keyAtTap) snapshotInFlightKey = null
                 }
             }
         }
@@ -423,23 +485,43 @@ fun WanzaiMainShell(
             CompositionLocalProvider(
                 LocalPageEntryGate provides entryGate,
                 LocalPageEntryOwner provides entryOwner,
-                LocalNavBarVisible provides true,
+                LocalNavBarVisible provides !windowLayout.useNavigationRail,
             ) {
                 val customization = UiPrefs.themeCustomization
                 val swipeEnabled = !overlaysVisible && customization.swipePages
                 val crossAxis = customization.pagerGestureMode == com.muyao.wanzaihyperos.data.PagerGestureMode.CrossAxis
                 val iosLike = customization.pagerGestureMode == com.muyao.wanzaihyperos.data.PagerGestureMode.IosLike
                 val onSwipeStep by androidx.compose.runtime.rememberUpdatedState<(Int) -> Unit> { step ->
-                    if (requestedPage == null && !pagerState.isScrollInProgress) {
-                        val target = (pagerState.settledPage + step).coerceIn(0, maxIdx)
-                        if (target != pagerState.settledPage) uiState.selectedTab = target
+                    if (!navState.isTransitioning && !pagerState.isScrollInProgress) {
+                        val target = (navState.settledIndex + step).coerceIn(0, maxIdx)
+                        if (target != navState.settledIndex) {
+                            dispatchNavigation(
+                                SectionNavigationEvent.Request(
+                                    target = MainSection.entries[target],
+                                    origin = NavigationOrigin.CROSS_AXIS,
+                                ),
+                            )
+                        }
                     }
                 }
                 val crossAxisStep = remember { { step: Int -> onSwipeStep(step) } }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (shellRecordEnabled) {
+                                Modifier
+                                    .layerBackdrop(shellBackdrop, reuseContent = true)
+                                    .trackBackdropPosition(shellBackdrop)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
                 HorizontalPager(
                     state = pagerState,
                     key = { MainSection.entries[it] },
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 0,
                     userScrollEnabled = swipeEnabled && !crossAxis,
                     flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
                         state = pagerState,
@@ -450,45 +532,24 @@ fun WanzaiMainShell(
                     ),
                     overscrollEffect = null,
                     modifier = Modifier.fillMaxSize()
-                        .padding(start = if (windowLayout.useNavigationRail) 92.dp else 0.dp)
                         .crossAxisPageSwipe(swipeEnabled && crossAxis, crossAxisStep),
                 ) { s ->
-                // 层与 page key 同寿命，不能让邻页共用录制对象。
-                val pageBackdrop = rememberLayerBackdrop()
-                val isCurrent = s == pagerState.currentPage
-                val returnFrameReady = searchActive &&
-                    com.muyao.wanzaihyperos.ui.search.LocalSearchMotion.current?.expanded == false
-                // Keep pageBackdrop armed across card/overlay freeze (homeFreezeWhile + NavDisplay
-                // already skip drawing Home while covered) so exiting a card never clears activeBackdrop
-                // or resets the 2-frame warm-up (zero top-blur disappearance / zero white flash).
-                val recordEnabled = !recorderOff && isCurrent && (!searchActive || returnFrameReady)
-                val sampleReady = remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }
-                LaunchedEffect(pageBackdrop, recordEnabled) {
-                    if (recordEnabled) {
-                        withFrameNanos { }
-                        withFrameNanos { }
-                        sampleReady.value = true
-                    }
-                }
-                LaunchedEffect(s, pageBackdrop, isCurrent, recordEnabled, sampleReady.value) {
-                    if (isCurrent && recordEnabled && sampleReady.value) activeBackdrop.value = pageBackdrop
-                    else if (activeBackdrop.value === pageBackdrop) activeBackdrop.value = null
-                }
-                DisposableEffect(pageBackdrop) {
-                    onDispose {
-                        if (activeBackdrop.value === pageBackdrop) activeBackdrop.value = null
-                    }
-                }
+                val pageSection = MainSection.entries[s]
+                val presentation = ShellChromePolicy.pagePresentation(
+                    section = pageSection,
+                    navigation = navState,
+                    isPagerScrolling = pagerState.isScrollInProgress,
+                    overlaysVisible = overlaysVisible,
+                    returnFrameReady = returnFrameReady,
+                    currentPagerPage = pagerState.currentPage,
+                    pagerOffsetFraction = pagerState.currentPageOffsetFraction,
+                )
 
-                // 「在场」按**这一份内容自己的板块**判：切换过渡期间，离场页的
-                // pilot 必须停写 chrome.progress，否则两页会抢同一根顶栏。
                 CompositionLocalProvider(
-                    LocalPageActive provides (s == pagerState.settledPage && !pagerState.isScrollInProgress &&
-                        (!overlaysVisible || returnFrameReady)),
-                    LocalPageVisible provides (s == pagerState.settledPage && !pagerState.isScrollInProgress &&
-                        (!overlaysVisible || returnFrameReady)),
+                    LocalPageActive provides presentation.active,
+                    LocalPageVisible provides presentation.active,
                     LocalPageChrome provides pageChromes[s],
-                    LocalLargeTitle provides MainSection.entries[s].label,
+                    LocalLargeTitle provides pageSection.label,
                 ) {
                 val softEdges = motion.canMove && !motion.highContrast && motion.glassIsTranslucent &&
                     UiPrefs.glassMode != "off" && customization.glassQuality != "off"
@@ -528,10 +589,7 @@ fun WanzaiMainShell(
                                 edgeEffectCache.lastEffect
                             }
                         }
-                        .then(if (recordEnabled)
-                            Modifier.layerBackdrop(pageBackdrop).trackBackdropPosition(pageBackdrop)
-                        else Modifier)
-                        // 背景必须在录制层内；Bare 保持让开，由消费端先铺根背景兜底。
+                        // 背景在唯一主壳录制层内全画幅铺开，保证侧栏/顶栏/底栏均有真实像素采样。
                         .containerBackground(isDark),
                 ) {
                     // 内容不留底部内距 —— 让列表一直滚到玻璃底下，否则玻璃背后永远是空白。
@@ -627,23 +685,18 @@ fun WanzaiMainShell(
                     }
                 }
                 }
-            }
-            }   // CompositionLocalProvider(LocalPageChrome …)
+                }
+                }
+            }   // CompositionLocalProvider(LocalPageEntryGate …)
 
-            // ── 固定顶栏：不参与分页位移 ──
-            //
-            // 搜索入口放在顶栏 `actions`（右上角）：上一版是浮在底栏上方的胶囊，
-            // 业主反馈「放你这会误触」—— 它压在列表/课表内容上，滚动时手指正好划过。
-            // 右上角那块本来就没有内容手势，折叠态与展开态也都在同一个位置。
+            // ── 固定顶栏：全画幅渐进模糊，标题与按钮避让侧栏 ──
             IosTopBar(
-                title = if (section == 0) UiPrefs.themeCustomization.homeTitle.ifBlank { MainSection.entries[section].label } else MainSection.entries[section].label,
+                title = if (committedSection == MainSection.Home) UiPrefs.themeCustomization.homeTitle.ifBlank { committedSection.label } else committedSection.label,
                 chrome = chrome,
                 canGoBack = false,
                 onBack = {},
                 backdrop = combinedChromeBackdrop,
-                // 这一屏顶栏后面真正铺的色：首页是天空最上一站（浅色主题 × 夜航时它很暗），
-                // 其它页是页面渐变最上一站 —— 都**不是**主题令牌。
-                backdropColor = if (section == 0) {
+                backdropColor = if (committedSection == MainSection.Home) {
                     com.muyao.wanzaihyperos.ui.home.skyLookOf(
                         com.muyao.wanzaihyperos.ui.home.SkyPreset.of(UiPrefs.wallpaperPreset),
                         java.time.LocalTime.now().hour,
@@ -654,16 +707,11 @@ fun WanzaiMainShell(
                     )
                 },
                 veilBlurDp = UiPrefs.themeCustomization.topBlur.toFloat(),
+                contentStartPadding = if (windowLayout.useNavigationRail) windowLayout.railWidthDp + 16.dp else 0.dp,
                 actions = {
-                    // 小球不在顶栏：业主 2026-10-25「小球不要单独一个图层，要与其他内容同层、
-                    // 并且可以变化位置」⇒ 五页各自把球放进第一个区块标题的左边（[AiBallRow]），
-                    // 跟着列表一起滚。顶栏只留搜索钮。
-                    // 业主 2026-10-21：课表与应用的右上角不要搜索钮（那两页有页内入口）。
-                    // 首页、消息保留。
-                    // 业主 2026-10-25：「在设置页面也可以加上」⇒ 设置页也放进这颗。
-                    if (MainSection.entries[section] == MainSection.Home ||
-                        MainSection.entries[section] == MainSection.Notify ||
-                        MainSection.entries[section] == MainSection.Settings
+                    if (committedSection == MainSection.Home ||
+                        committedSection == MainSection.Notify ||
+                        committedSection == MainSection.Settings
                     ) {
                     GlasmioSearchButton(
                         onClick = onOpenSearch,
@@ -671,12 +719,7 @@ fun WanzaiMainShell(
                             ?: io.github.neoruaa.glasmio.glass.LocalGlassBackdrop.current,
                     )
                     }
-                    // 「整理」不在顶栏：板 `.topbar` 只有标题与搜索钮，
-                    // 而 `apps.png` 里那颗「整理」是**「常用」标题行右侧**的文字按钮。
-                    // 上一版按注释（写的是 `.topbar .meta .tidybtn`）把它放在顶栏，
-                    // 真机截图与板面一比就露馅：板面顶栏根本没有这颗。
                 },
-                modifier = Modifier.padding(start = if (windowLayout.useNavigationRail) 92.dp else 0.dp),
             )
 
             // ── 固定底栏：Pager 的单实例兄弟节点 ──
@@ -693,45 +736,45 @@ fun WanzaiMainShell(
                 ) + fadeOut(tween(140)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .then(if (windowLayout.formFactor == com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.FOLD_DUO)
-                        Modifier.widthIn(max = windowLayout.dockMaxWidthDp) else Modifier),
+                    .fillMaxWidth(),
             ) {
-                GlassNavBar(
-                    items = barItems,
-                    selected = requestedPage ?: section,
-                    onSelect = { idx ->
-                        if (idx != (requestedPage ?: pagerState.settledPage)) navHaptics.tick()
-                        committedPage = idx
-                        uiState.selectedTab = idx
-                        consumedRequestRevision = uiState.tabRequestRevision
-                        selectPage(idx)
-                    },
-                    backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
-                    pagerBridgeProgress = {
-                        // Only bridge magnetically during manual user horizontal drags across the 4<->5 split gap,
-                        // never during programmatic tab taps (prevents double-bounce on tap).
-                        if (requestedPage != null || !pagerState.isScrollInProgress) return@GlassNavBar 0f
-                        val splitEdge = (MainSection.entries.size - 1).toFloat()
-                        val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                        if (pos > splitEdge - 1f && pos < splitEdge) {
-                            (1f - kotlin.math.abs((pos - (splitEdge - 0.5f)) * 2f)).coerceIn(0f, 1f)
-                        } else 0f
-                    },
-                )
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    GlassNavBar(
+                        items = barItems,
+                        selected = navState.selectedIndex,
+                        onSelect = { idx ->
+                            val target = MainSection.entries[idx.coerceIn(0, maxIdx)]
+                            if (target != navState.selected) navHaptics.tick()
+                            dispatchNavigation(SectionNavigationEvent.Request(target, NavigationOrigin.BAR))
+                        },
+                        backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
+                        modifier = Modifier.widthIn(max = windowLayout.dockMaxWidthDp),
+                        pagerBridgeProgress = {
+                            if (navState.pending != null || !pagerState.isScrollInProgress) return@GlassNavBar 0f
+                            val splitEdge = (MainSection.entries.size - 1).toFloat()
+                            val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                            if (pos > splitEdge - 1f && pos < splitEdge) {
+                                (1f - kotlin.math.abs((pos - (splitEdge - 0.5f)) * 2f)).coerceIn(0f, 1f)
+                            } else 0f
+                        },
+                    )
+                }
             }
             if (windowLayout.useNavigationRail) {
                 GlassNavRail(
                     items = barItems,
-                    selected = requestedPage ?: section,
+                    selected = navState.selectedIndex,
                     onSelect = { idx ->
-                        if (idx != (requestedPage ?: pagerState.settledPage)) navHaptics.tick()
-                        committedPage = idx
-                        uiState.selectedTab = idx
-                        consumedRequestRevision = uiState.tabRequestRevision
-                        selectPage(idx)
+                        val target = MainSection.entries[idx.coerceIn(0, maxIdx)]
+                        if (target != navState.selected) navHaptics.tick()
+                        dispatchNavigation(SectionNavigationEvent.Request(target, NavigationOrigin.RAIL))
                     },
                     backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
+                    compact = windowLayout.isCompactRail,
+                    sampleReady = shellSampleReady,
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
                 )
             }

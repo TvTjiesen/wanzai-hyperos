@@ -320,9 +320,10 @@ fun IosTopBar(
     modifier: Modifier = Modifier,
     forceHidden: Boolean = false,
     veilBlurDp: Float = GlassTuning.VEIL_DEFAULT_DP,
+    contentStartPadding: Dp = 0.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val veilBlurDp = if (veilBlurDp <= 0f) 14f else veilBlurDp
+    val effectiveVeilBlurDp = veilBlurDp.coerceIn(0f, 32f)
     val backgroundLuminance = io.github.neoruaa.glasmio.glass.render.rememberBackdropLuminance()
     val titleInk = if ((backgroundLuminance.value ?: backdropColor.luminance()) < 0.45f) Color.White else Color.Black
     androidx.compose.runtime.SideEffect { chrome.sampledTopLuminance = backgroundLuminance.value }
@@ -331,12 +332,12 @@ fun IosTopBar(
     val motion = rememberMotion()
     val animatedProgress = animateFloatAsState(chrome.progress, label = "barCollapse")
     val progressTarget = chrome.progress
-    val targetVeilVisible = !forceHidden && veilAlphaOf(progressTarget) > 0.001f
+    val targetVeilVisible = !forceHidden && effectiveVeilBlurDp > 0f && veilAlphaOf(progressTarget) > 0.001f
     var veilVisible by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(targetVeilVisible, forceHidden, motion.canMove) {
         if (targetVeilVisible) {
             veilVisible = true
-        } else if (forceHidden || !motion.canMove) {
+        } else if (forceHidden || !motion.canMove || effectiveVeilBlurDp <= 0f) {
             veilVisible = false
         } else {
             snapshotFlow { veilAlphaOf(animatedProgress.value) }
@@ -344,21 +345,17 @@ fun IosTopBar(
             veilVisible = false
         }
     }
-    // Keep the existing spring and smoothstep curve, but read animation state in the draw phase.
+    // Keep the existing spring and smoothstep curve, but isolate veil alpha reads to IosTopBarVeil.
     Box(modifier = modifier.fillMaxWidth().height(bandHeight)) {
-        if (veilVisible) {
-            val liveBackdrop = backdrop
-            if (liveBackdrop != null && backdropIsLive(liveBackdrop)) {
-                val veilAlpha = if (motion.canMove) veilAlphaOf(animatedProgress.value) else veilAlphaOf(progressTarget)
-                Box(
-                    Modifier.fillMaxSize().progressiveBlurBackdrop(
-                        backdrop = liveBackdrop,
-                        progress = veilAlpha,
-                        maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp,
-                        luminanceState = backgroundLuminance,
-                    ),
-                )
-            }
+        if (veilVisible && effectiveVeilBlurDp > 0f) {
+            IosTopBarVeil(
+                backdrop = backdrop,
+                animatedProgress = animatedProgress,
+                progressTarget = progressTarget,
+                canMove = motion.canMove,
+                veilBlurDp = effectiveVeilBlurDp,
+                backgroundLuminance = backgroundLuminance,
+            )
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -367,7 +364,7 @@ fun IosTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IosBarHeight)
-                    .padding(horizontal = 10.dp),
+                    .padding(start = 10.dp + contentStartPadding, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (canGoBack) {
@@ -405,6 +402,29 @@ fun IosTopBar(
             }
         }
     }
+}
+
+@Composable
+private fun IosTopBarVeil(
+    backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop?,
+    animatedProgress: androidx.compose.runtime.State<Float>,
+    progressTarget: Float,
+    canMove: Boolean,
+    veilBlurDp: Float,
+    backgroundLuminance: io.github.neoruaa.glasmio.glass.render.BackdropLuminance,
+) {
+    val liveBackdrop = backdrop
+    if (liveBackdrop == null || !backdropIsLive(liveBackdrop)) return
+    val veilAlpha = if (canMove) veilAlphaOf(animatedProgress.value) else veilAlphaOf(progressTarget)
+    if (veilAlpha <= 0.001f) return
+    Box(
+        Modifier.fillMaxSize().progressiveBlurBackdrop(
+            backdrop = liveBackdrop,
+            progress = veilAlpha,
+            maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp,
+            luminanceState = backgroundLuminance,
+        ),
+    )
 }
 
 /**

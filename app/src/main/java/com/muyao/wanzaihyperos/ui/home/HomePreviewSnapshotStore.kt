@@ -10,6 +10,9 @@ data class HomePreviewSnapshotKey(
     val appearance: AppearanceSettings,
     val wallpaperRevision: Int = 0,
     val wallpaperReadyRevision: Int = 0,
+    val viewportWidthPx: Int = 0,
+    val viewportHeightPx: Int = 0,
+    val layoutSignature: String = "",
 )
 
 object HomePreviewSnapshotStore {

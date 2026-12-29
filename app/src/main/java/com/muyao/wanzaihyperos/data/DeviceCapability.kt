@@ -32,10 +32,15 @@ fun resolveDeviceMarketingName(
     deviceName: String = "",
 ): String {
     val raw = model.trim()
-    val explicitFoldName = listOf(raw, marketName, deviceName).joinToString(" ")
-        .lowercase()
-        .replace(Regex("[_\\-]+"), " ")
-    if (explicitFoldName.contains("18 fold") || explicitFoldName.contains("18fold")) {
+    val isXiaomiBrand = manufacturer.contains("xiaomi", ignoreCase = true) ||
+        manufacturer.contains("redmi", ignoreCase = true) ||
+        manufacturer.isBlank() ||
+        raw.contains("xiaomi", ignoreCase = true) ||
+        raw.startsWith("M18", ignoreCase = true)
+    val foldRegex = Regex("(?i)(?<![a-z0-9])(?:(?:xiaomi|小米)[\\s_-]*|m)?18[\\s_-]*fold(?![a-z0-9])")
+    val explicitFoldSource = if (isXiaomiBrand) listOf(raw, marketName, deviceName).joinToString(" ")
+    else listOf(raw, marketName).joinToString(" ")
+    if (foldRegex.containsMatchIn(explicitFoldSource)) {
         return "Xiaomi 18 Fold"
     }
     if (marketName.isNotBlank() && !marketName.trim().equals(raw, ignoreCase = true)) return marketName.trim()
@@ -78,11 +83,32 @@ private fun String.hasSocToken(token: String): Boolean =
 private fun String.hasSocPrefix(prefix: String): Boolean =
     Regex("(?<![a-z0-9])${Regex.escape(prefix)}").containsMatchIn(this)
 
-private fun xringVariant(value: String, variant: String): Boolean {
-    val compact = value.replace(Regex("[^a-z0-9]"), "")
-    val suffix = variant.removePrefix("o")
-    val numericAlias = if (suffix.length == 1 && suffix[0].isDigit()) "xr0$suffix" else "xr$suffix"
-    return compact.contains("xring$variant") || compact.contains(variant) || compact.contains(numericAlias)
+internal enum class XringChip(val marketingName: String) {
+    O3("小米玄戒 O3"),
+    O2PRO("小米玄戒 O2 Pro"),
+    O2S("小米玄戒 O2S"),
+    O2("小米玄戒 O2"),
+    O1S("小米玄戒 O1S"),
+    O1("小米玄戒 O1"),
+    T1("小米玄戒 T1"),
+}
+
+private fun xringVariant(value: String, chip: XringChip): Boolean {
+    val code = chip.name.lowercase().replace("pro", " pro")
+    val compactCode = code.replace(" ", "")
+    val numericAlias = when (chip) {
+        XringChip.O3 -> "xr03"
+        XringChip.O2PRO -> "xr2pro"
+        XringChip.O2S -> "xr2s"
+        XringChip.O2 -> "xr02"
+        XringChip.O1S -> "xr1s"
+        XringChip.O1 -> "xr01"
+        XringChip.T1 -> "xrt1"
+    }
+    val standalone = Regex("(?<![a-z0-9])${Regex.escape(code)}(?![a-z0-9])")
+    val xringCompact = Regex("(?<![a-z0-9])xring${Regex.escape(compactCode)}(?![a-z0-9])")
+    val alias = Regex("(?<![a-z0-9])${Regex.escape(numericAlias)}(?![a-z0-9])")
+    return standalone.containsMatchIn(value) || xringCompact.containsMatchIn(value) || alias.containsMatchIn(value)
 }
 
 fun resolveSocMarketingName(
@@ -130,12 +156,7 @@ fun resolveSocMarketingName(
         { value.hasSocPrefix("mt6896") || value.contains("dimensity 8200") } to "联发科天玑 8200",
         { value.hasSocPrefix("mt6895") || value.contains("dimensity 8100") } to "联发科天玑 8100",
         // Xiaomi XRING
-        { xringVariant(value, "o2pro") } to "小米玄戒 O2 Pro",
-        { xringVariant(value, "o2s") } to "小米玄戒 O2S",
-        { xringVariant(value, "o2") } to "小米玄戒 O2",
-        { xringVariant(value, "o1s") } to "小米玄戒 O1S",
-        { xringVariant(value, "o1") } to "小米玄戒 O1",
-        { xringVariant(value, "t1") } to "小米玄戒 T1",
+        *XringChip.entries.map { chip -> ({ xringVariant(value, chip) } to chip.marketingName) }.toTypedArray(),
         { value.contains("xring") || manufacturer.contains("xring", ignoreCase = true) } to "小米玄戒",
         // Samsung Exynos
         { value.contains("exynos 2600") || value.hasSocPrefix("s5e9965") } to "三星 Exynos 2600",
@@ -181,9 +202,7 @@ object DeviceCapability {
                     "xring o2", "xring o1", "xr02", "xr01",
                     "exynos 2600", "exynos 2500", "tensor g6", "tensor g5", "kirin 9030",
                 ).any { if (it.contains(' ')) value.contains(it) else value.hasSocToken(it) } ||
-                xringVariant(value, "o2pro") || xringVariant(value, "o2s") ||
-                xringVariant(value, "o2") || xringVariant(value, "o1s") ||
-                xringVariant(value, "o1") || xringVariant(value, "t1") ||
+                XringChip.entries.any { xringVariant(value, it) } ||
                 value.contains("xring") || manufacturer.contains("xring", ignoreCase = true) -> SocTier.FLAGSHIP_8E_PLUS
             listOf("sm8735", "sm8650", "sm8635", "sm8550", "sm8475", "sm8450", "mt6989", "mt6985", "s5e9945").any(value::hasSocPrefix) ||
                 listOf(
@@ -269,7 +288,13 @@ object DeviceCapability {
         )
     }
 
-    fun tier(context: Context): RenderTier = inspect(context).recommendedTier
+    @Volatile
+    private var cachedReport: DeviceHardwareReport? = null
+
+    fun inspectCached(context: Context): DeviceHardwareReport =
+        cachedReport ?: inspect(context).also { cachedReport = it }
+
+    fun tier(context: Context): RenderTier = inspectCached(context).recommendedTier
     fun defaultGlassMode(tier: RenderTier): String = when (tier) {
         RenderTier.HIGH -> "liquid"
         RenderTier.MID -> "frost"

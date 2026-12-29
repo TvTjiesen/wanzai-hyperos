@@ -34,6 +34,8 @@ import com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance
 import com.muyao.wanzaihyperos.ui.design.springListEntrance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collect
 import com.muyao.wanzaihyperos.ui.home.collectAsVisibleStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +111,8 @@ fun AppsSectionPage(
     modifier: Modifier = Modifier,
     morphState: HomeMorphState? = null,
 ) {
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
     val colors = MiuixTheme.colorScheme
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val gridColumns = appGridColumns(configuration.screenWidthDp, configuration.fontScale)
@@ -154,6 +158,14 @@ fun AppsSectionPage(
     // 原本这一页自己画了一个「消息/应用/设置」的大字 —— 那就是双标题的来源：
     // 顶栏已经会显示板块名，页内再画一个，两处的字体/位置迟早不一致。
     val pilot = rememberPageChromePilot()
+    LaunchedEffect(pilot.listState, pageActive) {
+        if (!pageActive) return@LaunchedEffect
+        try {
+            snapshotFlow { pilot.listState.isScrollInProgress }.collect { pilot.onScroll(it) }
+        } finally {
+            pilot.onScroll(false)
+        }
+    }
     val entrance = rememberSpringListEntrance(pilot.listState)
 
     // 小球跟着内容走（业主 2026-10-25「不要单独一个图层」）：挂在大标题左边，随列表滚。
@@ -167,12 +179,20 @@ fun AppsSectionPage(
     // [LargeTitle] 会走 `subtitle.isEmpty()` 分支把副行整行省掉。
     val heroSubtitle = ""
 
+    val appsList: @Composable (Boolean) -> Unit = { rightPane ->
+    val paneInset = if (rightPane) contentInsets.secondary else contentInsets.primary
+    val paneWidthDp = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (if (rightPane) windowLayout.secondaryPanePx?.width ?: 0 else windowLayout.primaryPanePx.width).toDp()
+    }
+    val paneGridColumns = if (windowLayout.isDualPane) com.muyao.wanzaihyperos.ui.design.paneGridColumns(
+        (paneWidthDp - Dims.screenH * 2 - (paneInset?.start ?: 0.dp) - (paneInset?.end ?: 0.dp)), 76.dp, 7.dp,
+    ) else gridColumns
     LazyColumn(
         state = pilot.listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = Dims.screenH,
-            end = Dims.screenH,
+            start = Dims.screenH + (paneInset?.start ?: 0.dp),
+            end = Dims.screenH + (paneInset?.end ?: 0.dp),
             // 大标题自己带状态栏 inset，这里 top 必须归零 ——
             // 留着原本那 56dp 会出现「标题下面凭空一大块空白」。
             top = 0.dp,
@@ -182,7 +202,7 @@ fun AppsSectionPage(
     ) {
         // 2026-11-07 按设计稿 v2.1 复刻首屏英雄区：「校园服务 / 校园集合 / N 个来源入口 · …」。
         // 顶栏小标题仍是「应用」，首屏大字换成「校园集合」—— 设计稿里这两句本来就不是同一句话。
-        largeTitleItem(
+        if (!rightPane) largeTitleItem(
             pilot = pilot,
             leading = { AiBall(
                 state = ballState, diameter = AiBall.DIAMETER_PAGE, hitSlop = AiBall.INLINE_SLOP, announceArrival = true,
@@ -198,7 +218,7 @@ fun AppsSectionPage(
         // 这里再放一个输入框会出现两份查询状态，点进来还要同步一次。
         // 扫一扫与搜索并排：两者是同一件事的两面 ——
         // 搜索是「我知道我要什么」，扫一扫是「我不知道，让 App 认」。
-        item(key = "search") {
+        if (!rightPane) item(key = "search") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SearchEntry(onClick = onOpenSearch, modifier = Modifier.weight(1f))
                 Spacer(Modifier.size(8.dp))
@@ -208,7 +228,40 @@ fun AppsSectionPage(
             }
         }
 
-        when (val s = catalogState) {
+        if (rightPane) {
+            when (val s = catalogState) {
+                is ListState.Content -> {
+                    val apps = s.items.flatMap { it.apps }.distinctBy { it.id }.map { it.toUiApp() }
+                    val (_, web) = apps.partition(::isNativeApp)
+                    val liveIds = buildSet {
+                        val hasRollcall = (rollcallState as? ListState.Content)?.items?.any { !it.expired } == true
+                        val hasTodo = (todoState as? ListState.Content)?.items?.firstOrNull()?.groups?.any { !it.failed && it.items.isNotEmpty() } == true
+                        if (hasRollcall || hasTodo) apps.forEach { if (AppOpenStrategy.decide(it) is AppOpenPlan.NativeTronclass) add(it.id) }
+                    }
+                    val commonIds = pickCommon(apps, CommonSignals(pinnedIds, liveIds, (frequentState as? ListState.Content)?.items?.map { it.id }.orEmpty(), openCounts)).map { it.app.id }.toSet()
+                    val restWeb = web.filter { it.id !in commonIds }
+                    if (restWeb.isNotEmpty()) {
+                        item(key = "web-right-header") {
+                            SectionLabel(title = AppI18n.s(R.string.i18n_main_0101), subtitle = "", count = restWeb.size, icon = MarkIcon.Web, note = "", action = { CollapseToggle(webCollapsed) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } })
+                        }
+                        val shownWeb = if (webCollapsed) restWeb.take(1) else restWeb
+                        shownWeb.forEachIndexed { index, app ->
+                            item(key = "web-right-$index-${app.id}") {
+                                Column(Modifier.springListEntrance(entrance, "web-right-$index-${app.id}").homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) {
+                                    WebRow(app) { if (tidy) UiPrefs.toggleCommonPinned(app.id) else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) } }
+                                    if (index != shownWeb.lastIndex) WebDivider()
+                                }
+                            }
+                        }
+                        if (restWeb.size > 1) item(key = "web-right-expand") { AppearanceChoice(if (webCollapsed) AppI18n.f(R.string.i18n_main_0102, restWeb.size) else AppI18n.s(R.string.i18n_main_0103), false) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } }
+                    }
+                }
+                is ListState.FirstLoad -> item(key = "loading-right") { Text(AppI18n.s(R.string.i18n_main_0091), fontSize = Type.secondary, color = colors.onSurfaceVariantSummary) }
+                is ListState.Failed -> item(key = "failed-right") { SmallHint(s.error.userText) }
+                is ListState.Empty -> item(key = "empty-right") { SmallHint(AppI18n.s(R.string.i18n_main_0104)) }
+                is ListState.SessionExpired -> item(key = "expired-right") { SmallHint(AppI18n.s(R.string.i18n_main_0105)) }
+            }
+        } else when (val s = catalogState) {
             is ListState.FirstLoad -> item(key = "loading") {
                 Text(
                     AppI18n.s(R.string.i18n_main_0091),
@@ -404,7 +457,7 @@ fun AppsSectionPage(
                                 icon = MarkIcon.App,
                                 note = native.size.toString() + AppI18n.s(R.string.i18n_main_0100))
                         }
-                        restNative.chunked(gridColumns).forEachIndexed { rowIndex, rowApps ->
+                        restNative.chunked(paneGridColumns).forEachIndexed { rowIndex, rowApps ->
                             val rowKey = "n-$rowIndex-" + rowApps.joinToString("-") { it.id.toString() }
                             item(key = rowKey) {
                                 Row(
@@ -431,50 +484,20 @@ fun AppsSectionPage(
                                             },
                                         )
                                     }
-                                    repeat(gridColumns - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                                    repeat(paneGridColumns - rowApps.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
                     }
 
-                    // 网页服务同样排掉已经进了常用的那些（与上面 restNative 一条规矩）。
-                    val restWeb = web.filter { it.id !in commonIds }
-                    if (restWeb.isNotEmpty()) {
-                        item(key = "web-header") {
-                            // 板上 `.sec-head` 只有一行标题 + 右侧一个 count，**没有第二行说明**。
-                            // 原来多写的一句「在学校网页里打开 · 加载受网络影响」是解释性文字，
-                            // 板面没有它，而且它把右侧的 count 挤到了第二行高度上。
-                            SectionLabel(
-                                title = AppI18n.s(R.string.i18n_main_0101),
-                                subtitle = "",
-                                count = restWeb.size,
-                                icon = MarkIcon.Web,
-                                note = "",
-                                action = {
-                                    CollapseToggle(collapsed = webCollapsed) {
-                                        // 落盘：下次进页面还是用户上次的选择。
-                                        UiPrefs.saveAppsWebCollapsed(!webCollapsed)
-                                    }
-                                },
-                            )
-                        }
-                        val shownWeb = if (webCollapsed) restWeb.take(1) else restWeb
-                        shownWeb.forEachIndexed { index, app ->
-                            val rowKey = "web-$index-${app.id}"
-                            item(key = rowKey) {
-                                Column(Modifier.springListEntrance(entrance, rowKey).homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) {
-                                    WebRow(app) {
-                                        if (tidy) UiPrefs.toggleCommonPinned(app.id)
-                                        else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) }
-                                    }
-                                    if (index != shownWeb.lastIndex) WebDivider()
-                                }
-                            }
-                        }
-                        if (restWeb.size > 1) item(key = "web-expand") {
-                            AppearanceChoice(if (webCollapsed) AppI18n.f(R.string.i18n_main_0102, restWeb.size) else AppI18n.s(R.string.i18n_main_0103), false) {
-                                UiPrefs.saveAppsWebCollapsed(!webCollapsed)
-                            }
+                    if (!windowLayout.isDualPane) {
+                        // 网页目录在单栏布局继续留在原列表底部。
+                        val restWeb = web.filter { it.id !in commonIds }
+                        if (restWeb.isNotEmpty()) {
+                            item(key = "web-header") { SectionLabel(title = AppI18n.s(R.string.i18n_main_0101), subtitle = "", count = restWeb.size, icon = MarkIcon.Web, note = "", action = { CollapseToggle(webCollapsed) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } }) }
+                            val shownWeb = if (webCollapsed) restWeb.take(1) else restWeb
+                            shownWeb.forEachIndexed { index, app -> item(key = "web-$index-${app.id}") { Column(Modifier.springListEntrance(entrance, "web-$index-${app.id}").homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) { WebRow(app) { if (tidy) UiPrefs.toggleCommonPinned(app.id) else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) } }; if (index != shownWeb.lastIndex) WebDivider() } } }
+                            if (restWeb.size > 1) item(key = "web-expand") { AppearanceChoice(if (webCollapsed) AppI18n.f(R.string.i18n_main_0102, restWeb.size) else AppI18n.s(R.string.i18n_main_0103), false) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } }
                         }
                     }
                 }
@@ -492,7 +515,7 @@ fun AppsSectionPage(
         // A-5：板 `.bottom-action` 的「校园地图与更多入口」。
         // 原型的校园地图页自己写着「地图底图与定位接入待确认」，我们没有底图来源，
         // 也不画一张假地图当导航；这颗按钮打开的是**门户首页**（学校自己的入口目录）。
-        item(key = "portal-more") {
+        if (!rightPane) item(key = "portal-more") {
             val colors = MiuixTheme.colorScheme
             val portalHome = remember {
                 PortalApp(
@@ -528,6 +551,16 @@ fun AppsSectionPage(
         }
 
 
+    }
+    }
+    if (windowLayout.isDualPane) {
+        com.muyao.wanzaihyperos.ui.design.AdaptiveTwoPane(
+            modifier = modifier.fillMaxSize(),
+            primary = { appsList(false) },
+            secondary = { appsList(true) },
+        )
+    } else {
+        appsList(false)
     }
 }
 

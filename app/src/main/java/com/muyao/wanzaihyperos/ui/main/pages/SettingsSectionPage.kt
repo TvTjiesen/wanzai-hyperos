@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -45,6 +44,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +60,7 @@ import com.muyao.wanzaihyperos.data.account.AccountStatus
 import com.muyao.wanzaihyperos.data.account.snapshotAccountSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
 import com.muyao.wanzaihyperos.ui.AppUiState
 import com.muyao.wanzaihyperos.ui.design.Dims
 import com.muyao.wanzaihyperos.ui.design.MarkIcon
@@ -164,6 +165,7 @@ fun SettingsSectionPage(
     morphState: HomeMorphState? = null,
 ) {
     val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
     val colors = MiuixTheme.colorScheme
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
     val context = LocalContext.current
@@ -186,17 +188,25 @@ fun SettingsSectionPage(
         finally { ballFacts = ballFacts.finishRead(ticket) }
     }
     val pilot = rememberPageChromePilot()
+    LaunchedEffect(pilot.listState, pageActive) {
+        if (!pageActive) return@LaunchedEffect
+        try {
+            snapshotFlow { pilot.listState.isScrollInProgress }.collect { pilot.onScroll(it) }
+        } finally {
+            pilot.onScroll(false)
+        }
+    }
     val entrance = com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance(pilot.listState)
     val ballState = AiBallStates.ofAccounts(accountSources, fetching = ballFacts.loading)
     val ballWork = AiBallWork(ballFacts.phase, ballFacts.resultRevision, ballFacts.errorRevision)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(state = pilot.listState, modifier = modifier.fillMaxWidth()
-        .then(if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) Modifier.widthIn(max = windowLayout.contentMaxWidthDp) else Modifier),
-        contentPadding = PaddingValues(start = Dims.screenH, end = Dims.screenH,
+    Box(Modifier.fillMaxSize()) {
+    val settingsList: @Composable (Boolean) -> Unit = { rightPane ->
+    LazyColumn(state = pilot.listState, modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Dims.screenH + (if (rightPane) contentInsets.secondary?.start ?: 0.dp else contentInsets.primary.start), end = Dims.screenH + (if (rightPane) contentInsets.secondary?.end ?: 0.dp else contentInsets.primary.end),
             bottom = pageBottomInsetDp(LocalNavBarVisible.current)),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        settingsTitleItem(pilot = pilot)
-        if (graph.isDemo) {
+        if (!rightPane) settingsTitleItem(pilot = pilot)
+        if (!rightPane && graph.isDemo) {
             item(key = "demo-mode-banner") {
                 Box(
                     modifier = Modifier
@@ -248,7 +258,7 @@ fun SettingsSectionPage(
                 }
             }
         }
-        item(key = "account-entry") {
+        if (!rightPane) item(key = "account-entry") {
             SettingsConnectionCard(
                 configuration = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources),
                 onClick = onOpenAccounts,
@@ -260,9 +270,11 @@ fun SettingsSectionPage(
                     }) },
             )
         }
-        item(key = "personal-preferences") {
+        if (!rightPane) item(key = "appearance-heading") {
+            SettingsGroupTitle(AppI18n.s(R.string.i18n_data_0070))
+        }
+        if (!rightPane) item(key = "personal-preferences") {
             Column(Modifier.springListEntrance(entrance, "personal-preferences"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingsGroupTitle(AppI18n.s(R.string.i18n_data_0070))
                 GlasmioGroupedList {
                     SettingsOverviewRow(icon = SettingIcon.Glass, tint = Tone.ok, title = AppI18n.s(R.string.i18n_data_0069),
                         onClick = onOpenAppearance, trailingChevron = true,
@@ -276,7 +288,7 @@ fun SettingsSectionPage(
                 }
             }
         }
-        item(key = "learning") {
+        if (!rightPane) item(key = "learning") {
             Column(Modifier.springListEntrance(entrance, "learning"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0337))
                 GlasmioGroupedList {
@@ -295,9 +307,12 @@ fun SettingsSectionPage(
                 }
             }
         }
-        item(key = "settings-more") {
+        if (rightPane) item(key = "preferences-heading") {
+            SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0339))
+        }
+        if (rightPane) {
+            item(key = "settings-more") {
             Column(Modifier.springListEntrance(entrance, "settings-more"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0339))
                 GlasmioGroupedList {
                     SettingsOverviewRow(icon = SettingIcon.Sun, tint = Tone.ok, title = AppI18n.s(R.string.i18n_main_0300),
                         onClick = onOpenPreferences, trailingChevron = true,
@@ -313,7 +328,20 @@ fun SettingsSectionPage(
                         badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.about)
                 }
             }
+            }
         }
+    }
+    }
+    if (windowLayout.isDualPane) {
+        com.muyao.wanzaihyperos.ui.design.AdaptiveTwoPane(
+            modifier = modifier.fillMaxSize(),
+            primary = { settingsList(false) },
+            secondary = {
+                settingsList(true)
+            },
+        )
+    } else {
+        Box(Modifier.fillMaxSize()) { settingsList(false) }
     }
     }
 }

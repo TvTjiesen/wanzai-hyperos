@@ -17,6 +17,7 @@ enum class GlassSurfaceId(
     NavBarSlider(AppI18n.s(R.string.i18n_design_0070), "ui/design/liquid/GlassBar.kt", GlassStack.GLASMIO, siteFunction = "GlassNavBar"),
     NavBarHighlight(AppI18n.s(R.string.i18n_design_0071), "ui/design/liquid/GlassBar.kt", GlassStack.GLASMIO, siteFunction = "GlassNavBar"),
     NavBarDetachedAction(AppI18n.s(R.string.i18n_design_0072), "ui/design/liquid/GlassBar.kt", GlassStack.GLASMIO, siteFunction = "GlassNavBar"),
+    NavRailContainer(AppI18n.s(R.string.i18n_design_0069), "ui/design/liquid/GlassNavRail.kt", GlassStack.GLASMIO, siteFunction = "GlassNavRail"),
     TopBarBlur(AppI18n.s(R.string.i18n_design_0073), "ui/design/liquid/IosChrome.kt", GlassStack.GLASMIO, siteFunction = "IosTopBar"),
     SecondaryTopBarBlur(AppI18n.s(R.string.i18n_design_0074), "ui/design/TopVeil.kt", GlassStack.GLASMIO, siteFunction = "TopVeil"),
     SearchButton(AppI18n.s(R.string.i18n_design_0075), "ui/design/liquid/GlasmioSearchButton.kt", GlassStack.GLASMIO, siteFunction = "GlasmioSearchButton"),

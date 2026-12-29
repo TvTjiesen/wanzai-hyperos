@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.round
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -80,18 +82,19 @@ fun GlassNavBar(
     val appearance = LocalGlassAppearance.current
     val effectiveReduceTransparency = appearance.reduceTransparency || !custom.bottomBarGlass
     val clampedSelected = if (items.isEmpty()) -1 else selected.coerceIn(items.indices)
-    val navModifier = Modifier
+    val navModifier = modifier
+        .fillMaxWidth()
         .padding(start = if (custom.floatingNavigation) 18.dp else 0.dp,
             end = if (custom.floatingNavigation) 18.dp else 0.dp,
             bottom = if (custom.floatingNavigation) { if (inset > 0.dp) inset + 6.dp else 16.dp } else inset)
-        .fillMaxWidth()
 
     var barPullBridge by remember { mutableFloatStateOf(0f) }
     var orbPullBridge by remember { mutableFloatStateOf(0f) }
     var crossedSnapThreshold by remember { mutableStateOf(false) }
 
-    val pagerBridge by remember(pagerBridgeProgress) {
-        derivedStateOf { pagerBridgeProgress().coerceIn(0f, 1f) }
+    val pagerBridgeLatest by rememberUpdatedState(pagerBridgeProgress)
+    val pagerBridge by remember {
+        derivedStateOf { pagerBridgeLatest().coerceIn(0f, 1f) }
     }
     // Only engage native Glasmio magnetic liquid contact during actual drag/swipe approach across the split gap.
     val rawProximity by remember(motion.canMove) {
@@ -152,8 +155,12 @@ fun GlassNavBar(
             modifier = Modifier.weight(1f),
         )
         if (split) {
-            val dynamicGap = (10f - 9f * smoothProximityState.value).coerceIn(1f, 10f).dp
-            Spacer(Modifier.width(dynamicGap))
+            val proximityState = smoothProximityState
+            Spacer(Modifier.layout { measurable, constraints ->
+                val gapPx = (10f - 9f * proximityState.value).coerceIn(1f, 10f).dp.roundToPx()
+                val placeable = measurable.measure(constraints.copy(minWidth = gapPx, maxWidth = gapPx))
+                layout(gapPx, placeable.height) { placeable.place(0, 0) }
+            })
             val detachedItem = items.last()
             val orbDragModifier = if (motion.canMove) {
                 Modifier.pointerInput(items.lastIndex, touchSlop) {
@@ -227,14 +234,14 @@ fun GlassNavBar(
         if (useNativeLiquidContact) {
             BottomNavigationContact(
                 backdrop = backdrop ?: LocalGlassBackdrop.current,
-                modifier = navModifier.then(modifier),
+                modifier = navModifier,
                 mergedProgress = contactMergeState,
                 smoothnessDp = 12.dp,
                 content = barContent,
             )
         } else {
             Row(
-                modifier = navModifier.then(modifier),
+                modifier = navModifier,
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
                 content = barContent,

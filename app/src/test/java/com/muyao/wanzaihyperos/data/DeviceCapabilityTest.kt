@@ -66,12 +66,20 @@ class DeviceCapabilityTest {
     }
 
     @Test fun `XRING variants are flagship and recommend liquid glass`() {
-        listOf("XRING O1", "XRING O2", "O2 Pro", "xringo2", "xr02", "xring").forEach { soc ->
+        listOf("XRING O1", "XRING O2", "XRING O3", "O2 Pro", "xringo2", "xr02", "xring").forEach { soc ->
             val report = DeviceCapability.evaluate("Xiaomi", "Phone", "16", 36, 8_000, soc, "", "")
             assertEquals(SocTier.FLAGSHIP_8E_PLUS, DeviceCapability.classifySoc(soc))
             assertEquals(RenderTier.HIGH, report.recommendedTier)
             assertEquals("liquid", report.recommendedGlassMode)
         }
+    }
+
+    @Test fun `XRING variant matching is boundary safe`() {
+        assertEquals("小米玄戒 O3", resolveSocMarketingName("XRING O3"))
+        assertEquals("小米玄戒 O3", resolveSocMarketingName("xr03"))
+        assertEquals("小米玄戒 O2 Pro", resolveSocMarketingName("xring_o2-pro"))
+        assertEquals("pro3", resolveSocMarketingName("pro3"))
+        assertEquals(SocTier.UNKNOWN, DeviceCapability.classifySoc("pro3"))
     }
 
     @Test fun `cpuinfo parser reads hardware and model name`() {

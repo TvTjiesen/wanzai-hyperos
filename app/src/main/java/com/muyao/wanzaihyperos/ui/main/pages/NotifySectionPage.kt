@@ -434,34 +434,37 @@ fun NotifySectionPage(
 
     val heroSubtitle = ""
 
-    // 下拉只更新当前分类，通知保留已加载窗口，内容原地不动。
-    // ⚠️ contentPadding 只影响下拉指示器的位置，不给内容加 padding ——
-    // 内容的 inset 仍由里面那个 LazyColumn 自己消费（见 Miuix PullToRefresh 源码）。
-    PullToRefresh(
-        isRefreshing = refreshing,
-        onRefresh = ::refreshCurrent,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = statusBarTopPadding()),
-        // 四句气泡文案的默认值是英文（Pull down to refresh / Release to refresh /
-        // Refreshing... / Refreshed successfully）—— 真机上那行字就是「Refreshing...」，
-        // 中文界面里冒出一句英文。顺序是 下拉 / 松开 / 正在刷 / 刷完了。
-        refreshTexts = listOf(AppI18n.s(R.string.i18n_main_0161), AppI18n.s(R.string.i18n_main_0162), AppI18n.s(R.string.i18n_main_0163), AppI18n.s(R.string.i18n_main_0164)),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            state = pilot.listState,
-            modifier = Modifier.fillMaxWidth()
-                .then(if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) Modifier.widthIn(max = windowLayout.contentMaxWidthDp) else Modifier),
-            contentPadding = PaddingValues(
-                start = Dims.screenH,
-                end = Dims.screenH,
-                // 大標題自己帶狀態欄 inset，這裡 top 必須歸零 ——
-                // 留著原本那 56dp 會出現「標題下面憑空一大塊空白」。
-                top = 0.dp,
-                bottom = pageBottomInsetDp(LocalNavBarVisible.current),   // 留出玻璃底欄的高度（讓內容能滾到它下面，玻璃才折射得到東西）
-            ),
-            verticalArrangement = Arrangement.spacedBy(Dims.cardGap),
+    val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
+    LaunchedEffect(pilot.listState, pageActive) {
+        if (!pageActive) return@LaunchedEffect
+        try {
+            androidx.compose.runtime.snapshotFlow { pilot.listState.isScrollInProgress }
+                .collect { scrolling -> pilot.onScroll(scrolling) }
+        } finally {
+            pilot.onScroll(false)
+        }
+    }
+
+    val primaryPane: @Composable () -> Unit = {
+        PullToRefresh(
+            isRefreshing = refreshing,
+            onRefresh = ::refreshCurrent,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = statusBarTopPadding()),
+            refreshTexts = listOf(AppI18n.s(R.string.i18n_main_0161), AppI18n.s(R.string.i18n_main_0162), AppI18n.s(R.string.i18n_main_0163), AppI18n.s(R.string.i18n_main_0164)),
         ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                state = pilot.listState,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = Dims.screenH + contentInsets.primary.start,
+                    end = Dims.screenH,
+                    top = 0.dp,
+                    bottom = pageBottomInsetDp(LocalNavBarVisible.current),
+                ),
+                verticalArrangement = Arrangement.spacedBy(Dims.cardGap),
+            ) {
             largeTitleItem(
                 pilot = pilot,
                 leading = { AiBall(
@@ -1016,62 +1019,214 @@ fun NotifySectionPage(
             }
         }
         }
+        }
     }
 
-    selectedBroadcast?.let { announcement ->
-        com.muyao.wanzaihyperos.ui.main.pages.redesign.NotifyBroadcastSheet(
-            selected = announcement,
-            state = broadcastDetail,
-            onRetry = {
-                broadcastJob?.cancel()
-                broadcastJob = graph.fetch { graph.broadcasts.open(announcement) }
-            },
-            onAccounts = onOpenAccounts,
-            onDismiss = {
-                selectedBroadcast = null
-                broadcastJob?.cancel()
-                broadcastJob = null
-                graph.broadcasts.closeDetail()
-            },
-        )
+    com.muyao.wanzaihyperos.ui.design.AdaptiveTwoPane(
+        modifier = modifier.fillMaxSize(),
+        layout = windowLayout,
+        primary = primaryPane,
+        secondary = {
+            NotifyDualDetailPane(
+                selectedBroadcast = selectedBroadcast,
+                broadcastDetail = broadcastDetail,
+                selectedNotice = selectedNotice,
+                selectedDirect = selectedDirect,
+                selectedLecture = selectedLecture,
+                selectedActivity = selectedActivity,
+                selectedLabour = selectedLabour,
+                onOpenUrl = onOpenUrl,
+                onClearSelection = {
+                    selectedBroadcast = null
+                    selectedNotice = null
+                    selectedDirect = null
+                    selectedLecture = null
+                    selectedActivity = null
+                    selectedLabour = null
+                    broadcastJob?.cancel()
+                    broadcastJob = null
+                    graph.broadcasts.closeDetail()
+                },
+            )
+        },
+    )
+
+    if (!windowLayout.isDualPane) {
+        selectedBroadcast?.let { announcement ->
+            com.muyao.wanzaihyperos.ui.main.pages.redesign.NotifyBroadcastSheet(
+                selected = announcement,
+                state = broadcastDetail,
+                onRetry = {
+                    broadcastJob?.cancel()
+                    broadcastJob = graph.fetch { graph.broadcasts.open(announcement) }
+                },
+                onAccounts = onOpenAccounts,
+                onDismiss = {
+                    selectedBroadcast = null
+                    broadcastJob?.cancel()
+                    broadcastJob = null
+                    graph.broadcasts.closeDetail()
+                },
+            )
+        }
+        selectedNotice?.let { notice -> DailyNoticeSheet(notice) { selectedNotice = null } }
+        selectedDirect?.let { directItem ->
+            com.muyao.wanzaihyperos.ui.cjh52.DirectInfoDetailSheet(
+                item = directItem,
+                repository = graph.directInfos,
+                onDismiss = { selectedDirect = null },
+            )
+        }
+        selectedLecture?.let { lecture ->
+            com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(
+                lecture = lecture,
+                repository = graph.lectures,
+                onOpenWeb = onOpenUrl,
+                onChanged = { graph.fetch { graph.lectures.refresh(silent = true) } },
+                onDismiss = { selectedLecture = null },
+            )
+        }
+        selectedActivity?.let { activity ->
+            com.muyao.wanzaihyperos.ui.cjh52.ActivityDetailSheet(
+                activity = activity,
+                repository = graph.campusActivities,
+                onOpenWeb = onOpenUrl,
+                onChanged = { graph.fetch { graph.campusActivities.refresh(silent = true) } },
+                onDismiss = { selectedActivity = null },
+            )
+        }
+        selectedLabour?.let { labour ->
+            com.muyao.wanzaihyperos.ui.cjh52.LabourDetailSheet(
+                labour = labour,
+                repository = graph.campusLabours,
+                onOpenWeb = onOpenUrl,
+                onChanged = { graph.fetch { graph.campusLabours.refresh(silent = true) } },
+                onDismiss = { selectedLabour = null },
+            )
+        }
     }
-    selectedNotice?.let { notice -> DailyNoticeSheet(notice) { selectedNotice = null } }
-    selectedDirect?.let { directItem ->
-        com.muyao.wanzaihyperos.ui.cjh52.DirectInfoDetailSheet(
-            item = directItem,
-            repository = graph.directInfos,
-            onDismiss = { selectedDirect = null },
-        )
-    }
-    selectedLecture?.let { lecture ->
-        com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(
-            lecture = lecture,
-            repository = graph.lectures,
-            onOpenWeb = onOpenUrl,
-            onChanged = { graph.fetch { graph.lectures.refresh(silent = true) } },
-            onDismiss = { selectedLecture = null },
-        )
-    }
-    selectedActivity?.let { activity ->
-        com.muyao.wanzaihyperos.ui.cjh52.ActivityDetailSheet(
-            activity = activity,
-            repository = graph.campusActivities,
-            onOpenWeb = onOpenUrl,
-            onChanged = { graph.fetch { graph.campusActivities.refresh(silent = true) } },
-            onDismiss = { selectedActivity = null },
-        )
-    }
-    selectedLabour?.let { labour ->
-        com.muyao.wanzaihyperos.ui.cjh52.LabourDetailSheet(
-            labour = labour,
-            repository = graph.campusLabours,
-            onOpenWeb = onOpenUrl,
-            onChanged = { graph.fetch { graph.campusLabours.refresh(silent = true) } },
-            onDismiss = { selectedLabour = null },
-        )
+}
+
+@Composable
+private fun NotifyDualDetailPane(
+    selectedBroadcast: com.muyao.wanzaihyperos.data.portal.PortalBroadcastItem?,
+    broadcastDetail: ListState<com.muyao.wanzaihyperos.data.portal.PortalBroadcastDetail>,
+    selectedNotice: Cjh52Notice?,
+    selectedDirect: DirectInfoItem?,
+    selectedLecture: Lecture?,
+    selectedActivity: ActivityDetail?,
+    selectedLabour: LabourDetail?,
+    onOpenUrl: (String) -> Unit,
+    onClearSelection: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val topInset = com.muyao.wanzaihyperos.ui.design.liquid.iosHeaderInset() + 8.dp
+    val bottomInset = pageBottomInsetDp(LocalNavBarVisible.current)
+    val title: String? = selectedBroadcast?.title
+        ?: selectedNotice?.title
+        ?: selectedDirect?.title
+        ?: selectedLecture?.title
+        ?: selectedActivity?.name
+        ?: selectedLabour?.name
+    val subtitle: String? = selectedBroadcast?.sendTime
+        ?: selectedNotice?.publisher
+        ?: selectedDirect?.publishTime
+        ?: selectedLecture?.startLocal
+        ?: selectedActivity?.startTimeIso
+        ?: selectedLabour?.address
+    val body: String? = when {
+        selectedBroadcast != null -> when (broadcastDetail) {
+            is ListState.Content -> broadcastDetail.items.firstOrNull()?.content.orEmpty()
+            is ListState.FirstLoad -> "正在加载公告正文…"
+            is ListState.Failed -> broadcastDetail.error.message.orEmpty()
+            else -> ""
+        }
+        selectedNotice != null -> selectedNotice.detail
+        selectedDirect != null -> listOfNotNull(
+            selectedDirect.collegeName.takeIf { it.isNotBlank() }?.let { "来源：$it" },
+            selectedDirect.userName.takeIf { it.isNotBlank() }?.let { "发布人：$it" },
+            selectedDirect.memo.takeIf { it.isNotBlank() },
+        ).joinToString("\n\n")
+        selectedLecture != null -> listOfNotNull(
+            selectedLecture.speaker.takeIf { it.isNotBlank() }?.let { "主讲：$it" },
+            selectedLecture.unit.takeIf { it.isNotBlank() }?.let { "主办：$it" },
+            selectedLecture.address.takeIf { it.isNotBlank() }?.let { "地点：$it" },
+            selectedLecture.startLocal.takeIf { it.isNotBlank() }?.let { "时间：$it" },
+        ).joinToString("\n")
+        selectedActivity != null -> listOfNotNull(
+            selectedActivity.address.takeIf { it.isNotBlank() }?.let { "地点：$it" },
+            selectedActivity.introduction.takeIf { it.isNotBlank() },
+        ).joinToString("\n\n")
+        selectedLabour != null -> listOfNotNull(
+            selectedLabour.address.takeIf { it.isNotBlank() }?.let { "地点：$it" },
+            selectedLabour.content.takeIf { it.isNotBlank() },
+        ).joinToString("\n\n")
+        else -> null
     }
 
-
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = Dims.screenH, end = Dims.screenH, top = topInset, bottom = bottomInset),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (title == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 48.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(c.surface.copy(alpha = 0.72f))
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "在左侧选择一条通知或公告以在此查看详情",
+                    fontSize = Type.summary,
+                    color = c.onSurfaceVariantSummary,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(c.surface.copy(alpha = 0.86f))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = Type.title,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "关闭",
+                        fontSize = Type.caption,
+                        color = c.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onClearSelection)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(text = subtitle, fontSize = Type.caption, color = c.onSurfaceVariantSummary)
+                }
+                if (!body.isNullOrBlank()) {
+                    Text(text = body, fontSize = Type.body, color = c.onSurface)
+                }
+            }
+        }
+    }
 }
 
 @Composable

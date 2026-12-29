@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -251,6 +250,7 @@ fun HomeSectionPage(
 ) {
     val previewOnly = layoutEditing != null
     val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
     val bentoSideBySide = windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT && windowLayout.widthDp >= 600.dp
     val statusTipScene = remember(previewOnly) { if (previewOnly) null else MotionSceneController() }
     val colors = MiuixTheme.colorScheme
@@ -668,29 +668,24 @@ fun HomeSectionPage(
         // 下拉刷新：四份数据各发一发，谁失败都不影响其他（runCatching 各自兜住）。
         // contentPadding 只挪下拉指示器，不给内容加 padding —— 内容 inset 仍由 LazyColumn 自己消费。
         val homeContent: @Composable () -> Unit = {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(
-                if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) {
-                    Modifier.fillMaxSize().widthIn(max = windowLayout.contentMaxWidthDp)
-                } else {
-                    Modifier.fillMaxSize()
-                },
-            ) {
+            val sectionOrder = com.muyao.wanzaihyperos.data.HomeLayoutOrder.normalize(
+                layoutEditing?.settings?.homeOrder ?: UiPrefs.homeLayoutOrder,
+            )
+            val secondaryListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val primaryListModifier = Modifier.fillMaxSize().then(editorGestures)
+            val homeList: @Composable (Boolean) -> Unit = { secondaryPane ->
             LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().then(editorGestures),
+                state = if (secondaryPane) secondaryListState else listState,
+                modifier = if (secondaryPane) Modifier.fillMaxSize() else primaryListModifier,
                 contentPadding = PaddingValues(
-                    start = Dims.screenH,
+                    start = Dims.screenH + if (secondaryPane) 0.dp else contentInsets.primary.start,
                     end = Dims.screenH,
                     // 顶栏是悬浮的：大日期从它下面开始，不能压在搜索钮上。
-                    top = layoutEditing?.topInset ?: (iosHeaderInset() + 2.dp),
-                    bottom = layoutEditing?.bottomInset ?: (pageBottomInsetDp(LocalNavBarVisible.current) + 24.dp),
+                    top = if (secondaryPane) iosHeaderInset() else (layoutEditing?.topInset ?: (iosHeaderInset() + 2.dp)),
+                    bottom = if (windowLayout.isDualPane) pageBottomInsetDp(LocalNavBarVisible.current) else (layoutEditing?.bottomInset ?: (pageBottomInsetDp(LocalNavBarVisible.current) + 24.dp)),
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
             ) {
-                val sectionOrder = com.muyao.wanzaihyperos.data.HomeLayoutOrder.normalize(
-                    layoutEditing?.settings?.homeOrder ?: UiPrefs.homeLayoutOrder,
-                )
                 if (previewOnly) item(key = "preview-brand") {
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -710,7 +705,8 @@ fun HomeSectionPage(
                     // 交错进场错开量：按当前模块在归一化顺序里的位置。不改循环头
                     // 是因为 GlasmioTwoPageLayoutTest / HomeCopyOnceTest 对源码做字面量扫描。
                     val sectionIndex = sectionOrder.indexOf(section)
-                    when (section) {
+                    val belongsInSecondary = section == "timeline" || section == "todos" || section == "rollcall"
+                    if (!windowLayout.isDualPane || belongsInSecondary == secondaryPane) when (section) {
                         "hero" -> if (previewOnly || "hero" !in UiPrefs.hiddenHomeSections) item(key = "hero") {
                             HomeLayoutEditableBlock("hero", layoutEditing, listState) {
                                 Box(Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "hero", sectionIndex))) {
@@ -849,6 +845,15 @@ fun HomeSectionPage(
                 item(key = "tail") { Spacer(Modifier.height(8.dp)) }
             }
             }
+            if (windowLayout.isDualPane) {
+                com.muyao.wanzaihyperos.ui.design.AdaptiveTwoPane(
+                    modifier = Modifier.fillMaxSize(),
+                    layout = windowLayout,
+                    primary = { homeList(false) },
+                    secondary = { homeList(true) },
+                )
+            } else {
+                homeList(false)
             }
         }
         if (previewOnly) {

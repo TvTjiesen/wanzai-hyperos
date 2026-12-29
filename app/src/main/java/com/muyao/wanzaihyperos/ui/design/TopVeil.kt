@@ -37,7 +37,7 @@ fun TopVeil(
 ) {
     val settled = rememberSampleSettled(source)
     val rawBlur = LocalThemeCustomization.current.topBlur
-    val computedRadius = (if (rawBlur <= 0) 14 else rawBlur).toFloat() * .55f
+    val computedRadius = rawBlur.coerceIn(0, 32).toFloat() * .55f
     val radius = maxRadiusDp?.let { minOf(computedRadius, it.value) } ?: computedRadius
     val alpha = if (applyDeadZone) AppColors.veilAlpha(progress) else progress.coerceIn(0f, 1f)
     if (radius <= 0f || alpha <= 0f || !settled) return

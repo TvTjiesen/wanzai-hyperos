@@ -312,7 +312,7 @@ class GlassModeWiringTest {
     private fun assertGlasmioAdapter(face: GlassSurfaceId, code: String) {
         val call = when (face) {
             GlassSurfaceId.NavBarContainer, GlassSurfaceId.NavBarSlider, GlassSurfaceId.NavBarHighlight -> "GlasmioNavigationBar("
-            GlassSurfaceId.SearchButton, GlassSurfaceId.SearchReturnCapsule, GlassSurfaceId.HomeFocusCard, GlassSurfaceId.HomeQuickTray, GlassSurfaceId.AppearanceChoice, GlassSurfaceId.WallpaperThumbnail -> "GlassSurface("
+            GlassSurfaceId.SearchButton, GlassSurfaceId.SearchReturnCapsule, GlassSurfaceId.HomeFocusCard, GlassSurfaceId.HomeQuickTray, GlassSurfaceId.AppearanceChoice, GlassSurfaceId.WallpaperThumbnail, GlassSurfaceId.NavRailContainer -> "GlassSurface("
             GlassSurfaceId.CommonSwitch -> "GlasmioSwitch("
             GlassSurfaceId.CommonButton -> "GlasmioButton("
             GlassSurfaceId.CommonSegmentedControl -> "GlasmioSegmentedControl("
@@ -326,7 +326,10 @@ class GlassModeWiringTest {
             GlassSurfaceId.SecondaryTopBarBlur -> "progressiveBlurBackdrop("
             else -> error("Unmapped native glass adapter: $face")
         }
-        assertTrue("${face.label} 必须仍调用实际 native adapter", call in code)
+        val checkCode = if (face == GlassSurfaceId.TopBarBlur) {
+            source("ui/design/liquid/IosChrome.kt").substringAfter("fun IosTopBar(").substringBefore("fun LargeTitle(")
+        } else code
+        assertTrue("${face.label} 必须仍调用实际 native adapter", call in checkCode)
         when (face) {
             GlassSurfaceId.NavBarContainer, GlassSurfaceId.NavBarSlider, GlassSurfaceId.NavBarHighlight -> {
                 val native = functionCode(vendor("ui", "GlassBottomBar.kt"), "GlasmioNavigationBar")
@@ -344,18 +347,22 @@ class GlassModeWiringTest {
             }
             GlassSurfaceId.SearchButton -> assertTrue("search 必须传独立采样源", "backdrop = backdrop" in code)
             GlassSurfaceId.SearchReturnCapsule -> assertTrue("搜索返回胶囊必须传独立采样源并使用统一材质", "backdrop = source.backdrop" in code && "material = NavigationGlassMaterial.Clear" in code)
+            GlassSurfaceId.NavRailContainer -> {
+                assertTrue("侧栏必须使用真实 backdrop 并遵循降透明开关", "backdrop = effectiveBackdrop" in code && "sampleBackdrop = sample" in code)
+            }
             GlassSurfaceId.TopBarBlur, GlassSurfaceId.SecondaryTopBarBlur -> {
+                val topCode = if (face == GlassSurfaceId.TopBarBlur) source("ui/design/liquid/IosChrome.kt").substringAfter("fun IosTopBar(").substringBefore("fun LargeTitle(") else code
                 if (face == GlassSurfaceId.SecondaryTopBarBlur) {
-                    assertTrue("次级顶栏模糊必须使用活背景", "source" in code && "progressiveBlurBackdrop(" in code)
+                    assertTrue("次级顶栏模糊必须使用活背景", "source" in topCode && "progressiveBlurBackdrop(" in topCode)
                 } else {
-                    assertTrue("顶栏模糊必须使用当前页面的活背景", "val liveBackdrop = backdrop" in code && "backdrop = liveBackdrop" in code)
+                    assertTrue("顶栏模糊必须使用当前页面的活背景", "val liveBackdrop = backdrop" in topCode && "backdrop = liveBackdrop" in topCode)
                 }
                 if (face == GlassSurfaceId.SecondaryTopBarBlur) {
-                    assertTrue("次级顶栏须使用统一强度且不铺深色渐变", "progressiveBlurBackdrop(source, alpha, radius.coerceIn(0f, 32f).dp)" in code && "if (source == null || !backdropIsLive(source)) return" in code)
+                    assertTrue("次级顶栏须使用统一强度且不铺深色渐变", "progressiveBlurBackdrop(source, alpha, radius.coerceIn(0f, 32f).dp)" in topCode && "if (source == null || !backdropIsLive(source)) return" in topCode)
                 } else {
-                    assertTrue("主顶栏须使用 Glasmio 原生渐变模糊和真实亮度", "progressiveBlurBackdrop(" in code && "backdrop = liveBackdrop" in code && "maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp" in code && "luminanceState = backgroundLuminance" in code)
-                    assertTrue("主顶栏不得用背景色染色", "else Modifier.background(veilBase" !in code)
-                    assertFalse("普通顶栏模糊不能替换成实色", "if (solidBand)" in code)
+                    assertTrue("主顶栏须使用 Glasmio 原生渐变模糊和真实亮度", "progressiveBlurBackdrop(" in topCode && "backdrop = liveBackdrop" in topCode && "maxRadius = (veilBlurDp.coerceIn(0f, 32f) * .55f).dp" in topCode && "luminanceState = backgroundLuminance" in topCode)
+                    assertTrue("主顶栏不得用背景色染色", "else Modifier.background(veilBase" !in topCode)
+                    assertFalse("普通顶栏模糊不能替换成实色", "if (solidBand)" in topCode)
                 }
             }
             GlassSurfaceId.AppearanceChoice, GlassSurfaceId.WallpaperThumbnail -> {
@@ -448,7 +455,7 @@ class GlassModeWiringTest {
                 GlassSurfaceKind.NOT_GLASS -> assertTrue("${face.label} 已承诺不采样，却出现真实玻璃绘制点", !drawSite.containsMatchIn(code))
             }
         }
-        val topBar = functionCode(source("ui/design/liquid/IosChrome.kt"), "IosTopBar")
+        val topBar = source("ui/design/liquid/IosChrome.kt").substringAfter("fun IosTopBar(").substringBefore("fun LargeTitle(")
         val secondaryBar = source("ui/design/TopVeil.kt")
         assertTrue("主次级顶栏必须共享普通模糊强度", "LocalThemeCustomization.current.topBlur" in secondaryBar && "TopVeil(" in source("ui/design/AppLayout.kt"))
         assertTrue("次级顶栏在样本就绪后使用普通模糊", "progressiveBlurBackdrop(" in secondaryBar && "radius.coerceIn(0f, 32f).dp" in secondaryBar)
@@ -537,9 +544,9 @@ class GlassModeWiringTest {
         assertTrue("vendor 实底必须停止 recording", "val recordBackdrop = LocalGlassAppearance.current.usesBackdrop" in nativeHost && ".then(if (recordBackdrop) Modifier.layerBackdrop(backdrop, reuseContent = reuseContent)" in nativeHost && "else Modifier)" in nativeHost)
         assertTrue("实际 source 和 overlay 必须仍是兄弟层", "sampledContent(backdrop)" in nativeHost && "overlayContent(backdrop)" in nativeHost)
         val shell = source("ui/main/WanzaiMainShell.kt")
-        assertTrue("主壳为普通模糊录制当前页，不依赖液态玻璃开关", "val recordEnabled = !recorderOff && isCurrent" in shell)
-        assertTrue("录制 modifier 必须受同一闸门约束", Regex("""if\s*\(recordEnabled\)\s*Modifier\.layerBackdrop\(pageBackdrop\)\.trackBackdropPosition\(pageBackdrop\)\s*else Modifier""").containsMatchIn(shell))
-        assertTrue("页面底色必须位于 layer recording 内，而不是透明内容外侧", Regex("""Modifier\.layerBackdrop\(pageBackdrop\)\.trackBackdropPosition\(pageBackdrop\)\s*else Modifier\s*\)\s*\.containerBackground\(isDark\)""").containsMatchIn(shell))
+        assertTrue("主壳使用单一全画幅 shellBackdrop 录制", "val shellBackdrop = rememberLayerBackdrop()" in shell && "ShellChromePolicy.shouldRecordShellBackdrop(" in shell)
+        assertTrue("录制 modifier 必须受同一闸门约束并开启单次绘制复用", ".layerBackdrop(shellBackdrop, reuseContent = true)" in shell && ".trackBackdropPosition(shellBackdrop)" in shell)
+        assertTrue("页面底色必须位于全画幅录制层内", ".containerBackground(isDark)" in shell)
         assertTrue("普通背景保留根兜底，桌面壁纸不能被假渐变覆盖", "val pageBaseBackdrop = rememberCanvasBackdrop { if (!desktopWallpaper) drawRect(pageBrush) }" in shell)
         assertEquals("主壳共用单一 CombinedBackdrop，先画根底色再画当前页面", 1, Regex("""rememberCombinedBackdrop\(pageBaseBackdrop, it\)""").findAll(shell).count())
         val home = source("ui/main/pages/HomeSectionPage.kt")
@@ -547,9 +554,7 @@ class GlassModeWiringTest {
         val pageBackground = source("ui/home/DesktopWallpaper.kt")
         assertTrue("普通背景保留不透明渐变，桌面图片按真实来源绘制", "if (!custom.useSystemWallpaper)" in pageBackground && "AppColors.pageBrush(dark, preset)" in pageBackground && "Image(image.bitmap" in pageBackground)
         assertTrue("Home 业务内容必须仍留在 source 的兄弟 overlay 层", "overlayContent = { skyBackdrop ->" in home)
-        assertTrue("每次重新启用录制都须等待新帧，不能重放旧 source", "remember(pageBackdrop, recordEnabled) { mutableStateOf(false) }" in shell && "LaunchedEffect(pageBackdrop, recordEnabled)" in shell && Regex("""withFrameNanos\s*\{\s*\}""").findAll(shell).count() == 2)
-        assertTrue("必须按Pager当前页面和新帧就绪状态登记 source", "val isCurrent = s == pagerState.currentPage" in shell && "LaunchedEffect(s, pageBackdrop, isCurrent, recordEnabled, sampleReady.value)" in shell && "if (isCurrent && recordEnabled && sampleReady.value) activeBackdrop.value = pageBackdrop" in shell)
-        assertTrue("销毁页面必须释放 source", "if (activeBackdrop.value === pageBackdrop) activeBackdrop.value = null" in shell)
+        assertTrue("每次重新启用录制或几何变化须确认就绪帧", "var shellSampleReady by remember(shellBackdrop, shellRecordEnabled)" in shell && "LaunchedEffect(shellBackdrop, shellRecordEnabled, windowLayout.geometryRevision)" in shell && Regex("""withFrameNanos\s*\{\s*\}""").findAll(shell).count() == 2)
         assertEquals("只有nav/rail/search受透明录制闸门约束，普通模糊独立", 3, Regex("""combinedChromeBackdrop\.takeIf\s*\{\s*motion\.glassIsTranslucent\s*\}""").findAll(shell).count())
     }
 

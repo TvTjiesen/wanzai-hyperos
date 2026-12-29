@@ -163,6 +163,7 @@ fun TimetableSectionPage(
     morphState: HomeMorphState? = null,
 ) {
     val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
     val colors = MiuixTheme.colorScheme
     val jwState by graph.jwTimetable.state.collectAsVisibleStateWithLifecycle()
 
@@ -308,11 +309,10 @@ fun TimetableSectionPage(
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxWidth()
-            .then(if (windowLayout.formFactor != com.muyao.wanzaihyperos.ui.design.WanzaiFormFactor.COMPACT) Modifier.widthIn(max = windowLayout.contentMaxWidthDp) else Modifier),
+        modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
-            start = Dims.screenH,
-            end = Dims.screenH,
+            start = Dims.screenH + contentInsets.primary.start,
+            end = Dims.screenH + contentInsets.primary.end,
             // 标题自己带 inset，这里不再留 56dp 顶白
             // ★ #58 第 6 条：这里原来是写死的 132.dp —— 全工程第二个「底栏内距」真值。
             //   132 是「悬浮胶囊那会儿」拍的数：它等于共享公式 94dp（= 64 条高 + 24 inset + 2 + 4）
@@ -607,7 +607,10 @@ fun TimetableSectionPage(
                                                             // 这里顺手量出正文顶端的 root y，页面根节点量出整页高度，
                                                             // 两者相减再扣掉底栏预留，就是留给整周板的那一段。
                                                             modifier = Modifier
-                                                                .fullBleedHorizontal(5.dp, Dims.screenH - 5.dp)
+                                                                .let {
+                                                                    if (windowLayout.useNavigationRail || windowLayout.isDualPane) it
+                                                                    else it.fullBleedHorizontal(5.dp, Dims.screenH - 5.dp)
+                                                                }
                                                                 .onGloballyPositioned { co ->
                                                                     val y = co.positionInRoot().y
                                                                     if (kotlin.math.abs(y - boardTopPx) > 0.5f) boardTopPx = y
