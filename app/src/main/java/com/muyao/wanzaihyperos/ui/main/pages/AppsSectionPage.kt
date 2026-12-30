@@ -299,53 +299,33 @@ fun AppsSectionPage(
                 //   多个分组。解析层给 `allApps` 去过重，但这一页读的是 groups；
                 //   不去重就会把「我的成长」「我的课程」各画两遍（真机 2026-10-21 见到）。
                 //   保留首次出现的顺序 —— 上层分组顺序仍由门户决定。
-                val apps = s.items
-                    .flatMap { g -> g.apps }
-                    .distinctBy { it.id }
-                    .map { it.toUiApp() }
+                val apps = remember(s.items) {
+                    s.items.flatMap { g -> g.apps }.distinctBy { it.id }.map { it.toUiApp() }
+                }
+                val (native, web) = remember(apps) { apps.partition(::isNativeApp) }
 
                 // ★ 用 AppOpenStrategy 的判定结果分类，不另写名单。
-                val (native, web) = apps.partition(::isNativeApp)
+                val commonEntries = remember(apps, pinnedIds, openCounts, rollcallState, todoState, frequentState) {
+                    val schoolFrequent = (frequentState as? ListState.Content)?.items?.map { it.id }.orEmpty()
+                    val liveIds = buildSet {
+                        val hasRollcall = (rollcallState as? ListState.Content)?.items?.any { !it.expired } == true
+                        val hasTodo = (todoState as? ListState.Content)?.items?.firstOrNull()?.groups
+                            ?.any { !it.failed && it.items.isNotEmpty() } == true
+                        if (hasRollcall || hasTodo) apps.forEach {
+                            if (AppOpenStrategy.decide(it) is AppOpenPlan.NativeTronclass) add(it.id)
+                        }
+                    }
+                    pickCommon(apps, CommonSignals(pinnedIds, liveIds, schoolFrequent, openCounts))
+                }
+                val commonIds = remember(commonEntries) { commonEntries.mapTo(HashSet()) { it.app.id } }
+                val restNative = remember(native, commonIds) { native.filter { it.id !in commonIds } }
+                val filteredWeb = remember(web, commonIds) { web.filter { it.id !in commonIds } }
 
                 if (native.isEmpty() && web.isEmpty()) {
                     // 空分组不画空标题：两个分组都没内容时只留一句提示。
                     item(key = "empty-content") { SmallHint(AppI18n.s(R.string.i18n_main_0093)) }
                 } else {
-                    // v3 #7：常用**恒 ≤4 格**，默认算法自动匹配 + 可手动钉/撤。
-                    // 每一档用的是哪份真数据，写在 `data/apps/CommonApps.kt` 的档头注释里。
-                    // 第 3 档 = 学校门户那份「常用应用」，走 `graph.frequent`（`listappinfoex`，
-                    // 实测 14 条），**按学校给的顺序**。
-                    // ★ 以前这里是从目录分组里找名叫「常用应用」的那组 —— 组名其实是
-                    //   「热门推荐」「校园生活」，那个名字只是来源标签 ⇒ 这一档一直空转。
-                    val schoolFrequent = (frequentState as? ListState.Content)
-                        ?.items?.map { it.id }
-                        .orEmpty()
-                    // 「现在有事」= 真有一条没截止的签到，或真有待办（此刻屏上的量，不是说本周）。
-                    // 它落在哪一格仍然问 `AppOpenStrategy`（原生学在城院那一格装着签到与作业），
-                    // 不在这里另写一份名单 —— 那是本工程的硬规矩（见档头「怎么判定原生」）。
-                    val liveIds = buildSet {
-                        val hasRollcall = (rollcallState as? ListState.Content)
-                            ?.items?.any { !it.expired } == true
-                        // ★ `items` 是**单元素看板包装**（`TodoRepository` 把整个 `TodoBoard`
-                        //   塞成 listOf(board)），所以 `items.isNotEmpty()` 只要看板落过一次库就**恒真**
-                        //   —— 待办 0 条时那一格也挂着「现在有事」。必须下到看板里看**分组真有没有条**。
-                        //   （独立审计 v3 #4/#7 第 2 轮：B-2 同一处病根，注释与代码第二次对不上。）
-                        val hasTodo = (todoState as? ListState.Content)
-                            ?.items?.firstOrNull()
-                            ?.groups?.any { !it.failed && it.items.isNotEmpty() } == true
-                        if (hasRollcall || hasTodo) {
-                            apps.forEach {
-                                if (AppOpenStrategy.decide(it) is AppOpenPlan.NativeTronclass) {
-                                    add(it.id)
-                                }
-                            }
-                        }
-                    }
-                    val common = pickCommon(
-                        native + web,
-                        CommonSignals(pinnedIds, liveIds, schoolFrequent, openCounts),
-                    )
-                    val commonIds = common.mapTo(HashSet()) { it.app.id }
+                    val common = commonEntries
                     // 屏上真的画出来的钉住格数（不是 prefs 里存了几条）。
                     val pinnedOnScreen = common.count { it.reason == CommonReason.PINNED }
                     if (common.isNotEmpty()) {
@@ -453,7 +433,6 @@ fun AppsSectionPage(
 
                     // 下面两个分组要**排掉已经进了常用的那些**：原来是 `native.drop(4)`，
                     // 可现在常用是按算法挑的（可能挑到网页条目），按位置切会把同一格画两遍。
-                    val restNative = native.filter { it.id !in commonIds }
                     if (restNative.isNotEmpty()) {
                         item(key = "native-header") {
                             // 板 `.sec-head .count{12 · 打开即用}` —— 数字直接打头，没有量词「个」。
@@ -496,7 +475,7 @@ fun AppsSectionPage(
 
                     if (!windowLayout.isDualPane) {
                         // 网页目录在单栏布局继续留在原列表底部。
-                        val restWeb = web.filter { it.id !in commonIds }
+                        val restWeb = filteredWeb
                         if (restWeb.isNotEmpty()) {
                             item(key = "web-header") { SectionLabel(title = AppI18n.s(R.string.i18n_main_0101), subtitle = "", count = restWeb.size, icon = MarkIcon.Web, note = "", action = { CollapseToggle(webCollapsed) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } }) }
                             val shownWeb = if (webCollapsed) restWeb.take(1) else restWeb
