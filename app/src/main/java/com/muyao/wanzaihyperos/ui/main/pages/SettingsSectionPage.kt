@@ -199,9 +199,6 @@ fun SettingsSectionPage(
     val entrance = com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance(pilot.listState)
     val ballState = AiBallStates.ofAccounts(accountSources, fetching = ballFacts.loading)
     val ballWork = AiBallWork(ballFacts.phase, ballFacts.resultRevision, ballFacts.errorRevision)
-    val accountSummary = remember(accountSources) {
-        com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources)
-    }
     val reminderLabel = remember(context, UiPrefs.classReminderEnabled, UiPrefs.classReminderLeadMinutes,
         UiPrefs.reminderPlannedCount) { reminderSubtitle(context) }
     Box(Modifier.fillMaxSize()) {
@@ -267,12 +264,14 @@ fun SettingsSectionPage(
         }
         if (!rightPane) item(key = "account-entry") {
             SettingsConnectionCard(
-                configuration = accountSummary,
+                configuration = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources),
                 onClick = onOpenAccounts,
                 leading = { AiBall(state = ballState, diameter = 64.dp, hitSlop = 4.dp,
                     announceArrival = false, castShadow = true,
                     presentation = AiBallPresentation.Settings, work = ballWork,
-                    stateDescription = accountSummary.countText() + "\n" + accountSummary.boundaryText()) },
+                    stateDescription = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources).let {
+                        it.countText() + "\n" + it.boundaryText()
+                    }) },
             )
         }
         if (!rightPane) item(key = "appearance-heading") {
@@ -293,7 +292,8 @@ fun SettingsSectionPage(
                 }
             }
         }
-        if (rightPane) item(key = "learning") {
+        val showSecondary = rightPane || !windowLayout.isDualPane
+        if (showSecondary) item(key = "learning") {
             Column(Modifier.springListEntrance(entrance, "learning"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0337))
                 GlasmioGroupedList {
@@ -312,10 +312,10 @@ fun SettingsSectionPage(
                 }
             }
         }
-        if (rightPane) item(key = "preferences-heading") {
+        if (showSecondary) item(key = "preferences-heading") {
             SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0339))
         }
-        if (rightPane) {
+        if (showSecondary) {
             item(key = "settings-more") {
             Column(Modifier.springListEntrance(entrance, "settings-more"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlasmioGroupedList {

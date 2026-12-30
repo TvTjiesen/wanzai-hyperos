@@ -99,9 +99,45 @@ class PageChrome {
      */
     var scrolling by mutableStateOf(false)
 
+    /** 窄屏/外屏底栏向下浏览自动收折态（回滚、切页、点击展开或减动效时复位）。 */
+    var bottomBarCompact by mutableStateOf(false)
+        private set
+
+    private var compactScrollAccumPx = 0
+
     /** 页面把列表的滚动状态报进来（入口只有这一个）。 */
     fun onScroll(scrolling: Boolean) {
         this.scrolling = scrolling
+    }
+
+    /** 供 [rememberPageChromePilot] 按滚动方向驱动底栏收折/展开。 */
+    fun reportBottomBarScroll(
+        firstVisibleIndex: Int,
+        firstVisibleOffsetPx: Int,
+        deltaPx: Int,
+        density: Float,
+    ) {
+        if (firstVisibleIndex == 0 && firstVisibleOffsetPx < (48f * density).toInt()) {
+            bottomBarCompact = false
+            compactScrollAccumPx = 0
+            return
+        }
+        compactScrollAccumPx = when {
+            deltaPx > 0 -> compactScrollAccumPx.coerceAtLeast(0) + deltaPx
+            deltaPx < 0 -> compactScrollAccumPx.coerceAtMost(0) + deltaPx
+            else -> compactScrollAccumPx
+        }
+        val collapseThreshold = (72f * density).toInt().coerceAtLeast(1)
+        val expandThreshold = (16f * density).toInt().coerceAtLeast(1)
+        when {
+            compactScrollAccumPx > collapseThreshold -> bottomBarCompact = true
+            compactScrollAccumPx < -expandThreshold -> bottomBarCompact = false
+        }
+    }
+
+    fun expandBottomBar() {
+        bottomBarCompact = false
+        compactScrollAccumPx = 0
     }
 }
 

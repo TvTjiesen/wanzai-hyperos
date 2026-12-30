@@ -93,17 +93,33 @@ fun rememberPageChromePilot(listState: LazyListState = rememberLazyListState()):
     val chrome = LocalPageChrome.current
     val largeTitle = LocalLargeTitle.current
     val active = LocalPageActive.current
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
     val pilot = remember(listState, chrome) { PageChromePilot(listState, chrome) }
     pilot.title = largeTitle
     pilot.active = active
 
     LaunchedEffect(listState, largeTitle, active) {
         if (!active) return@LaunchedEffect
+        var prevIndex = listState.firstVisibleItemIndex
+        var prevOffset = listState.firstVisibleItemScrollOffset
         snapshotFlow {
-            if (largeTitle.isEmpty()) 1f
-            else if (listState.firstVisibleItemIndex > 0) 1f
-            else listState.firstVisibleItemScrollOffset / pilot.titleHeightPx.coerceAtLeast(1f)
-        }.collect { pilot.publish(it.coerceIn(0f, 1f)) }
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            val progress = if (largeTitle.isEmpty()) 1f
+            else if (index > 0) 1f
+            else offset / pilot.titleHeightPx.coerceAtLeast(1f)
+            pilot.publish(progress.coerceIn(0f, 1f))
+            val deltaPx = when {
+                index > prevIndex -> (72f * density).toInt()
+                index < prevIndex -> -(24f * density).toInt()
+                else -> offset - prevOffset
+            }
+            if (deltaPx != 0 || (index == 0 && offset == 0)) {
+                chrome.reportBottomBarScroll(index, offset, deltaPx, density)
+            }
+            prevIndex = index
+            prevOffset = offset
+        }
     }
     return pilot
 }

@@ -71,6 +71,8 @@ fun GlassNavBar(
     modifier: Modifier = Modifier,
     systemInset: androidx.compose.ui.unit.Dp? = null,
     pagerBridgeProgress: () -> Float = { 0f },
+    compact: Boolean = false,
+    onExpand: () -> Unit = {},
 ) {
     val custom = com.muyao.wanzaihyperos.ui.design.LocalThemeCustomization.current
     val motion = com.muyao.wanzaihyperos.ui.design.rememberMotion()
@@ -132,15 +134,27 @@ fun GlassNavBar(
     val onSelectLatest by rememberUpdatedState(onSelect)
     val split = items.size >= 5
     val useNativeLiquidContact = split && !effectiveReduceTransparency && custom.navigationBlur
+    val effectiveCompact = motion.canMove && compact && !(split && clampedSelected == items.lastIndex)
+    val compactProgressState = animateFloatAsState(
+        targetValue = if (effectiveCompact) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 420f,
+        ),
+        label = "bottomBarCompact",
+    )
 
     val barContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         val contactOwner = LocalBottomControlContact.current
         GlasmioNavigationBar(
             items = if (split) tabs.dropLast(1) else tabs,
             selectedKey = if (split && clampedSelected >= items.lastIndex) -1 else clampedSelected,
-            onSelected = onSelect,
-            onExpand = {},
-            compactProgress = rememberUpdatedState(0f),
+            onSelected = { idx ->
+                if (effectiveCompact) onExpand()
+                onSelect(idx)
+            },
+            onExpand = onExpand,
+            compactProgress = compactProgressState,
             compactSize = 48.dp,
             elasticityEnabled = custom.bottomBarElasticity,
             backdrop = backdrop ?: LocalGlassBackdrop.current,
@@ -193,16 +207,24 @@ fun GlassNavBar(
                     }
                 }
             } else Modifier
+            val orbSize = androidx.compose.ui.unit.lerp(
+                NavigationBarSurfaceHeight,
+                48.dp,
+                compactProgressState.value.coerceIn(0f, 1f),
+            )
             Box(
                 modifier = Modifier
-                    .size(NavigationBarSurfaceHeight)
+                    .size(orbSize)
                     .then(contactOwner?.neighborRecordingModifier ?: Modifier)
                     .then(orbDragModifier),
                 contentAlignment = Alignment.Center,
             ) {
                 GlasmioIconButton(
-                    onClick = { onSelect(items.lastIndex) },
-                    size = NavigationBarSurfaceHeight,
+                    onClick = {
+                        if (effectiveCompact) onExpand()
+                        onSelect(items.lastIndex)
+                    },
+                    size = orbSize,
                     style = GlassSurfaceStyle.Navigation,
                     nativeNavigationFlex = true,
                     backdrop = backdrop ?: LocalGlassBackdrop.current,

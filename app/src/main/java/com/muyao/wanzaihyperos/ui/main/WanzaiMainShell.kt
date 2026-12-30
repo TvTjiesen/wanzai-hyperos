@@ -726,7 +726,10 @@ fun WanzaiMainShell(
                         committedSection == MainSection.Settings
                     ) {
                     GlasmioSearchButton(
-                        onClick = onOpenSearch,
+                        onClick = {
+                            chrome.expandBottomBar()
+                            onOpenSearch()
+                        },
                         backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent }
                             ?: io.github.neoruaa.glasmio.glass.LocalGlassBackdrop.current,
                     )
@@ -754,16 +757,25 @@ fun WanzaiMainShell(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
+                    LaunchedEffect(committedSection) {
+                        chrome.expandBottomBar()
+                    }
                     GlassNavBar(
                         items = barItems,
                         selected = navState.selectedIndex,
                         onSelect = { idx ->
                             val target = MainSection.entries[idx.coerceIn(0, maxIdx)]
                             if (target != navState.selected) navHaptics.tick()
+                            chrome.expandBottomBar()
                             dispatchNavigation(SectionNavigationEvent.Request(target, NavigationOrigin.BAR))
                         },
                         backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
                         modifier = Modifier.widthIn(max = windowLayout.dockMaxWidthDp),
+                        compact = !windowLayout.useNavigationRail &&
+                            motion.canMove &&
+                            chrome.bottomBarCompact &&
+                            navState.selected != MainSection.Settings,
+                        onExpand = { chrome.expandBottomBar() },
                         pagerBridgeProgress = {
                             if (navState.pending != null || !pagerState.isScrollInProgress) return@GlassNavBar 0f
                             val splitEdge = (MainSection.entries.size - 1).toFloat()

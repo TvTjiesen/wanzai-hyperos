@@ -446,15 +446,28 @@ fun HomeSectionPage(
     val freezeStaticGlass by remember(liquidStatusPanel, ballLiquidInteracting, listState) {
         derivedStateOf { liquidStatusPanel && ballLiquidInteracting && !listState.isScrollInProgress }
     }
+    val density = LocalDensity.current.density
     val collapsePx = with(LocalDensity.current) { 120.dp.toPx() }
     LaunchedEffect(listState, pageActive, collapsePx, previewOnly) {
         if (!pageActive || previewOnly) return@LaunchedEffect
+        var prevIndex = listState.firstVisibleItemIndex
+        var prevOffset = listState.firstVisibleItemScrollOffset
         snapshotFlow {
             listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
         }.collect { (index, offset) ->
             val travelled = if (index > 0) collapsePx else offset.toFloat()
             val quantized = kotlin.math.round((travelled / collapsePx).coerceIn(0f, 1f) * 32f) / 32f
             if (chrome.progress != quantized) chrome.progress = quantized
+            val deltaPx = when {
+                index > prevIndex -> (72f * density).toInt()
+                index < prevIndex -> -(24f * density).toInt()
+                else -> offset - prevOffset
+            }
+            if (deltaPx != 0 || (index == 0 && offset == 0)) {
+                chrome.reportBottomBarScroll(index, offset, deltaPx, density)
+            }
+            prevIndex = index
+            prevOffset = offset
         }
     }
 

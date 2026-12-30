@@ -191,6 +191,29 @@ fun AppsSectionPage(
     ) else gridColumns
     val paneListState = if (rightPane) rightListState else pilot.listState
     val paneEntrance = if (rightPane) rightEntrance else entrance
+    val catalogItems = (catalogState as? ListState.Content)?.items
+    val memoizedApps = remember(catalogItems) {
+        catalogItems?.flatMap { g -> g.apps }?.distinctBy { it.id }?.map { it.toUiApp() }.orEmpty()
+    }
+    val memoizedPartition = remember(memoizedApps) { memoizedApps.partition(::isNativeApp) }
+    val memoizedCommonEntries = remember(memoizedApps, pinnedIds, openCounts, rollcallState, todoState, frequentState) {
+        if (memoizedApps.isEmpty()) emptyList()
+        else {
+            val schoolFrequent = (frequentState as? ListState.Content)?.items?.map { it.id }.orEmpty()
+            val liveIds = buildSet {
+                val hasRollcall = (rollcallState as? ListState.Content)?.items?.any { !it.expired } == true
+                val hasTodo = (todoState as? ListState.Content)?.items?.firstOrNull()?.groups
+                    ?.any { !it.failed && it.items.isNotEmpty() } == true
+                if (hasRollcall || hasTodo) memoizedApps.forEach {
+                    if (AppOpenStrategy.decide(it) is AppOpenPlan.NativeTronclass) add(it.id)
+                }
+            }
+            pickCommon(memoizedApps, CommonSignals(pinnedIds, liveIds, schoolFrequent, openCounts))
+        }
+    }
+    val memoizedCommonIds = remember(memoizedCommonEntries) { memoizedCommonEntries.mapTo(HashSet()) { it.app.id } }
+    val memoizedRestNative = remember(memoizedPartition, memoizedCommonIds) { memoizedPartition.first.filter { it.id !in memoizedCommonIds } }
+    val memoizedFilteredWeb = remember(memoizedPartition, memoizedCommonIds) { memoizedPartition.second.filter { it.id !in memoizedCommonIds } }
     LazyColumn(
         state = paneListState,
         modifier = Modifier.fillMaxSize(),
@@ -235,15 +258,7 @@ fun AppsSectionPage(
         if (rightPane) {
             when (val s = catalogState) {
                 is ListState.Content -> {
-                    val apps = s.items.flatMap { it.apps }.distinctBy { it.id }.map { it.toUiApp() }
-                    val (_, web) = apps.partition(::isNativeApp)
-                    val liveIds = buildSet {
-                        val hasRollcall = (rollcallState as? ListState.Content)?.items?.any { !it.expired } == true
-                        val hasTodo = (todoState as? ListState.Content)?.items?.firstOrNull()?.groups?.any { !it.failed && it.items.isNotEmpty() } == true
-                        if (hasRollcall || hasTodo) apps.forEach { if (AppOpenStrategy.decide(it) is AppOpenPlan.NativeTronclass) add(it.id) }
-                    }
-                    val commonIds = pickCommon(apps, CommonSignals(pinnedIds, liveIds, (frequentState as? ListState.Content)?.items?.map { it.id }.orEmpty(), openCounts)).map { it.app.id }.toSet()
-                    val restWeb = web.filter { it.id !in commonIds }
+                    val restWeb = memoizedFilteredWeb
                     if (restWeb.isNotEmpty()) {
                         item(key = "web-right-header") {
                             SectionLabel(title = AppI18n.s(R.string.i18n_main_0101), subtitle = "", count = restWeb.size, icon = MarkIcon.Web, note = "", action = { CollapseToggle(webCollapsed) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } })
@@ -290,36 +305,10 @@ fun AppsSectionPage(
             }
 
             is ListState.Content -> {
-                // 门户给的是 `PortalAppEntry`（数据层模型），而界面与路由用的是
-                // `PortalApp`（展示模型）。用既有的 `toUiApp()` 转，**不自己造一份** ——
-                // 两份映射迟早会漂移（一边加了 subtitle、另一边没加）。
-                //
-                // ★ 必须跨分组按 id 去重：门户全量目录是「7 个分组 87 条记录、
-                //   独立应用只有约 60 个」（docs/FEATURE_MAP.md），同一条应用被放进
-                //   多个分组。解析层给 `allApps` 去过重，但这一页读的是 groups；
-                //   不去重就会把「我的成长」「我的课程」各画两遍（真机 2026-10-21 见到）。
-                //   保留首次出现的顺序 —— 上层分组顺序仍由门户决定。
-                val apps = remember(s.items) {
-                    s.items.flatMap { g -> g.apps }.distinctBy { it.id }.map { it.toUiApp() }
-                }
-                val (native, web) = remember(apps) { apps.partition(::isNativeApp) }
-
-                // ★ 用 AppOpenStrategy 的判定结果分类，不另写名单。
-                val commonEntries = remember(apps, pinnedIds, openCounts, rollcallState, todoState, frequentState) {
-                    val schoolFrequent = (frequentState as? ListState.Content)?.items?.map { it.id }.orEmpty()
-                    val liveIds = buildSet {
-                        val hasRollcall = (rollcallState as? ListState.Content)?.items?.any { !it.expired } == true
-                        val hasTodo = (todoState as? ListState.Content)?.items?.firstOrNull()?.groups
-                            ?.any { !it.failed && it.items.isNotEmpty() } == true
-                        if (hasRollcall || hasTodo) apps.forEach {
-                            if (AppOpenStrategy.decide(it) is AppOpenPlan.NativeTronclass) add(it.id)
-                        }
-                    }
-                    pickCommon(apps, CommonSignals(pinnedIds, liveIds, schoolFrequent, openCounts))
-                }
-                val commonIds = remember(commonEntries) { commonEntries.mapTo(HashSet()) { it.app.id } }
-                val restNative = remember(native, commonIds) { native.filter { it.id !in commonIds } }
-                val filteredWeb = remember(web, commonIds) { web.filter { it.id !in commonIds } }
+                val (native, web) = memoizedPartition
+                val commonEntries = memoizedCommonEntries
+                val restNative = memoizedRestNative
+                val filteredWeb = memoizedFilteredWeb
 
                 if (native.isEmpty() && web.isEmpty()) {
                     // 空分组不画空标题：两个分组都没内容时只留一句提示。
