@@ -123,6 +123,7 @@ fun rememberSpringListEntrance(list: LazyListState): SpringListEntrance {
  */
 @Composable
 fun Modifier.springListEntrance(entrance: SpringListEntrance, key: Any, index: Int = 0): Modifier {
+    if (index >= 8 || entrance.list.isScrollInProgress) return this
     val motion = rememberMotion()
     val active = LocalPageActive.current
     if (!LocalThemeCustomization.current.scrollSpringEnabled || !motion.canMove || !active) return this

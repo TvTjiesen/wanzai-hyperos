@@ -123,15 +123,14 @@ fun AccountsPage(
         inlineFeedbackAnchored = true,
     ) { inner ->
         Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(scroll)
-                .padding(horizontal = Dims.screenH)
-                .padding(
+            Modifier.fillMaxSize().verticalScroll(scroll),
+        ) {
+            WanzaiCenteredContent(
+                Modifier.padding(horizontal = Dims.screenH).padding(
                     top = inner.calculateTopPadding(),
                     bottom = inner.calculateBottomPadding(),
                 ),
-        ) {
+            ) {
         // ── 首屏英雄区（稿 v2.1 `accounts.png` 顶部三行）──────────────
         // 稿：「账号连接 / 校园账号 / 1 / 7 个来源已设置 · 不是服务器在线证明」。
         // 第三行那句是**反过来说明**的：写「登录成功」会让人以为别的来源跟着通了。
@@ -170,6 +169,7 @@ fun AccountsPage(
                     modifier = Modifier.padding(top = 2.dp),
                 )
                             }}
+            }
         }
         // ★ 判据用**数据层的真实状态**，不用 `uiState.loggedIn`：后者全工程只有
         //   `WanzaiRoot` 两处置 true、**0 处置 false** ⇒ 点了「退出登录」六行变未登录、
