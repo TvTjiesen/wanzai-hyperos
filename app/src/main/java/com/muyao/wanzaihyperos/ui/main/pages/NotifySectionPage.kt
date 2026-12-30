@@ -131,28 +131,30 @@ fun NotifySectionPage(
     // 当前组刷新已加载页，成功后整体替换；请求期间保留原列表。
     var refreshing by remember { mutableStateOf(false) }
     val broadcastOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
-    var selectedBroadcast by remember(broadcastOwner) {
-        mutableStateOf<com.muyao.wanzaihyperos.data.portal.PortalBroadcastItem?>(null)
-    }
+    var detailSelection by remember(broadcastOwner) { mutableStateOf<NotifyDetailSelection?>(null) }
     var broadcastJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var broadcastsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val newsGroupsState by graph.news.groups.collectAsVisibleStateWithLifecycle()
+    val newsSelected by graph.news.selectedGroup.collectAsVisibleStateWithLifecycle()
+    val pageActive = com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive.current
+    val entryGate = com.muyao.wanzaihyperos.ui.main.LocalPageEntryGate.current
+    val entryOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
+    fun selectDetail(next: NotifyDetailSelection?) {
+        val wasBroadcast = detailSelection is NotifyDetailSelection.Broadcast
+        val isBroadcast = next is NotifyDetailSelection.Broadcast
+        if (wasBroadcast && (!isBroadcast || detailSelection != next)) {
+            broadcastJob?.cancel()
+            broadcastJob = null
+            graph.broadcasts.closeDetail()
+        }
+        detailSelection = selectNotifyDetail(detailSelection, next)
+    }
     androidx.compose.runtime.DisposableEffect(graph.broadcasts, broadcastOwner) {
         onDispose {
             broadcastJob?.cancel()
             graph.broadcasts.closeDetail()
         }
     }
-
-    val newsGroupsState by graph.news.groups.collectAsVisibleStateWithLifecycle()
-    val newsSelected by graph.news.selectedGroup.collectAsVisibleStateWithLifecycle()
-    val pageActive = com.muyao.wanzaihyperos.ui.design.liquid.LocalPageActive.current
-    val entryGate = com.muyao.wanzaihyperos.ui.main.LocalPageEntryGate.current
-    val entryOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
-    var selectedNotice by remember(entryOwner) { mutableStateOf<Cjh52Notice?>(null) }
-    var selectedDirect by remember(entryOwner) { mutableStateOf<DirectInfoItem?>(null) }
-    var selectedLecture by remember(entryOwner) { mutableStateOf<Lecture?>(null) }
-    var selectedActivity by remember(entryOwner) { mutableStateOf<ActivityDetail?>(null) }
-    var selectedLabour by remember(entryOwner) { mutableStateOf<LabourDetail?>(null) }
     val refreshGate = remember(entryOwner) { com.muyao.wanzaihyperos.data.portal.NoticeRefreshGate() }
 
     // ══════════ 通知来源的选择 ══════════
@@ -161,6 +163,13 @@ fun NotifySectionPage(
     // 对齐钉钉聚合阅读习惯；单选某个标签则只看该来源。
     var noticeSource by androidx.compose.runtime.saveable.rememberSaveable(entryOwner) {
         mutableStateOf(NOTICE_SOURCE_ALL)
+    }
+    var priorFilter by remember(entryOwner) { mutableStateOf(filter) }
+    var priorNoticeSource by remember(entryOwner) { mutableStateOf(noticeSource) }
+    LaunchedEffect(filter, noticeSource, entryOwner) {
+        if (priorFilter != filter || priorNoticeSource != noticeSource) selectDetail(null)
+        priorFilter = filter
+        priorNoticeSource = noticeSource
     }
     val noticeState by graph.notices.state.collectAsVisibleStateWithLifecycle()
     val directState by graph.directInfos.state.collectAsVisibleStateWithLifecycle()
@@ -614,28 +623,28 @@ fun NotifySectionPage(
                                     is UnifiedFeedEntry.Daily -> DailyNoticeRow(
                                         notice = entry.item,
                                         sourceTag = AppI18n.s(R.string.i18n_notify_src_daily),
-                                        onClick = { selectedNotice = entry.item },
+                                        onClick = { selectDetail(NotifyDetailSelection.Notice(entry.item)) },
                                     )
                                     is UnifiedFeedEntry.Direct -> DirectNoticeRow(
                                         item = entry.item,
                                         sourceTag = AppI18n.s(R.string.i18n_notify_src_direct),
-                                        onClick = { selectedDirect = entry.item },
+                                        onClick = { selectDetail(NotifyDetailSelection.Direct(entry.item)) },
                                     )
                                     is UnifiedFeedEntry.Activity -> ActivityNoticeRow(
                                         activity = entry.item,
                                         sourceTag = AppI18n.s(R.string.i18n_notify_src_activity),
-                                        onOpenDetail = { selectedActivity = entry.item },
+                                        onOpenDetail = { selectDetail(NotifyDetailSelection.Activity(entry.item)) },
                                     )
                                     is UnifiedFeedEntry.LectureItem -> LectureNoticeRow(
                                         lecture = entry.item,
                                         sourceTag = AppI18n.s(R.string.i18n_notify_src_lecture),
                                         onOpenUrl = onOpenUrl,
-                                        onOpenDetail = { selectedLecture = entry.item },
+                                        onOpenDetail = { selectDetail(NotifyDetailSelection.LectureItem(entry.item)) },
                                     )
                                     is UnifiedFeedEntry.Labour -> LabourNoticeRow(
                                         labour = entry.item,
                                         sourceTag = AppI18n.s(R.string.i18n_notify_src_labour),
-                                        onOpenDetail = { selectedLabour = entry.item },
+                                        onOpenDetail = { selectDetail(NotifyDetailSelection.Labour(entry.item)) },
                                     )
                                 }
                             }
@@ -679,7 +688,7 @@ fun NotifySectionPage(
                                 val itemKey = "direct-${directItem.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        DirectNoticeRow(directItem, onClick = { selectedDirect = directItem })
+                                        DirectNoticeRow(directItem, onClick = { selectDetail(NotifyDetailSelection.Direct(directItem)) })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -728,7 +737,7 @@ fun NotifySectionPage(
                                 val itemKey = "daily-${notice.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        DailyNoticeRow(notice, onClick = { selectedNotice = notice })
+                                        DailyNoticeRow(notice, onClick = { selectDetail(NotifyDetailSelection.Notice(notice)) })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -775,7 +784,7 @@ fun NotifySectionPage(
                                 val itemKey = "lecture-${lecture.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        LectureNoticeRow(lecture, onOpenUrl = onOpenUrl, onOpenDetail = { selectedLecture = lecture })
+                                        LectureNoticeRow(lecture, onOpenUrl = onOpenUrl, onOpenDetail = { selectDetail(NotifyDetailSelection.LectureItem(lecture)) })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -829,7 +838,7 @@ fun NotifySectionPage(
                                 val itemKey = "activity-${activity.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        ActivityNoticeRow(activity, onOpenDetail = { selectedActivity = activity })
+                                        ActivityNoticeRow(activity, onOpenDetail = { selectDetail(NotifyDetailSelection.Activity(activity)) })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -874,7 +883,7 @@ fun NotifySectionPage(
                                 val itemKey = "labour-${labour.id}"
                                 item(key = itemKey) {
                                     Column(Modifier.springListEntrance(entrance, itemKey)) {
-                                        LabourNoticeRow(labour, onOpenDetail = { selectedLabour = labour })
+                                        LabourNoticeRow(labour, onOpenDetail = { selectDetail(NotifyDetailSelection.Labour(labour)) })
                                         if (index != s.items.lastIndex) ThinDivider()
                                     }
                                 }
@@ -892,7 +901,7 @@ fun NotifySectionPage(
                     onRefresh = { graph.fetch { graph.broadcasts.refresh() } },
                     onOpen = { announcement ->
                         broadcastJob?.cancel()
-                        selectedBroadcast = announcement
+                        selectDetail(NotifyDetailSelection.Broadcast(announcement))
                         broadcastJob = graph.fetch { graph.broadcasts.open(announcement) }
                     },
                     onAccounts = onOpenAccounts,
@@ -1028,21 +1037,18 @@ fun NotifySectionPage(
         primary = primaryPane,
         secondary = {
             NotifyDualDetailPane(
-                selectedBroadcast = selectedBroadcast,
+                selection = detailSelection,
                 broadcastDetail = broadcastDetail,
-                selectedNotice = selectedNotice,
-                selectedDirect = selectedDirect,
-                selectedLecture = selectedLecture,
-                selectedActivity = selectedActivity,
-                selectedLabour = selectedLabour,
                 onOpenUrl = onOpenUrl,
+                onRetryBroadcast = {
+                    val item = (detailSelection as? NotifyDetailSelection.Broadcast)?.item
+                    if (item != null) {
+                        broadcastJob?.cancel()
+                        broadcastJob = graph.fetch { graph.broadcasts.open(item) }
+                    }
+                },
                 onClearSelection = {
-                    selectedBroadcast = null
-                    selectedNotice = null
-                    selectedDirect = null
-                    selectedLecture = null
-                    selectedActivity = null
-                    selectedLabour = null
+                    selectDetail(null)
                     broadcastJob?.cancel()
                     broadcastJob = null
                     graph.broadcasts.closeDetail()
@@ -1052,7 +1058,7 @@ fun NotifySectionPage(
     )
 
     if (!windowLayout.isDualPane) {
-        selectedBroadcast?.let { announcement ->
+        (detailSelection as? NotifyDetailSelection.Broadcast)?.item?.let { announcement ->
             com.muyao.wanzaihyperos.ui.main.pages.redesign.NotifyBroadcastSheet(
                 selected = announcement,
                 state = broadcastDetail,
@@ -1062,46 +1068,46 @@ fun NotifySectionPage(
                 },
                 onAccounts = onOpenAccounts,
                 onDismiss = {
-                    selectedBroadcast = null
+                    selectDetail(null)
                     broadcastJob?.cancel()
                     broadcastJob = null
                     graph.broadcasts.closeDetail()
                 },
             )
         }
-        selectedNotice?.let { notice -> DailyNoticeSheet(notice) { selectedNotice = null } }
-        selectedDirect?.let { directItem ->
+        (detailSelection as? NotifyDetailSelection.Notice)?.item?.let { notice -> DailyNoticeSheet(notice) { selectDetail(null) } }
+        (detailSelection as? NotifyDetailSelection.Direct)?.item?.let { directItem ->
             com.muyao.wanzaihyperos.ui.cjh52.DirectInfoDetailSheet(
                 item = directItem,
                 repository = graph.directInfos,
-                onDismiss = { selectedDirect = null },
+                onDismiss = { selectDetail(null) },
             )
         }
-        selectedLecture?.let { lecture ->
+        (detailSelection as? NotifyDetailSelection.LectureItem)?.item?.let { lecture ->
             com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(
                 lecture = lecture,
                 repository = graph.lectures,
                 onOpenWeb = onOpenUrl,
                 onChanged = { graph.fetch { graph.lectures.refresh(silent = true) } },
-                onDismiss = { selectedLecture = null },
+                onDismiss = { selectDetail(null) },
             )
         }
-        selectedActivity?.let { activity ->
+        (detailSelection as? NotifyDetailSelection.Activity)?.item?.let { activity ->
             com.muyao.wanzaihyperos.ui.cjh52.ActivityDetailSheet(
                 activity = activity,
                 repository = graph.campusActivities,
                 onOpenWeb = onOpenUrl,
                 onChanged = { graph.fetch { graph.campusActivities.refresh(silent = true) } },
-                onDismiss = { selectedActivity = null },
+                onDismiss = { selectDetail(null) },
             )
         }
-        selectedLabour?.let { labour ->
+        (detailSelection as? NotifyDetailSelection.Labour)?.item?.let { labour ->
             com.muyao.wanzaihyperos.ui.cjh52.LabourDetailSheet(
                 labour = labour,
                 repository = graph.campusLabours,
                 onOpenWeb = onOpenUrl,
                 onChanged = { graph.fetch { graph.campusLabours.refresh(silent = true) } },
-                onDismiss = { selectedLabour = null },
+                onDismiss = { selectDetail(null) },
             )
         }
     }
@@ -1109,17 +1115,19 @@ fun NotifySectionPage(
 
 @Composable
 private fun NotifyDualDetailPane(
-    selectedBroadcast: com.muyao.wanzaihyperos.data.portal.PortalBroadcastItem?,
+    selection: NotifyDetailSelection?,
     broadcastDetail: ListState<com.muyao.wanzaihyperos.data.portal.PortalBroadcastDetail>,
-    selectedNotice: Cjh52Notice?,
-    selectedDirect: DirectInfoItem?,
-    selectedLecture: Lecture?,
-    selectedActivity: ActivityDetail?,
-    selectedLabour: LabourDetail?,
     onOpenUrl: (String) -> Unit,
+    onRetryBroadcast: () -> Unit,
     onClearSelection: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
+    val selectedBroadcast = (selection as? NotifyDetailSelection.Broadcast)?.item
+    val selectedNotice = (selection as? NotifyDetailSelection.Notice)?.item
+    val selectedDirect = (selection as? NotifyDetailSelection.Direct)?.item
+    val selectedLecture = (selection as? NotifyDetailSelection.LectureItem)?.item
+    val selectedActivity = (selection as? NotifyDetailSelection.Activity)?.item
+    val selectedLabour = (selection as? NotifyDetailSelection.Labour)?.item
     val contentInsets = com.muyao.wanzaihyperos.ui.design.LocalWanzaiContentInsets.current
     val topInset = com.muyao.wanzaihyperos.ui.design.liquid.iosHeaderInset() + 8.dp
     val bottomInset = pageBottomInsetDp(LocalNavBarVisible.current)
@@ -1139,7 +1147,7 @@ private fun NotifyDualDetailPane(
         selectedBroadcast != null -> when (broadcastDetail) {
             is ListState.Content -> broadcastDetail.items.firstOrNull()?.content.orEmpty()
             is ListState.FirstLoad -> "正在加载公告正文…"
-            is ListState.Failed -> broadcastDetail.error.message.orEmpty()
+            is ListState.Failed -> broadcastDetail.error.userText
             else -> ""
         }
         selectedNotice != null -> selectedNotice.detail
@@ -1178,20 +1186,18 @@ private fun NotifyDualDetailPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (title == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 48.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(c.surface.copy(alpha = 0.72f))
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = "在左侧选择一条通知或公告以在此查看详情",
-                    fontSize = Type.summary,
-                    color = c.onSurfaceVariantSummary,
-                )
+                androidx.compose.foundation.layout.Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.layout.Box(Modifier.size(68.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.72f)))
+                    BodyMark(icon = MarkIcon.Message, tint = c.onSurfaceVariantSummary, modifier = Modifier.size(32.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("选择一条消息查看详情", fontSize = Type.title, fontWeight = FontWeight.Medium, color = c.onSurface)
+                Text("消息内容与相关操作会显示在这里", fontSize = Type.summary, color = c.onSurfaceVariantSummary)
             }
         } else {
             Column(
@@ -1227,13 +1233,26 @@ private fun NotifyDualDetailPane(
                 if (!subtitle.isNullOrBlank()) {
                     Text(text = subtitle, fontSize = Type.caption, color = c.onSurfaceVariantSummary)
                 }
+                if (selectedBroadcast != null && broadcastDetail is ListState.Failed) {
+                    TextButton(AppI18n.s(R.string.i18n_redesign_0008), onClick = onRetryBroadcast, modifier = Modifier.heightIn(min = 44.dp))
+                }
                 if (!body.isNullOrBlank()) {
-                    Text(text = body, fontSize = Type.body, color = c.onSurface)
+                    SelectionContainer { Text(text = body, fontSize = Type.body, color = c.onSurface) }
+                }
+                if (selectedActivity != null) {
+                    TextButton("前往活动报名", onClick = { onOpenUrl("https://cjh52.zju.edu.cn") }, modifier = Modifier.heightIn(min = 44.dp))
+                }
+                if (selectedLecture != null) {
+                    TextButton("原文 / 讲座报名", onClick = { onOpenUrl("https://cjh52.zju.edu.cn") }, modifier = Modifier.heightIn(min = 44.dp))
+                }
+                if (selectedLabour != null) {
+                    TextButton("前往劳动报名", onClick = { onOpenUrl("https://cjh52.zju.edu.cn") }, modifier = Modifier.heightIn(min = 44.dp))
                 }
             }
         }
     }
 }
+
 
 @Composable
 private fun NotifyFilters(
@@ -1276,7 +1295,12 @@ private fun NoticeSourceChips(selected: Int, onSelect: (Int) -> Unit) {
         NOTICE_SOURCE_LECTURE to AppI18n.s(R.string.i18n_notify_src_lecture),
         NOTICE_SOURCE_LABOUR to AppI18n.s(R.string.i18n_notify_src_labour),
     )
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    LaunchedEffect(selectedIndex) { rowState.animateScrollToItem(selectedIndex) }
+    Box(Modifier.fillMaxWidth()) {
     androidx.compose.foundation.lazy.LazyRow(
+        state = rowState,
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1307,6 +1331,11 @@ private fun NoticeSourceChips(selected: Int, onSelect: (Int) -> Unit) {
                 }
             }
         }
+    }
+    Box(
+        Modifier.align(Alignment.CenterEnd).width(20.dp).height(38.dp)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, colors.surface.copy(alpha = 0.78f))))
+    )
     }
 }
 

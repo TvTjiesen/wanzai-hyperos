@@ -104,7 +104,7 @@ fun AiBallFeedbackRow(
             Box(Modifier.zIndex(2f)) { ball() }
             Box(Modifier.clip(RoundedCornerShape(24.dp))) {
                 CompositionLocalProvider(LocalFeedbackInBall provides true) {
-                    InlineRefreshToast(vertical = stackToast)
+                    InlineRefreshToast(vertical = stackToast, ballOnEnd = ballOnEnd)
                 }
             }
         },
@@ -135,7 +135,7 @@ fun AiBallFeedbackRow(
 
 /** Takes real layout width: siblings move away and return along the same interruptible spring. */
 @Composable
-fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false) {
+fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false, ballOnEnd: Boolean = false) {
     val feedback = LocalAppFeedback.current.takeIf { LocalPageActive.current }
     var retained by remember { mutableStateOf<AppFeedback?>(null) }
     SideEffect { if (feedback != null) retained = feedback }
@@ -147,9 +147,9 @@ fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false)
         visible = feedback != null,
         modifier = modifier,
         enter = if (!motion.canMove) EnterTransition.None else fadeIn() +
-            expandIn(spec, expandFrom = if (vertical) Alignment.TopCenter else Alignment.TopStart),
+            expandIn(spec, expandFrom = if (vertical) Alignment.TopCenter else if (ballOnEnd) Alignment.TopEnd else Alignment.TopStart),
         exit = if (!motion.canMove) ExitTransition.None else fadeOut() +
-            shrinkOut(spec, shrinkTowards = if (vertical) Alignment.TopCenter else Alignment.TopStart),
+            shrinkOut(spec, shrinkTowards = if (vertical) Alignment.TopCenter else if (ballOnEnd) Alignment.TopEnd else Alignment.TopStart),
     ) {
         val shown = feedback ?: retained
         Box(
@@ -157,9 +157,9 @@ fun InlineRefreshToast(modifier: Modifier = Modifier, vertical: Boolean = false)
                 .widthIn(max = 220.dp)
                 .heightIn(min = 34.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .then(if (inBall) Modifier else Modifier.background(colors.surface, RoundedCornerShape(20.dp))
+                .then(if (inBall) Modifier.border(0.5.dp, colors.dividerLine.copy(alpha = 0.42f), RoundedCornerShape(20.dp)) else Modifier.background(colors.surface, RoundedCornerShape(20.dp))
                     .border(1.dp, colors.dividerLine, RoundedCornerShape(20.dp)))
-                .padding(start = if (inBall) 4.dp else 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                .padding(start = if (ballOnEnd) 12.dp else if (inBall) 4.dp else 10.dp, end = if (ballOnEnd) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             contentAlignment = Alignment.CenterStart,
         ) {

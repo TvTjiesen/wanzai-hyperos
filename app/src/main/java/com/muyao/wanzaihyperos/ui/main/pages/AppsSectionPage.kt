@@ -158,6 +158,7 @@ fun AppsSectionPage(
     // 原本这一页自己画了一个「消息/应用/设置」的大字 —— 那就是双标题的来源：
     // 顶栏已经会显示板块名，页内再画一个，两处的字体/位置迟早不一致。
     val pilot = rememberPageChromePilot()
+    val rightListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(pilot.listState, pageActive) {
         if (!pageActive) return@LaunchedEffect
         try {
@@ -167,6 +168,7 @@ fun AppsSectionPage(
         }
     }
     val entrance = rememberSpringListEntrance(pilot.listState)
+    val rightEntrance = rememberSpringListEntrance(rightListState)
 
     // 小球跟着内容走（业主 2026-10-25「不要单独一个图层」）：挂在大标题左边，随列表滚。
     // 这一页唯一说得出口的状态就是应用清单本身：首次加载 / 失败 / 到手，
@@ -187,8 +189,10 @@ fun AppsSectionPage(
     val paneGridColumns = if (windowLayout.isDualPane) com.muyao.wanzaihyperos.ui.design.paneGridColumns(
         (paneWidthDp - Dims.screenH * 2 - (paneInset?.start ?: 0.dp) - (paneInset?.end ?: 0.dp)), 76.dp, 7.dp,
     ) else gridColumns
+    val paneListState = if (rightPane) rightListState else pilot.listState
+    val paneEntrance = if (rightPane) rightEntrance else entrance
     LazyColumn(
-        state = pilot.listState,
+        state = paneListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Dims.screenH + (paneInset?.start ?: 0.dp),
@@ -247,7 +251,7 @@ fun AppsSectionPage(
                         val shownWeb = if (webCollapsed) restWeb.take(1) else restWeb
                         shownWeb.forEachIndexed { index, app ->
                             item(key = "web-right-$index-${app.id}") {
-                                Column(Modifier.springListEntrance(entrance, "web-right-$index-${app.id}").homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) {
+                                Column(Modifier.springListEntrance(paneEntrance, "web-right-$index-${app.id}").homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) {
                                     WebRow(app) { if (tidy) UiPrefs.toggleCommonPinned(app.id) else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) } }
                                     if (index != shownWeb.lastIndex) WebDivider()
                                 }
@@ -399,12 +403,12 @@ fun AppsSectionPage(
                         // 常用那一排的格数同时受「算法上限」和「大字/窄屏列数」约束：
                         // 上限来自 COMMON_LIMIT，列数来自 appGridColumns —— 两者取小，
                         // 写死任何一边都会让算法与界面分叉。
-                        val commonColumns = minOf(COMMON_LIMIT, gridColumns)
+                        val commonColumns = minOf(COMMON_LIMIT, paneGridColumns)
                         common.chunked(commonColumns).forEachIndexed { rowIndex, rowApps ->
                             val rowKey = "c-$rowIndex-" + rowApps.joinToString("-") { it.app.id.toString() }
                             item(key = rowKey) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().springListEntrance(entrance, rowKey),
+                                    modifier = Modifier.fillMaxWidth().springListEntrance(paneEntrance, rowKey),
                                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
                                     rowApps.forEachIndexed { col, pick ->
@@ -455,13 +459,13 @@ fun AppsSectionPage(
                             // 板 `.sec-head .count{12 · 打开即用}` —— 数字直接打头，没有量词「个」。
                             SectionLabel(title = AppI18n.s(R.string.i18n_main_0099), subtitle = "", count = restNative.size,
                                 icon = MarkIcon.App,
-                                note = native.size.toString() + AppI18n.s(R.string.i18n_main_0100))
+                                note = restNative.size.toString() + AppI18n.s(R.string.i18n_main_0100))
                         }
                         restNative.chunked(paneGridColumns).forEachIndexed { rowIndex, rowApps ->
                             val rowKey = "n-$rowIndex-" + rowApps.joinToString("-") { it.id.toString() }
                             item(key = rowKey) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().springListEntrance(entrance, rowKey),
+                                    modifier = Modifier.fillMaxWidth().springListEntrance(paneEntrance, rowKey),
                                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
                                     rowApps.forEach { app ->
@@ -496,7 +500,7 @@ fun AppsSectionPage(
                         if (restWeb.isNotEmpty()) {
                             item(key = "web-header") { SectionLabel(title = AppI18n.s(R.string.i18n_main_0101), subtitle = "", count = restWeb.size, icon = MarkIcon.Web, note = "", action = { CollapseToggle(webCollapsed) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } }) }
                             val shownWeb = if (webCollapsed) restWeb.take(1) else restWeb
-                            shownWeb.forEachIndexed { index, app -> item(key = "web-$index-${app.id}") { Column(Modifier.springListEntrance(entrance, "web-$index-${app.id}").homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) { WebRow(app) { if (tidy) UiPrefs.toggleCommonPinned(app.id) else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) } }; if (index != shownWeb.lastIndex) WebDivider() } } }
+                            shownWeb.forEachIndexed { index, app -> item(key = "web-$index-${app.id}") { Column(Modifier.springListEntrance(paneEntrance, "web-$index-${app.id}").homeMorphSource("app-web-${app.id}", if (tidy) null else morphState, armOnPress = true)) { WebRow(app) { if (tidy) UiPrefs.toggleCommonPinned(app.id) else { UiPrefs.recordAppOpen(app.id); onOpenApp(app) } }; if (index != shownWeb.lastIndex) WebDivider() } } }
                             if (restWeb.size > 1) item(key = "web-expand") { AppearanceChoice(if (webCollapsed) AppI18n.f(R.string.i18n_main_0102, restWeb.size) else AppI18n.s(R.string.i18n_main_0103), false) { UiPrefs.saveAppsWebCollapsed(!webCollapsed) } }
                         }
                     }
@@ -936,7 +940,6 @@ private fun AppGridCell(
                     lineHeight = 12.sp,   // 第 9 轮审计：#11 的地板是 10sp，9sp 的行高连字都放不下
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 1.dp, y = (-3).dp)
                         .clip(RoundedCornerShape(50))
                         // ★ 板 CSS 里 `.app .net`（暖色那支）**定义了但 HTML 没调用**，
                         //   屏上真正画出来的是 `.webmark{color:var(--faint);background:var(--phone);
