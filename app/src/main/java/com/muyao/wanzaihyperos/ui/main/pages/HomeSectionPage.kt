@@ -549,11 +549,13 @@ fun HomeSectionPage(
     // Source naming only: a non-selected schedule may also be part of this Home read.
     // Card feedback below still follows the complete local HomeBallObservation.
     val fetchingSchedule = slotPick.jwVerdict == JwVerdict.IN_FLIGHT
-    val homeSources = buildList {
-        add(HomeFeedbackSource.of(AppI18n.s(R.string.i18n_data_0066), jwTimetableState, graph.jwTimetable.isCrawling.value))
-        add(HomeFeedbackSource.of(AppI18n.s(R.string.i18n_data_0059), rollcallState))
-        (todoState as? ListState.Content)?.items.orEmpty().flatMap { it.groups }
-            .filter { it.failed }.forEach { add(HomeFeedbackSource(it.source.label, errorText = it.error)) }
+    val homeSources = remember(jwTimetableState, rollcallState, todoState, graph.jwTimetable.isCrawling.value) {
+        buildList {
+            add(HomeFeedbackSource.of(AppI18n.s(R.string.i18n_data_0066), jwTimetableState, graph.jwTimetable.isCrawling.value))
+            add(HomeFeedbackSource.of(AppI18n.s(R.string.i18n_data_0059), rollcallState))
+            (todoState as? ListState.Content)?.items.orEmpty().flatMap { it.groups }
+                .filter { it.failed }.forEach { add(HomeFeedbackSource(it.source.label, errorText = it.error)) }
+        }
     }
 
     // 「此刻」卡和時間線共用同一組状态 —— 两处各判一次，迟早一处说「正在取」、
@@ -1437,12 +1439,16 @@ internal fun FocusGlassCard(
     val faceAlpha = if (material == BarMaterial.SOLID) cardFaceAlpha(material, isDark) else
         (cardFaceAlpha(material, isDark) *
             com.muyao.wanzaihyperos.ui.design.glass.glassOpacityFactor()).coerceIn(0f, 1f)
-    val backdrops = when {
-        skyIsPhoto && photoStats != null -> photoBackdrops(photoStats, colors.background)
-        skyIsPhoto -> listOf(Color.Black, Color.White)
-        else -> look.cardBackdrops(colors.background)
+    val backdrops = remember(skyIsPhoto, photoStats, colors.background, look) {
+        when {
+            skyIsPhoto && photoStats != null -> photoBackdrops(photoStats, colors.background)
+            skyIsPhoto -> listOf(Color.Black, Color.White)
+            else -> look.cardBackdrops(colors.background)
+        }
     }
-    val faces = backdrops.map { faceOverSky(it, colors.surfaceContainer, faceAlpha) }
+    val faces = remember(backdrops, colors.surfaceContainer, faceAlpha) {
+        backdrops.map { faceOverSky(it, colors.surfaceContainer, faceAlpha) }
+    }
     val fallbackInk = cardInkWorstCase(faces)
     val liquid = material == BarMaterial.LIQUID
 
@@ -1528,7 +1534,9 @@ internal fun FocusGlassCard(
         if (headlineInStatus) AiBall.lineOf(ballState) else statusTitle),
         if (focus.ongoing) AiBall.lineOf(ballState) else headline)
     val inlineDetail = statusDetail.takeIf { shownFailure == null && it.length <= 24 }.orEmpty()
-    val statusCaption = listOf(chip, inlineDetail).filter { it.isNotBlank() }.joinToString(" · ")
+    val statusCaption = remember(chip, inlineDetail) {
+        listOf(chip, inlineDetail).filter { it.isNotBlank() }.joinToString(" · ")
+    }
     val failedRefreshVisible = homeObservation?.let { !it.reading && it.failed } == true
     val shoulderTitle = when {
         homeObservation?.waiting == true -> AiBall.lineOf(com.muyao.wanzaihyperos.ui.design.ai.AiBallState.Waiting)
@@ -1537,7 +1545,7 @@ internal fun FocusGlassCard(
         currentFeedback.successRevision != null -> AppI18n.s(R.string.i18n_main_0180)
         else -> statusTitle
     }
-    val failedSources = homeSources.filter { it.errorText != null }
+    val failedSources = remember(homeSources) { homeSources.filter { it.errorText != null } }
     val baseCaption = if (failedRefreshVisible && failedSources.isNotEmpty()) {
         listOf(chip, failedSources.joinToString("、") { it.label }).filter { it.isNotBlank() }.joinToString(" · ")
     } else statusCaption
@@ -1546,9 +1554,9 @@ internal fun FocusGlassCard(
     val shoulderCaption = listOfNotNull(displacedBusinessStatus, baseCaption.takeIf { it.isNotBlank() })
         .distinct().joinToString(" · ")
     // Keep original source detail visible when the transient shoulder replaces its inline copy.
-    val failureDetails = if (failedRefreshVisible) failedSources.mapNotNull {
-        it.detailUnlessReported(statusDetail)
-    }.distinct() else emptyList()
+    val failureDetails = remember(failedRefreshVisible, failedSources, statusDetail) {
+        if (failedRefreshVisible) failedSources.mapNotNull { it.detailUnlessReported(statusDetail) }.distinct() else emptyList()
+    }
     val appearance = io.github.neoruaa.glasmio.core.LocalGlassAppearance.current
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.neoruaa.glasmio.core.LocalGlassAppearance provides appearance.copy(adaptiveColorScheme = liquid),

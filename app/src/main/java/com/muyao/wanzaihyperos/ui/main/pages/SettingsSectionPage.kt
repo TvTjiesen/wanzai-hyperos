@@ -199,6 +199,11 @@ fun SettingsSectionPage(
     val entrance = com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance(pilot.listState)
     val ballState = AiBallStates.ofAccounts(accountSources, fetching = ballFacts.loading)
     val ballWork = AiBallWork(ballFacts.phase, ballFacts.resultRevision, ballFacts.errorRevision)
+    val accountSummary = remember(accountSources) {
+        com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources)
+    }
+    val reminderLabel = remember(context, UiPrefs.classReminderEnabled, UiPrefs.classReminderLeadMinutes,
+        UiPrefs.reminderPlannedCount) { reminderSubtitle(context) }
     Box(Modifier.fillMaxSize()) {
     val rightListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val settingsList: @Composable (Boolean) -> Unit = { rightPane ->
@@ -262,14 +267,12 @@ fun SettingsSectionPage(
         }
         if (!rightPane) item(key = "account-entry") {
             SettingsConnectionCard(
-                configuration = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources),
+                configuration = accountSummary,
                 onClick = onOpenAccounts,
                 leading = { AiBall(state = ballState, diameter = 64.dp, hitSlop = 4.dp,
                     announceArrival = false, castShadow = true,
                     presentation = AiBallPresentation.Settings, work = ballWork,
-                    stateDescription = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources).let {
-                        it.countText() + "\n" + it.boundaryText()
-                    }) },
+                    stateDescription = accountSummary.countText() + "\n" + accountSummary.boundaryText()) },
             )
         }
         if (!rightPane) item(key = "appearance-heading") {
@@ -290,7 +293,7 @@ fun SettingsSectionPage(
                 }
             }
         }
-        if (!rightPane) item(key = "learning") {
+        if (rightPane) item(key = "learning") {
             Column(Modifier.springListEntrance(entrance, "learning"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsGroupTitle(AppI18n.s(R.string.i18n_main_0337))
                 GlasmioGroupedList {
@@ -304,7 +307,7 @@ fun SettingsSectionPage(
                         onClick = onOpenPeriods, trailingChevron = true,
                         badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.periods)
                     SettingsOverviewRow(icon = SettingIcon.Alarm, tint = Tone.warn, title = AppI18n.s(R.string.i18n_data_rem_0006),
-                        subtitle = reminderSubtitle(context), onClick = onOpenReminders, trailingChevron = true,
+                        subtitle = reminderLabel, onClick = onOpenReminders, trailingChevron = true,
                         badgeGradient = com.muyao.wanzaihyperos.ui.design.SettingBadgeColors.reminders)
                 }
             }
