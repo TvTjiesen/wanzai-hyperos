@@ -1,7 +1,6 @@
 package com.muyao.wanzaihyperos.ui.design.liquid
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -167,7 +166,7 @@ fun LazyListScope.largeTitleItem(
  *   inset = 48dp 时是 **118dp**，比 108 多 10dp（≈35px）⇒ 最后一行会被胶囊压住。
  *   现在读真的 inset（与底栏 `LiquidGlassNavigationBar.kt` 那套算法同一份，不再各猜一个数）。
  */
-@androidx.compose.runtime.Composable
+@Composable
 fun pageBottomInsetDp(barVisible: Boolean): Dp {
     val inset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)

@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -111,9 +112,9 @@ fun GlassNavRail(
     )
 
     val railWidth = if (compact) 58.dp else 64.dp
-    val itemHeight = if (compact) 46.dp else 52.dp
+    val itemHeight = railWidth - 8.dp
     val itemGap = 4.dp
-    val padV = 5.dp
+    val padV = 4.dp
     val padH = 4.dp
     val itemStep = itemHeight + itemGap
     val totalHeight = padV * 2 + itemHeight * items.size + itemGap * (items.size - 1).coerceAtLeast(0)
@@ -214,6 +215,8 @@ fun GlassNavRail(
         val materialContext = rememberGlassMaterialContext()
         val colors = materialContext.colors
         val isDark = materialContext.isDark
+        val badgeTextColor = if (colors.accent.luminance() > 0.5f) Color.Black else Color.White
+        val inactiveAlpha = if (isDark) 0.78f else 0.58f
         val innerShadows = rememberNavigationInnerShadows(railAppearance.usesBackdrop, renderScale = 0.5f)
         val ownBarBackdrop = rememberLayerBackdrop()
         val tabsBackdrop = rememberLayerBackdrop()
@@ -295,7 +298,7 @@ fun GlassNavRail(
                                 itemHeight = itemHeight,
                                 scale = lerp(1f, 1.16f, dragAnimation.pressProgress.coerceIn(0f, 1f)),
                                 badgeColor = colors.accent,
-                                badgeTextColor = colors.content,
+                                badgeTextColor = badgeTextColor,
                             )
                         }
                     }
@@ -344,7 +347,7 @@ fun GlassNavRail(
                 ) {
                     items.forEachIndexed { index, item ->
                         val isSelected = index == clampedSelected
-                        val tint = if (isSelected) colors.accent else colors.content.copy(alpha = 0.78f)
+                        val tint = if (isSelected) colors.accent else colors.content.copy(alpha = inactiveAlpha)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -366,7 +369,7 @@ fun GlassNavRail(
                                 itemHeight = itemHeight,
                                 scale = 1f,
                                 badgeColor = colors.accent,
-                                badgeTextColor = colors.content,
+                                badgeTextColor = badgeTextColor,
                             )
                         }
                     }

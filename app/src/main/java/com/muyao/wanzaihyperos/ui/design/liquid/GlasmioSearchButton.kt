@@ -1,6 +1,7 @@
 package com.muyao.wanzaihyperos.ui.design.liquid
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import com.muyao.wanzaihyperos.data.AppI18n
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun GlasmioSearchButton(
     onClick: () -> Unit,
@@ -63,7 +65,7 @@ fun GlasmioSearchButton(
                 ))
                 onClick()
             },
-            modifier = modifier.size(48.dp)
+            modifier = modifier.padding(top = statusBarTopPadding()).padding(end = 18.dp).size(48.dp)
                 .onGloballyPositioned {
                     val visible = it.boundsInWindow()
                     lease.attached = it.isAttached && visible.width == it.size.width.toFloat() && visible.height == it.size.height.toFloat()

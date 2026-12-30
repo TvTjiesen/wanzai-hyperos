@@ -371,6 +371,7 @@ fun WanzaiMainShell(
         ) && (!searchActive || returnFrameReady)
         var shellSampleReady by remember(shellBackdrop, shellRecordEnabled) { mutableStateOf(false) }
         LaunchedEffect(shellBackdrop, shellRecordEnabled, windowLayout.geometryRevision) {
+            shellSampleReady = false
             if (shellRecordEnabled) {
                 withFrameNanos { }
                 withFrameNanos { }
@@ -535,14 +536,24 @@ fun WanzaiMainShell(
                         .crossAxisPageSwipe(swipeEnabled && crossAxis, crossAxisStep),
                 ) { s ->
                 val pageSection = MainSection.entries[s]
+                val pagerScrolling by remember(pagerState) {
+                    androidx.compose.runtime.derivedStateOf {
+                        pagerState.isScrollInProgress
+                    }
+                }
+                val pagerOffsetForComposition by remember(pagerState) {
+                    androidx.compose.runtime.derivedStateOf {
+                        if (pagerState.isScrollInProgress) pagerState.currentPageOffsetFraction else 0f
+                    }
+                }
                 val presentation = ShellChromePolicy.pagePresentation(
                     section = pageSection,
                     navigation = navState,
-                    isPagerScrolling = pagerState.isScrollInProgress,
+                    isPagerScrolling = pagerScrolling,
                     overlaysVisible = overlaysVisible,
                     returnFrameReady = returnFrameReady,
                     currentPagerPage = pagerState.currentPage,
-                    pagerOffsetFraction = pagerState.currentPageOffsetFraction,
+                    pagerOffsetFraction = pagerOffsetForComposition,
                 )
 
                 CompositionLocalProvider(
@@ -708,6 +719,7 @@ fun WanzaiMainShell(
                 },
                 veilBlurDp = UiPrefs.themeCustomization.topBlur.toFloat(),
                 contentStartPadding = if (windowLayout.navigation == com.muyao.wanzaihyperos.ui.design.NavigationPlacement.FLOATING_START) windowLayout.railWidthDp + 16.dp else 0.dp,
+                modifier = Modifier.fillMaxWidth(if (windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE) 0.45f else 1f),
                 actions = {
                     if (committedSection == MainSection.Home ||
                         committedSection == MainSection.Notify ||
