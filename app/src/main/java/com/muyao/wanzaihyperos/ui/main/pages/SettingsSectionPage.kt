@@ -266,7 +266,7 @@ fun SettingsSectionPage(
                 onClick = onOpenAccounts,
                 leading = { AiBall(state = ballState, diameter = 64.dp, hitSlop = 4.dp,
                     announceArrival = false, castShadow = true,
-                    presentation = AiBallPresentation.Home, work = ballWork,
+                    presentation = AiBallPresentation.Settings, work = ballWork,
                     stateDescription = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources).let {
                         it.countText() + "\n" + it.boundaryText()
                     }) },

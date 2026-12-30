@@ -112,7 +112,7 @@ class SettingsBallFactsTest {
         assertEquals(1, Regex("AiBall\\(").findAll(text).count())
         val entry = text.substringAfter("item(key = \"account-entry\")").substringBefore("item(key = \"personal-preferences\")")
         assertTrue(entry.contains("diameter = 64.dp, hitSlop = 4.dp"))
-        assertTrue(entry.contains("presentation = AiBallPresentation.Home, work = ballWork"))
+        assertTrue(entry.contains("presentation = AiBallPresentation.Settings, work = ballWork"))
         assertTrue(entry.contains("announceArrival = false"))
         assertTrue(entry.contains("configuration = com.muyao.wanzaihyperos.data.account.accountConfigurationSummary(accountSources)"))
         assertTrue(entry.contains("it.countText() + \"\\n\" + it.boundaryText()"))
