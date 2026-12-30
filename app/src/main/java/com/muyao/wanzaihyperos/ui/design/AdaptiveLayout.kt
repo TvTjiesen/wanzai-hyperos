@@ -112,6 +112,17 @@ fun computeWanzaiWindowLayoutPx(
         dockMaxWidthDp = 480.dp, paneGapDp = 16.dp, contentMaxWidthDp = 720.dp, geometryRevision = geometryRevision,
         hingeBoundsDp = fold?.boundsPx?.let { DpRect((it.left / d).dp, (it.top / d).dp, (it.right / d).dp, (it.bottom / d).dp) }
     )
+    // Any narrow window remains bottom-navigation first, regardless of physical fold metadata.
+    val ratio = widthDp.value / heightDp.value.coerceAtLeast(1f)
+    if (widthDp < 480.dp) {
+        return if (ratio in 0.65f..0.95f && widthDp < 520.dp) {
+            single(safeBoundsPx).copy(formFactor = WanzaiFormFactor.PASSPORT)
+        } else single()
+    }
+    if (ratio in 0.65f..0.95f && widthDp < 520.dp) {
+        return single(safeBoundsPx).copy(formFactor = WanzaiFormFactor.PASSPORT)
+    }
+    if (heightDp < 480.dp) return single()
     if (fold != null) {
         val b = fold.boundsPx
         val isHorizontalFold = fold.axis == FoldAxis.HORIZONTAL
@@ -154,18 +165,6 @@ fun computeWanzaiWindowLayoutPx(
             dockMaxWidthDp = 520.dp,
             paneGapDp = 20.dp,
             contentMaxWidthDp = 1200.dp,
-        )
-    }
-    // Wide-short Passport outer screen (e.g. Xiaomi 18 Fold 424.7dp x 622.5dp, ratio >= 0.65):
-    // iPhone Duo right-anchored compact Glasmio liquid glass rail to preserve vertical reading height.
-    val ratio = widthDp.value / heightDp.value.coerceAtLeast(1f)
-    if (widthDp >= 380.dp && heightDp <= 700.dp && ratio >= .65f && widthDp < 840.dp) {
-        return single(safeBoundsPx).copy(
-            formFactor = WanzaiFormFactor.PASSPORT,
-            navigation = NavigationPlacement.FLOATING_END,
-            arrangement = PaneArrangement.SINGLE,
-            dockMaxWidthDp = 520.dp,
-            contentMaxWidthDp = 720.dp,
         )
     }
     if (widthDp >= 840.dp || (widthDp >= 600.dp && widthDp > heightDp)) {
@@ -230,7 +229,7 @@ fun ProvideWanzaiWindowLayout(content: @Composable () -> Unit) {
         val layout = remember(effectiveRootPx, density.density, folds, revision) {
             computeWanzaiWindowLayoutPx(effectiveRootPx, density.density, folds, effectiveRootPx, revision)
         }
-        val insets = remember(layout) { computeWanzaiContentInsets(layout, 56.dp) }
+        val insets = remember(layout) { computeWanzaiContentInsets(layout, io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight) }
         CompositionLocalProvider(LocalWanzaiWindowLayout provides layout, LocalWanzaiContentInsets provides insets) {
             Box(Modifier.fillMaxSize().onGloballyPositioned { c ->
                 val p = c.positionInWindow(); origin = p; val next = IntRect(0, 0, c.size.width, c.size.height); if (next != rootPx) { rootPx = next; revision++ }

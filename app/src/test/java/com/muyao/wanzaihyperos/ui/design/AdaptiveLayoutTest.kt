@@ -15,7 +15,14 @@ class AdaptiveLayoutTest {
 
         val outerFold = computeWanzaiWindowLayout(425.dp, 622.dp)
         assertEquals(WanzaiFormFactor.PASSPORT, outerFold.formFactor)
-        assertEquals(NavigationPlacement.FLOATING_END, outerFold.navigation)
+        assertEquals(NavigationPlacement.FLOATING_BOTTOM, outerFold.navigation)
+
+        val narrowFold = computeWanzaiWindowLayout(393.dp, 852.dp, DpRect(190.dp, 0.dp, 202.dp, 852.dp), true)
+        assertEquals(NavigationPlacement.FLOATING_BOTTOM, narrowFold.navigation)
+
+        val shortLandscape = computeWanzaiWindowLayout(844.dp, 390.dp)
+        assertEquals(NavigationPlacement.FLOATING_BOTTOM, shortLandscape.navigation)
+        assertFalse(shortLandscape.isCompactRail)
 
         val flatPortraitInner = computeWanzaiWindowLayout(608.dp, 860.dp, DpRect(0.dp, 425.dp, 608.dp, 435.dp), false, false)
         assertEquals(WanzaiFormFactor.FOLD_INNER, flatPortraitInner.formFactor)

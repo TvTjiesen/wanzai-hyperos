@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -168,8 +170,12 @@ private fun veilAlphaOf(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun statusBarTopPadding(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+fun statusBarTopPadding(): Dp = maxOf(
+    WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
+    WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
+)
 
 /** 顶栏那一条的高度（状态栏 + 栏身），页面内容要让出来的距离 */
 @Composable
@@ -306,6 +312,7 @@ fun GlassSurface(
  * @param actions 右上角槽位（搜索钮）
  */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun IosTopBar(
     title: String,
     chrome: PageChrome,
@@ -328,6 +335,10 @@ fun IosTopBar(
     val titleInk = if ((backgroundLuminance.value ?: backdropColor.luminance()) < 0.45f) Color.White else Color.Black
     androidx.compose.runtime.SideEffect { chrome.sampledTopLuminance = backgroundLuminance.value }
     val statusTop = statusBarTopPadding()
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val primaryPaneWidthDp = with(androidx.compose.ui.platform.LocalDensity.current) {
+        windowLayout.primaryPanePx.width.toDp()
+    }
     val bandHeight = statusTop + IosBarHeight + IosTailHeight
     val motion = rememberMotion()
     val animatedProgress = animateFloatAsState(chrome.progress, label = "barCollapse")
@@ -358,7 +369,11 @@ fun IosTopBar(
             )
         }
 
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(if (windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE) {
+                (primaryPaneWidthDp / windowLayout.widthDp).coerceIn(0f, 1f)
+            } else 1f),
+        ) {
             Box(Modifier.height(statusTop))
             Row(
                 modifier = Modifier
@@ -455,6 +470,7 @@ private fun IosTopBarVeil(
  * [kicker] / [subtitle] 都为空时退回原来的单行布局，老调用点一个字都不用改。
  */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun LargeTitle(
     text: String,
     topInset: Dp,
@@ -466,9 +482,16 @@ fun LargeTitle(
     val threeLine = kicker.isNotEmpty() || subtitle.isNotEmpty()
     val onBackground = MiuixTheme.colorScheme.onBackground
     val quiet = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val ballOnEnd = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current.useNavigationRail
+    val windowLayout = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current
+    val ballOnEnd = windowLayout.useNavigationRail
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth(if (windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE) {
+            with(androidx.compose.ui.platform.LocalDensity.current) {
+                (windowLayout.primaryPanePx.width.toDp() / windowLayout.widthDp).coerceIn(0f, 1f)
+            }
+        } else 1f),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

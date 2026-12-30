@@ -84,8 +84,8 @@ fun GlassNavBar(
     val clampedSelected = if (items.isEmpty()) -1 else selected.coerceIn(items.indices)
     val navModifier = modifier
         .fillMaxWidth()
-        .padding(start = if (custom.floatingNavigation) 18.dp else 0.dp,
-            end = if (custom.floatingNavigation) 18.dp else 0.dp,
+        .padding(start = 18.dp,
+            end = 18.dp,
             bottom = if (custom.floatingNavigation) { if (inset > 0.dp) inset + 6.dp else 16.dp } else inset)
 
     var barPullBridge by remember { mutableFloatStateOf(0f) }
