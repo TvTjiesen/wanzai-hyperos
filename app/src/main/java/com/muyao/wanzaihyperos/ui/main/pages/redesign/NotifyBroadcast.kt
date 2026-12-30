@@ -179,6 +179,35 @@ fun NotifyBroadcastSheet(
 }
 
 @Composable
+fun NotifyBroadcastDetailContent(
+    selected: PortalBroadcastItem,
+    state: ListState<PortalBroadcastDetail>,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(selected.title, fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+        if (selected.sendTime.isNotBlank()) BroadcastHint(selected.sendTime)
+        when (state) {
+            ListState.FirstLoad -> BroadcastHint(AppI18n.s(R.string.i18n_redesign_0007))
+            ListState.SessionExpired -> BroadcastHint(AppI18n.s(R.string.i18n_main_0269))
+            is ListState.Failed -> {
+                BroadcastHint(state.error.userText)
+                TextButton(AppI18n.s(R.string.i18n_redesign_0008), onRetry)
+            }
+            is ListState.Empty -> BroadcastHint(AppI18n.s(R.string.i18n_redesign_0009))
+            is ListState.Content -> {
+                val detail = state.items.firstOrNull { it.item.id == selected.id }
+                if (detail != null) SelectionContainer {
+                    Text(PortalBroadcastParser.plainText(detail.content).ifBlank { AppI18n.s(R.string.i18n_redesign_0010) }, fontSize = Type.body, color = colors.onSurface)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BroadcastHint(text: String) {
     Text(text, fontSize = Type.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
 }

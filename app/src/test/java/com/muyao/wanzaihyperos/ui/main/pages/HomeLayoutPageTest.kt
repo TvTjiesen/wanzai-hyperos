@@ -339,6 +339,7 @@ class HomeLayoutPageTest {
         assertTrue(feedback.contains("Box(Modifier.zIndex(2f)) { ball() }"))
         assertTrue(feedback.contains("Box(Modifier.clip(RoundedCornerShape(24.dp)))"))
         assertTrue(feedback.contains(".background(fill, RoundedCornerShape(24.dp))"))
+        assertTrue(feedback.contains("ballOnEnd: Boolean = false"))
     }
 
     @Test fun `home refresh status stays in the existing glass card shoulder`() {
