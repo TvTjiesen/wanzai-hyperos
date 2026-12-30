@@ -1196,8 +1196,8 @@ private fun NotifyDualDetailPane(
                     BodyMark(icon = MarkIcon.Message, tint = c.onSurfaceVariantSummary, modifier = Modifier.size(32.dp))
                 }
                 Spacer(Modifier.height(14.dp))
-                Text("选择一条消息查看详情", fontSize = Type.title, fontWeight = FontWeight.Medium, color = c.onSurface)
-                Text("消息内容与相关操作会显示在这里", fontSize = Type.summary, color = c.onSurfaceVariantSummary)
+                Text(AppI18n.s(R.string.i18n_main_0241), fontSize = Type.title, fontWeight = FontWeight.Medium, color = c.onSurface)
+                Text(AppI18n.s(R.string.i18n_main_0262), fontSize = Type.summary, color = c.onSurfaceVariantSummary)
             }
         } else {
             Column(

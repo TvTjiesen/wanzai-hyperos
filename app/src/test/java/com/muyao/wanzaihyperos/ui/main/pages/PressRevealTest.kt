@@ -123,7 +123,7 @@ class PressRevealTest {
         listOf("NotifySectionPage", "AppsSectionPage").forEach { name ->
             val page = source("main/ui/main/pages/$name.kt")
             assertTrue("$name 必须使用当前可恢复的真实列表状态", page.contains("rememberSpringListEntrance(pilot.listState)"))
-            assertTrue("$name 的跟手状态未传给列表项", page.contains(".springListEntrance(entrance,"))
+            assertTrue("$name 的跟手状态未传给列表项", page.contains(".springListEntrance(entrance,") || page.contains(".springListEntrance(paneEntrance,"))
             assertTrue("$name 不得把滚动重新变成整列入场", !page.contains(".revealIn("))
         }
         val spring = source("main/ui/design/SpringMotion.kt")

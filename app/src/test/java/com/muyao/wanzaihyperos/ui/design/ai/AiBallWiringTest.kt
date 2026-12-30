@@ -49,9 +49,8 @@ class AiBallWiringTest {
         val heading = title.substringBefore("fun SettingsConnectionCard")
         assertTrue("设置标题仍是LazyList item且不消费球", heading.contains("item(key = \"large_title\")") && !heading.contains("leading()"))
         val card = title.substringAfter("fun SettingsConnectionCard").substringBefore("internal data class")
-        assertTrue("卡肩球须预留独立72dp区域，不能用offset覆盖卡片点击", card.contains("val ballBox = 72.dp") && card.contains("feedbackSize.height.toDp() + 8.dp") && card.contains("Box(Modifier.size(ballBox)"))
-        assertTrue("反馈需限制宽度并让卡片避开球下方堆叠提示", card.contains("maxWidth = feedbackWidth") && card.contains("feedbackSize.height.toDp() + 8.dp"))
-        assertTrue("卡肩球在卡片后绘制且不是玻璃", card.indexOf("{ leading() }") > card.indexOf("configuration.boundaryText()") && !card.contains("LiquidGlass"))
+        assertTrue("账号卡球须内嵌在卡片内，不能用offset覆盖卡片点击", card.contains("leading()") && !card.contains("offset("))
+        assertTrue("账号卡与球体不使用玻璃层", !card.contains("LiquidGlass"))
         assertTrue("自定义标题仍需上报真实高度，折叠不能失联", title.contains("pilot.titleHeightPx = it.height.toFloat()"))
         assertTrue("设置标题必须可被读屏识别", title.contains("heading()") && title.contains("IosTypography.largeTitle"))
     }

@@ -22,4 +22,3 @@ internal fun selectNotifyDetail(
     current: NotifyDetailSelection?,
     next: NotifyDetailSelection?,
 ): NotifyDetailSelection? = if (current == next) current else next
-

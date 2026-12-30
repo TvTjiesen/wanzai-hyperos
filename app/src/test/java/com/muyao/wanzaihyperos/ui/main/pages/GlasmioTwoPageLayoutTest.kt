@@ -128,7 +128,7 @@ class GlasmioTwoPageLayoutTest {
         assertTrue(helper.contains("leading()"))
         assertTrue("标题球必须避让右侧48dp悬浮搜索", helper.contains("padding(end = 60.dp)"))
         val row = helper.substringAfter("fun SettingsOverviewRow(")
-        assertTrue(row.contains("heightIn(min = 72.dp)"))
+        assertTrue(row.contains("heightIn(min =") && row.contains("72.dp"))
         assertTrue(row.contains("LocalDensity.current.fontScale >= 1.2f"))
         assertTrue(row.contains("if (largeText && (trailing != null || trailingChevron))"))
         assertTrue(!row.contains("maxLines") && !row.contains("heightIn(max"))

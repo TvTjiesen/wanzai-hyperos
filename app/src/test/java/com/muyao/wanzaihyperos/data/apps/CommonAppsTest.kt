@@ -127,7 +127,8 @@ class CommonAppsTest {
         // 上限必须仍然来自 COMMON_LIMIT（写死 4 会让算法与界面分叉），降列只是显示约束。
         assertTrue(
             "常用那一排每行几格必须以 COMMON_LIMIT 为上限 —— 写死 4 的话，改上限时算法与界面会分叉",
-            text.contains("val commonColumns = minOf(COMMON_LIMIT, gridColumns)"),
+            text.contains("val commonColumns = minOf(COMMON_LIMIT, gridColumns)") ||
+                text.contains("val commonColumns = minOf(COMMON_LIMIT, paneGridColumns)"),
         )
         assertTrue(
             "常用排要用 commonColumns 切行，不许绕开它写死列数",

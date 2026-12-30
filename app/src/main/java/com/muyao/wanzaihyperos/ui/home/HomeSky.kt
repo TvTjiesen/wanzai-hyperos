@@ -550,9 +550,9 @@ fun HomeSky(
     // ★ B4-02：相册档的 `drawCoverBitmap` 会**平移+放大**，而 `drawBehind` 默认**不裁剪** ——
     //   实测照片溢出画布底边 79px（y=656..735 那条蓝带），在相册壁纸下就是业主说的「割裂线」。
     //   这里把整块天空裁回它自己的框：溢出到框外的一律不画。
-    val backgroundModifier = if (customization.wallpaperBlur > 0) modifier.then(androidx.compose.ui.Modifier.blurBackground(customization.wallpaperBlur)) else modifier
-    Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds()
-        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)) {
+    val baseBackgroundModifier = if (customization.wallpaperBlur > 0) modifier.then(androidx.compose.ui.Modifier.blurBackground(customization.wallpaperBlur)) else modifier
+    val backgroundModifier = baseBackgroundModifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+    Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds()) {
         drawSkyScene(
             look = look,
             preset = preset,
@@ -953,7 +953,7 @@ private fun DrawScope.drawSkyScene(
         //   ⇒ 矩形必须从 fadeStart 起跳，高度只到 fadeEnd。
         drawRect(
             brush = Brush.verticalGradient(
-                *TRANSPARENT_FEATHER_STOPS.map { it.first to skyAtFadeStart.copy(alpha = it.second.alpha) }.toTypedArray(),
+                *featherStops(skyAtFadeStart, transparent = true),
                 startY = fadeStart,
                 endY = fadeEnd,
             ),
