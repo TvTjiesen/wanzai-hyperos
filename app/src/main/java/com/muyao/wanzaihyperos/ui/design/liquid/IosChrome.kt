@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -369,51 +370,71 @@ fun IosTopBar(
             )
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth(if (windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE) {
-                (primaryPaneWidthDp / windowLayout.widthDp).coerceIn(0f, 1f)
-            } else 1f),
-        ) {
+        val sideBySide = windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE
+        Column(modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.height(statusTop))
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IosBarHeight)
                     .padding(start = 10.dp + contentStartPadding, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (canGoBack) {
-                    WanzaiIconButton(label = AppI18n.s(R.string.action_back), onClick = onBack) {
-                        Icon(
-                            MiuixIcons.ChevronBackward,
-                            contentDescription = null,
-                        )
-                    }
-                } else {
-                    Box(Modifier.height(IosBarHeight).width(48.dp))
-                }
-                // 折叠后的小标题：透明度跟顶栏纱走同一条曲线。
-                // **不新增玻璃面**，只用 already 有的那条纱当底；展开时 alpha=0，
-                // 所以不会和大标题同时出现（双标题是上一版被否掉的原因）。
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (title.isNotEmpty()) {
-                        Text(
-                            text = title,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = titleInk,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = if (motion.canMove) veilAlphaOf(animatedProgress.value) else veilAlphaOf(progressTarget)
+                Row(
+                    modifier = Modifier
+                        .then(
+                            if (sideBySide) {
+                                Modifier.fillMaxWidth((primaryPaneWidthDp / windowLayout.widthDp).coerceIn(0f, 1f))
+                            } else {
+                                Modifier.fillMaxWidth()
                             },
                         )
+                        .fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (canGoBack) {
+                        WanzaiIconButton(label = AppI18n.s(R.string.action_back), onClick = onBack) {
+                            Icon(
+                                MiuixIcons.ChevronBackward,
+                                contentDescription = null,
+                            )
+                        }
+                    } else {
+                        Box(Modifier.height(IosBarHeight).width(48.dp))
+                    }
+                    // 折叠后的小标题：透明度跟顶栏纱走同一条曲线。
+                    // **不新增玻璃面**，只用 already 有的那条纱当底；展开时 alpha=0，
+                    // 所以不会和大标题同时出现（双标题是上一版被否掉的原因）。
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (title.isNotEmpty()) {
+                            Text(
+                                text = title,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = titleInk,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = if (motion.canMove) veilAlphaOf(animatedProgress.value) else veilAlphaOf(progressTarget)
+                                },
+                            )
+                        }
+                    }
+                    if (!sideBySide) {
+                        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+                    } else {
+                        Box(Modifier.height(IosBarHeight).width(48.dp))
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+                if (sideBySide) {
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = actions,
+                    )
+                }
             }
         }
     }

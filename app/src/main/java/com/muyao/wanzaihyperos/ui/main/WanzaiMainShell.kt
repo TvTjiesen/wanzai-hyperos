@@ -719,7 +719,7 @@ fun WanzaiMainShell(
                 },
                 veilBlurDp = UiPrefs.themeCustomization.topBlur.toFloat(),
                 contentStartPadding = if (windowLayout.navigation == com.muyao.wanzaihyperos.ui.design.NavigationPlacement.FLOATING_START) windowLayout.railWidthDp + 16.dp else 0.dp,
-                modifier = Modifier.fillMaxWidth(if (windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE) 0.45f else 1f),
+                modifier = Modifier.fillMaxWidth(),
                 actions = {
                     if (committedSection == MainSection.Home ||
                         committedSection == MainSection.Notify ||

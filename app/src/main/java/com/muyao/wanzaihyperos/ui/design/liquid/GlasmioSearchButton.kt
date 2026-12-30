@@ -65,7 +65,7 @@ fun GlasmioSearchButton(
                 ))
                 onClick()
             },
-            modifier = modifier.padding(top = statusBarTopPadding()).padding(end = 18.dp).size(48.dp)
+            modifier = modifier.size(48.dp)
                 .onGloballyPositioned {
                     val visible = it.boundsInWindow()
                     lease.attached = it.isAttached && visible.width == it.size.width.toFloat() && visible.height == it.size.height.toFloat()
