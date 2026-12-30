@@ -70,50 +70,22 @@ fun SettingsConnectionCard(
     leading: @Composable () -> Unit,
 ) {
     val colors = GlasmioTheme.colors
-    val density = LocalDensity.current
-    val ballOnEnd = com.muyao.wanzaihyperos.ui.design.LocalWanzaiWindowLayout.current.useNavigationRail
-    val ballBox = 72.dp
-    var feedbackSize by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val feedbackWidth = maxWidth / 2
-        val cardTop = with(density) {
-            if (feedbackSize.height.toDp() > ballBox) feedbackSize.height.toDp() + 8.dp else ballBox / 2
-        }
-        Box(Modifier.fillMaxWidth().padding(top = cardTop)) {
-            GlasmioGroupedList {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0025), onClick = onClick)
-                        .heightIn(min = 116.dp).padding(horizontal = 18.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(
-                            start = if (ballOnEnd) 0.dp else 76.dp,
-                            end = if (ballOnEnd) 76.dp else 0.dp,
-                        ),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(AppI18n.s(R.string.i18n_main_0002), style = IosTypography.title2, color = colors.content)
-                            Text(configuration.countText(), style = IosTypography.subheadline.merge(TextStyle(fontFeatureSettings = Type.tabular)), color = colors.accent)
-                        }
-                        SfIcon("chevron.forward", null, size = 18.dp, tint = colors.accent)
-                    }
-                    Text(configuration.boundaryText(), style = IosTypography.subheadline, color = colors.secondaryContent)
-                }
+    GlasmioGroupedList {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = AppI18n.s(R.string.i18n_redesign_0025), onClick = onClick)
+                .heightIn(min = 88.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) { leading() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(AppI18n.s(R.string.i18n_main_0002), style = IosTypography.title2, color = colors.content, maxLines = 1)
+                Text(configuration.countText(), style = IosTypography.subheadline.merge(TextStyle(fontFeatureSettings = Type.tabular)), color = colors.accent, maxLines = 1)
+                Text(configuration.boundaryText(), style = IosTypography.caption, color = colors.secondaryContent, maxLines = 1)
             }
+            SfIcon("chevron.forward", null, size = 16.dp, tint = colors.tertiaryContent)
         }
-        com.muyao.wanzaihyperos.ui.design.AiBallFeedbackRow(
-            modifier = Modifier
-                .align(if (ballOnEnd) Alignment.TopEnd else Alignment.TopStart)
-                .padding(start = if (ballOnEnd) 0.dp else 12.dp, end = if (ballOnEnd) 12.dp else 0.dp)
-                .onSizeChanged { feedbackSize = it },
-            maxWidth = feedbackWidth,
-            stackToast = true,
-            ballOnEnd = ballOnEnd,
-            ball = { Box(Modifier.size(ballBox), contentAlignment = Alignment.Center) { leading() } },
-        )
     }
 }
 
@@ -172,8 +144,9 @@ fun SettingsOverviewRow(
         Modifier.fillMaxWidth()
             .glasmioGroupedListSeparator(colors.separator, horizontalInset = 58.dp)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = title, onClick = onClick) else Modifier)
-            .heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .heightIn(min = if (subtitle.isNullOrBlank()) 56.dp else 72.dp)
+            .padding(horizontal = 18.dp, vertical = if (subtitle.isNullOrBlank()) 8.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (subtitle.isNullOrBlank()) 0.dp else 4.dp),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (badgeGradient != null) {
@@ -202,7 +175,7 @@ fun SettingsOverviewRow(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(title, style = IosTypography.body, color = colors.content)
-                subtitle?.let { Text(it, style = IosTypography.subheadline, color = colors.secondaryContent) }
+                subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = IosTypography.subheadline, color = colors.secondaryContent) }
             }
             if (!largeText && (trailing != null || trailingChevron)) accessory()
         }

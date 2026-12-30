@@ -43,18 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -74,7 +69,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -311,10 +305,10 @@ fun TimetableSectionPage(
     } else {
         contentInsets.primary.end
     }
-    val dualPaneReady = windowLayout.isDualPane && jwState is ListState.Content && stripTargetWeek != null && stripSlots.isNotEmpty()
+    val dualPaneReady = windowLayout.isDualPane
     val secondaryListState = androidx.compose.foundation.lazy.rememberLazyListState()
     if (dualPaneReady) {
-        val targetWeek = stripTargetWeek!!
+        val targetWeek = stripTargetWeek ?: weekOffset
         val slots = stripSlots
         val columns = com.muyao.wanzaihyperos.data.schedule.WeekLayout.columns(slots)
         val courseCount = com.muyao.wanzaihyperos.data.schedule.WeekLayout.courseCount(slots)
@@ -464,7 +458,7 @@ fun TimetableSectionPage(
                     contentPadding = PaddingValues(
                         start = Dims.screenH + (contentInsets.secondary?.start ?: 0.dp),
                         end = Dims.screenH + (contentInsets.secondary?.end ?: 0.dp),
-                        top = statusBarTopPadding() + 8.dp,
+                        top = iosHeaderInset(),
                         bottom = pageBottomInsetDp(barVisible) + 12.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -509,7 +503,7 @@ fun TimetableSectionPage(
                                     if (kotlin.math.abs(y - boardTopPx) > 0.5f) boardTopPx = y
                                 },
                             boardHeightPx = if (pageHeightPx > 0f && boardTopPx > 0f) {
-                                val reserve = with(LocalDensity.current) { 24.dp.toPx() }
+                                val reserve = with(LocalDensity.current) { (pageBottomInsetDp(barVisible) + 12.dp).toPx() }
                                 (pageHeightPx - boardTopPx - reserve).coerceAtLeast(0f)
                             } else {
                                 0f
@@ -520,6 +514,7 @@ fun TimetableSectionPage(
                             courseCount = courseCount,
                             source = source,
                             dayDate = { dow -> monday.plusDays((dow - 1).toLong()).dayOfMonth },
+                            selectedDay = selectedDay,
                             onPickDay = { dow -> selectedDay = dow },
                             onPick = { s, b ->
                                 picked = s
@@ -857,6 +852,7 @@ fun TimetableSectionPage(
                                                             week = targetWeek,
                                                             courseCount = courseCount,
                                                             source = source,
+                                                            selectedDay = selectedDay,
                                                             // 表头要带日期数字（业主「包括顶部的日期」）：
                                                             // monday 在这一分支里由 targetWeek 反推不出来，直接用本周一。
                                                             dayDate = { dow -> boardMonday.plusDays((dow - 1).toLong()).dayOfMonth },
@@ -1157,6 +1153,7 @@ internal fun WeekBoard(
     source: com.muyao.wanzaihyperos.data.tronclass.ScheduleSource,
     /** 给表头的日期数字：dayOfWeek(1..7) -> dayOfMonth；返回 0 就不画（预览页没传日期）。 */
     dayDate: (Int) -> Int = { 0 },
+    selectedDay: Int = 0,
     /**
      * 点表头某一天 = 切到那一天的日程。
      *
@@ -1200,10 +1197,12 @@ internal fun WeekBoard(
     // 今天那一格只做三件事 —— 换强调色、两行都加粗、底下一条 2dp 短线（线画在表头里面，
     // 不额外占高）。列底不铺 6% 淡底（对卡只有 1.09:1，等于没标），也不画竖线
     // （会和课块色脊并排成两条）。
+    Column(modifier = modifier.fillMaxWidth()) {
     Row(modifier = Modifier.fillMaxWidth().height(HeaderHeight)) {
         Spacer(Modifier.width(AxisWidth))
         columns.forEach { col ->
             val isToday = col.dayOfWeek == today
+            val isSelected = col.dayOfWeek == selectedDay
             val dom = dayDate(col.dayOfWeek)
             Box(
                 modifier = Modifier
@@ -1246,11 +1245,16 @@ internal fun WeekBoard(
                             .background(colors.primary),
                     )
                 }
+                if (isSelected && !isToday) {
+                    Box(
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                            .size(4.dp).background(colors.primary.copy(alpha = 0.72f), CircleShape),
+                    )
+                }
             }
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         // ---- 左側時間軸 ---------------------------------------------------
         // 一条等距的尺子：节次号 1..N 永远钉在同一相对位置，时刻只在真有开始时间的
@@ -2325,7 +2329,6 @@ internal fun SlotZoomOverlay(
     var panelRect by remember { mutableStateOf<Rect?>(null) }
     val surfaceColor = MiuixTheme.colorScheme.surface
     LaunchedEffect(slot) { haptics.tick() }
-    val revealPath = remember { Path() }
     Box(modifier.fillMaxSize().semantics { paneTitle = AppI18n.s(R.string.i18n_net_0050) }) {
         // 中部加深、上下渐隐，避免状态栏和底栏处出现硬切分界。
         Box(
@@ -2359,12 +2362,10 @@ internal fun SlotZoomOverlay(
                         size = Size(c.size.width.toFloat(), c.size.height.toFloat()),
                     )
                 }
-                .drawWithContent {
+                .graphicsLayer {
                     val target = panelRect
                     val from = anchor
                     val t = progress.value
-                    // 载体 + 裁切（共享过渡只动外框，**文字保持原排版**）：
-                    // graphicsLayer scaleX/Y 会把整卡连字一起拉伸，动画途中字号忽大忽小（实测）。
                     val frame =
                         if (motion.canMove && target != null && from != null && from.width > 1f && target.width > 1f)
                             motionRevealRect(
@@ -2377,27 +2378,13 @@ internal fun SlotZoomOverlay(
                         (12f + 14f * t.coerceIn(0f, 1f)).dp
                     } else 26.dp
                     val rect = frame ?: Rect(0f, 0f, size.width, size.height)
-                    val outline = com.kyant.capsule.ContinuousRoundedRectangle(radius)
-                        .createOutline(Size(rect.width, rect.height), LayoutDirection.Ltr, this)
-                    val outlinePath = Path().apply {
-                        when (outline) {
-                            is Outline.Rectangle -> addRect(outline.rect)
-                            is Outline.Rounded -> addRoundRect(outline.roundRect)
-                            is Outline.Generic -> addPath(outline.path)
-                        }
-                    }
-                    revealPath.rewind()
-                    revealPath.addPath(outlinePath, Offset(rect.left, rect.top))
-                    // 同一条连续圆角轮廓承载底色、正文裁切及柔和细描边。
-                    translate(rect.left, rect.top) { drawOutline(outline, surfaceColor) }
-                    clipPath(revealPath) { this@drawWithContent.drawContent() }
-                    translate(rect.left, rect.top) {
-                        drawOutline(
-                            outline,
-                            surfaceColor.copy(alpha = 0.24f),
-                            style = Stroke(width = 1.dp.toPx()),
-                        )
-                    }
+                    translationX = rect.left
+                    translationY = rect.top
+                    scaleX = (rect.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
+                    scaleY = (rect.height / size.height.coerceAtLeast(1f)).coerceAtLeast(0.01f)
+                    shape = RoundedCornerShape(radius)
+                    clip = true
+                    shadowElevation = 0f
                 }
                 .graphicsLayer { alpha = ZoomMotion.alphaAt(progress.value, closing) },
         ) {

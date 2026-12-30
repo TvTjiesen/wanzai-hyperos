@@ -104,7 +104,7 @@ fun AiBall(
      * `.inline-ball` 明确 `filter:none`。字面照抄会是「所有球都发光」，
      * 恰好相反。默认只在首页那颗（DIAMETER 及以上）投，页面内 44dp 不投。
      */
-    castShadow: Boolean = diameter >= AiBall.DIAMETER_FIELD,
+    castShadow: Boolean = diameter >= AiBall.DIAMETER_FIELD || diameter == AiBall.DIAMETER_PAGE,
     stateDescription: String? = null,
     outline: Boolean = false,
     presentation: AiBallPresentation? = AiBallPresentation.Home,
@@ -128,6 +128,7 @@ fun AiBall(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pageActive = LocalPageActive.current
     val density = LocalDensity.current
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     val view = LocalView.current
     val latestMotionReporter = rememberUpdatedState(onMotion)
     val latestOnDoubleTap = rememberUpdatedState(onDoubleTap)
@@ -526,7 +527,7 @@ fun AiBall(
                 .then(
                     if (castShadow) {
                         Modifier.shadow(
-                            elevation = 6.dp,
+                            elevation = if (diameter == AiBall.DIAMETER_PAGE) 3.dp else 6.dp,
                             shape = CircleShape,
                             clip = false,
                             ambientColor = Color(0x2E3E4555),
@@ -543,7 +544,7 @@ fun AiBall(
 
             if (!outline) drawCircle(
                 brush = Brush.radialGradient(
-                    colors = AiBall.bodyColors(),
+                    colors = AiBall.bodyColors(isDark = isDark),
                     center = Offset(
                         c.x + (AiBallGlyphs.GRADIENT_CX - 0.5f) * d,
                         c.y + (AiBallGlyphs.GRADIENT_CY - 0.5f) * d,
@@ -601,9 +602,13 @@ fun AiBall(
                     drawPath(path, colors[index].copy(alpha = ribbonAlpha), style = Stroke(width = (d * 0.015f).coerceAtLeast(1f)))
                 }
             }
-            val ringPx = AiBall.RING_WIDTH.toPx()
+            val ringPx = (d * 0.012f).coerceIn(0.5.dp.toPx(), 1.dp.toPx())
             drawCircle(
-                color = Tone.quiet,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.12f)),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height),
+                ),
                 radius = r - ringPx / 2f,
                 center = c,
                 style = Stroke(width = ringPx),
@@ -863,5 +868,8 @@ object AiBall {
     fun labelOf(state: AiBallState): String = lineOf(state)
 
     /** 球体渐变三站（引擎的 0% / 62% / 100%）。 */
-    fun bodyColors(): List<Color> = AiBallGlyphs.BODY_COLORS.map { Color(it) }
+    fun bodyColors(isDark: Boolean = false): List<Color> = AiBallGlyphs.BODY_COLORS.map { value ->
+        val color = Color(value)
+        if (isDark) Color(color.red * 0.82f, color.green * 0.84f, color.blue * 0.90f, color.alpha) else color
+    }
 }
