@@ -257,7 +257,7 @@ object AppColors {
      *
      * @param isDark 由 `MiuixTheme.colorScheme.isDark` 或 controller 決定。
      */
-    fun pageBrush(isDark: Boolean, preset: BackgroundPreset = background): Brush {
+    fun pageBrush(isDark: Boolean, preset: BackgroundPreset = background, size: androidx.compose.ui.geometry.Size = androidx.compose.ui.geometry.Size(1000f, 1600f)): Brush {
         val stops = preset.stops(isDark)
         // 斜向漸層（左上 → 右下）。
         //
@@ -269,7 +269,7 @@ object AppColors {
         return Brush.linearGradient(
             colors = stops,
             start = androidx.compose.ui.geometry.Offset(0f, 0f),
-            end = androidx.compose.ui.geometry.Offset(1000f, 1600f),
+            end = androidx.compose.ui.geometry.Offset(size.width, size.height),
         )
     }
 }

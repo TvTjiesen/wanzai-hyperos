@@ -22,9 +22,9 @@ class HomeSkyAlbumMaskTest {
     @Test
     fun `相册页面渐变与遮罩必须覆盖同一完整天空层`() {
         val body = albumBranch()
-        assertTrue(body.contains("canvas.saveLayer(Rect(0f, 0f, w, h), Paint())"))
+        assertTrue(body.contains("canvas.saveLayer(Rect(0f, 0f, w, h), FEATHER_LAYER_PAINT)"))
         assertTrue(body.contains("drawRect(brush = pageGradient, size = Size(w, pageHeightPx))"))
-        assertTrue(body.contains("*featherStops(Color.White), startY = fadeStart, endY = fadeEnd,"))
+        assertTrue(body.contains("*OPAQUE_FEATHER_STOPS, startY = fadeStart, endY = fadeEnd,"))
         assertTrue(body.contains("size = Size(w, h), blendMode = BlendMode.DstIn"))
         assertEquals(1, Regex("canvas.saveLayer\\(").findAll(body).count())
         assertEquals(1, Regex("canvas.restore\\(").findAll(body).count())

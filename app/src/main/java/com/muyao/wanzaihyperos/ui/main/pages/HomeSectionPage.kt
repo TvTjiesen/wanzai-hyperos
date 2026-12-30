@@ -376,6 +376,8 @@ fun HomeSectionPage(
     // 只让在场那一页写 progress —— 切换过渡期间离场页还在组合里。
     val homeListState = rememberLazyListState()
     val listState = layoutEditing?.listState ?: homeListState
+    val secondaryHomeListState = rememberLazyListState()
+    val secondaryEntrance = com.muyao.wanzaihyperos.ui.design.rememberSpringListEntrance(secondaryHomeListState)
     val heroVisible by remember(listState) {
         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } }
     }
@@ -582,12 +584,7 @@ fun HomeSectionPage(
             val pullExtra = with(LocalDensity.current) {
                 (pullState.dragOffset * PULL_SKY_GAIN).toDp()
             }.coerceIn(0.dp, PULL_SKY_MAX_EXTRA)
-            val skyBlur = pullExtra * PULL_BLUR_PER_DP
-            // 天空画一层还是两层：静止时只画一层（与改前逐像素相同）；
-            // 拉起来时**底下先铺一层不模糊的**，再把模糊那层压在上面。
-            // 理由（2026-11-01 真机实测）：模糊会把层的边缘抹成半透明，透出身后那层纸色
-            // （峰值帧左边 0..44px 亮度 150→81 的那圈白边、顶部整条 250 白都是它）。
-            // 铺一层不模糊的底，抹开的边露出来就是天空自己，边缘就没了；界面静止时这层不画。
+            val skyScaleY = if (skyBaseHeight > 0.dp) 1f + pullExtra / skyBaseHeight else 1f
             val drawSky: @Composable (Modifier) -> Unit = { m ->
                 HomeSky(
                     preset = preset,
@@ -607,30 +604,25 @@ fun HomeSectionPage(
             // 注意只撤「天光这一层」，球、大日期、焦点卡一个都不动 —— 那是他要的上半屏。
             val showSky = LocalContainerStyle.current == ContainerStyle.Designed && !desktop
             if (showSky) {
-                val skyWidthModifier = if (windowLayout.isDualPane && windowLayout.primaryPanePx.width > 0) {
+                val skyWidthModifier = if (windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE && windowLayout.primaryPanePx.width > 0) {
                     val primaryWidthDp = with(LocalDensity.current) { windowLayout.primaryPanePx.width.toDp() }
-                    Modifier.width(primaryWidthDp + 24.dp)
+                    Modifier.width(primaryWidthDp)
                 } else {
                     Modifier.fillMaxWidth()
                 }
-                Box(skyWidthModifier.height(skyBaseHeight + pullExtra).graphicsLayer()) {
-                    drawSky(Modifier.fillMaxSize())
-                    if (skyBlur > 0.dp) {
-                        drawSky(Modifier.fillMaxSize().blur(skyBlur, BlurredEdgeTreatment.Unbounded))
-                    }
-                    if (windowLayout.isDualPane) {
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        0.72f to Color.Transparent,
-                                        1f to colors.background,
-                                    ),
-                                ),
+                Box(skyWidthModifier.height(skyBaseHeight).graphicsLayer {
+                    scaleY = skyScaleY
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                    if (pullExtra > 0.dp) {
+                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                            (pullExtra.value * PULL_BLUR_PER_DP).coerceIn(0.01f, 2f),
+                            (pullExtra.value * PULL_BLUR_PER_DP).coerceIn(0.01f, 2f),
+                            androidx.compose.ui.graphics.TileMode.Clamp,
                         )
-                    }
+                    } else renderEffect = null
+                }) {
+                    drawSky(Modifier.fillMaxSize())
+                    // Pane 边缘的水平羽化由 HomeSky 的透明合成遮罩负责，不叠加纯色渐变。
                 }
             }
         },
@@ -689,7 +681,7 @@ fun HomeSectionPage(
             val sectionOrder = com.muyao.wanzaihyperos.data.HomeLayoutOrder.normalize(
                 layoutEditing?.settings?.homeOrder ?: UiPrefs.homeLayoutOrder,
             )
-            val secondaryListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val secondaryListState = secondaryHomeListState
             val primaryListModifier = Modifier.fillMaxSize().then(editorGestures)
             val homeList: @Composable (Boolean) -> Unit = { secondaryPane ->
             LazyColumn(
@@ -723,7 +715,8 @@ fun HomeSectionPage(
                     // 交错进场错开量：按当前模块在归一化顺序里的位置。不改循环头
                     // 是因为 GlasmioTwoPageLayoutTest / HomeCopyOnceTest 对源码做字面量扫描。
                     val sectionIndex = sectionOrder.indexOf(section)
-                    val belongsInSecondary = section == "timeline" || section == "todos" || section == "rollcall"
+                    val belongsInSecondary = section == "timeline" || section == "todos" || section == "rollcall" || section == "szty"
+                    val entranceForPane = if (secondaryPane) secondaryEntrance else entrance
                     if (!windowLayout.isDualPane || belongsInSecondary == secondaryPane) when (section) {
                         "hero" -> if (previewOnly || "hero" !in UiPrefs.hiddenHomeSections) item(key = "hero") {
                             HomeLayoutEditableBlock("hero", layoutEditing, listState) {
@@ -806,13 +799,13 @@ fun HomeSectionPage(
                             HomeLayoutEditableBlock("todos", layoutEditing, listState) {
                                 if (bentoSideBySide && !windowLayout.isDualPane && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(windowLayout.paneGapDp)) {
-                                        HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                        HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entranceForPane, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                             TodoSummaryCard(state = todoState,
                                                 fetching = todoState is ListState.FirstLoad && inFlight > 0,
                                                 onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
                                             )
                                         }
-                                        HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                        HomeDashboardGroup(compact, modifier = Modifier.weight(1f).then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entranceForPane, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                             RollcallSection(open = openRollcall,
                                                 onOpen = { if (!previewOnly) { morphState?.prepare("rollcall"); onOpenRollcall() } },
                                                 narrow = false,
@@ -820,7 +813,7 @@ fun HomeSectionPage(
                                         }
                                     }
                                 } else {
-                                    HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                    HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entranceForPane, "todos", sectionIndex)).homeMorphSource("todos", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                         TodoSummaryCard(state = todoState,
                                             fetching = todoState is ListState.FirstLoad && inFlight > 0,
                                             onClick = if (previewOnly) ({}) else ({ morphState?.prepare("todos"); onOpenTodos() }),
@@ -831,7 +824,7 @@ fun HomeSectionPage(
                         }
                         "rollcall" -> if ((!(bentoSideBySide && !windowLayout.isDualPane) || !("todos" in UiPrefs.homeModules && "todos" !in UiPrefs.hiddenHomeSections)) && (previewOnly || ("rollcall" in UiPrefs.homeModules && "rollcall" !in UiPrefs.hiddenHomeSections))) item(key = "rollcall") {
                             HomeLayoutEditableBlock("rollcall", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entranceForPane, "rollcall", sectionIndex)).homeMorphSource("rollcall", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RollcallSection(open = openRollcall,
                                         onOpen = { if (!previewOnly) { morphState?.prepare("rollcall"); onOpenRollcall() } },
                                         narrow = false,
@@ -841,7 +834,7 @@ fun HomeSectionPage(
                         }
                         "szty" -> if (previewOnly || ("szty" in UiPrefs.homeModules && "szty" !in UiPrefs.hiddenHomeSections)) item(key = "szty") {
                             HomeLayoutEditableBlock("szty", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "szty", sectionIndex)).homeMorphSource("szty", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entranceForPane, "szty", sectionIndex)).homeMorphSource("szty", if (previewOnly) null else morphState, armOnPress = true, corners = com.muyao.wanzaihyperos.nav.HomeMorphCorners(26f, continuous = true))) {
                                     RunSummaryCard(state = sztyState, fetching = sztyState is ListState.FirstLoad && inFlight > 0,
                                         onClick = { if (!previewOnly) { morphState?.prepare("szty"); onOpenSzty() } }, narrow = false,
                                     )
@@ -850,7 +843,7 @@ fun HomeSectionPage(
                         }
                         "timeline" -> if (previewOnly || ("timeline" !in UiPrefs.hiddenHomeSections && "courses" in UiPrefs.homeModules && !timelineHasNothingToSay)) item(key = "timeline") {
                             HomeLayoutEditableBlock("timeline", layoutEditing, listState) {
-                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entrance, "timeline", sectionIndex))) {
+                                HomeDashboardGroup(compact, modifier = Modifier.then(if (statusMotion.canMove && layoutEditing != null) Modifier.animateItem() else Modifier).then(if (previewOnly) Modifier else Modifier.springListEntrance(entranceForPane, "timeline", sectionIndex))) {
                                     TodayTimelineCard(slots = todaySlots, week = week, now = now, times = times,
                                         loading = loading, failure = shownFailure,
                                         onOpenTimetable = if (previewOnly) ({}) else onOpenTimetable,
@@ -934,7 +927,7 @@ private fun HomeFloatingHeader(
     modifier: Modifier = Modifier,
 ) {
     // 顶栏那一行：左「柒合院」（搜索钮由顶栏自己画在最右）；滚动时仅在 graphicsLayer 阶段衰减透明度，避免逐像素重组。
-    val headerAlpha by remember(chrome) { derivedStateOf { if (chrome.progress < 0.45f) 1f else 0f } }
+    val headerAlpha by remember(chrome) { derivedStateOf { if (chrome.progress < com.muyao.wanzaihyperos.ui.design.AppColors.VEIL_DEAD_ZONE) 1f else 0f } }
     if (!previewOnly && headerAlpha > 0.01f) {
         Row(
             modifier = modifier
@@ -1640,6 +1633,7 @@ internal fun FocusGlassCard(
                     fontWeight = Type.weightTitle, color = statusInk, style = statusStyle,
                     modifier = Modifier.fillMaxWidth()) }
                 if (shoulderCaption.isNotBlank()) Text(text = shoulderCaption,
+                    modifier = Modifier.background(colors.surface.copy(alpha = if (isDark) 0.72f else 0.78f), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                     fontSize = Type.caption, lineHeight = Type.lineCaption, color = statusInk, style = statusStyle)
             }
             Spacer(Modifier.height(6.dp))
@@ -1779,7 +1773,8 @@ private fun FocusButton(
     modifier: Modifier = Modifier,
 ) {
     WanzaiButton(onClick = onClick, prominent = filled, modifier = modifier) {
-        androidx.compose.material3.Text(label, fontSize = Type.summary, fontWeight = FontWeight.Medium)
+        androidx.compose.material3.Text(label, fontSize = Type.summary, fontWeight = FontWeight.Medium,
+            color = if (filled && MiuixTheme.colorScheme.background.luminance() < 0.5f) Color.White else androidx.compose.material3.LocalContentColor.current)
     }
 }
 
@@ -2207,7 +2202,7 @@ internal fun TodoSummaryCard(
     // 未知不得当成 0（data/ListState.kt 的红线）：只有真取到了才敢给数字，其余一律「—」。
     // 曾经这里是 if (all.isEmpty()) "0"，于是加载中/登录失效都显示成「0 件待办」。
     val countText = when (state) {
-        is ListState.Content -> board?.knownTotal?.toString() ?: "—"
+        is ListState.Content -> (board?.knownTotal ?: items.size).toString()
         is ListState.Empty -> "0"
         else -> "—"
     }
@@ -2431,7 +2426,7 @@ internal fun RunSummaryCard(
         Spacer(Modifier.height(6.dp))
         if (narrow) {
             Text(text = AppI18n.s(R.string.i18n_main_0213), fontSize = Type.caption, color = colors.onBackground)
-            OdometerText(text = if (km == null) "—" else kmText(km), fontSize = Type.homeFocusCompact,
+            OdometerText(text = if (km == null) "--" else kmText(km), fontSize = Type.homeFocusCompact,
                 fontWeight = Type.weightTitle, color = colors.primary,
                 style = TextStyle(fontFeatureSettings = Type.tabular))
             Text(text = if (target == null) AppI18n.s(R.string.i18n_main_0214) else "/ ${kmText(target)} km",
@@ -2451,7 +2446,7 @@ internal fun RunSummaryCard(
             // 里程是这一页唯一「每次刷新都可能变」的数字 ⇒ 它走码表滚动，
             // 变了能看见，而不是原地换一次字（2026-11-01 抖音那条的「滚动码表」）。
             OdometerText(
-                text = if (km == null) "—" else kmText(km),
+                text = if (km == null) "--" else kmText(km),
                 fontSize = 30.sp,
                 fontWeight = Type.weightTitle,
                 color = colors.primary,

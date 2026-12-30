@@ -58,7 +58,7 @@ class SkySeamGuardTest {
         val text = code()
         assertTrue(
             "HomeSky 的 Canvas 没 `clipToBounds()`（相册照片会溢出画布 79px）",
-            "Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds())" in text,
+            "Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds()" in text,
         )
     }
 
@@ -150,11 +150,11 @@ class SkySeamGuardTest {
         )
         assertTrue(
             "淡入斜坡必须用 DstIn 的纵向 alpha 蒙版削出来",
-            "featherStops(Color.White)" in album && "blendMode = BlendMode.DstIn" in album,
+            "*OPAQUE_FEATHER_STOPS" in album && "blendMode = BlendMode.DstIn" in album,
         )
         assertTrue(
             "削斜坡前必须开完整天空离屏层（saveLayer），不能回退到会留下采样亮线的窄带边界",
-            "canvas.saveLayer(Rect(0f, 0f, w, h), Paint())" in album,
+            "canvas.saveLayer(Rect(0f, 0f, w, h), FEATHER_LAYER_PAINT)" in album,
         )
     }
 
@@ -196,7 +196,8 @@ class SkySeamGuardTest {
         assertTrue("必须由测量的卡高倒算而非锁定旧288dp", text.contains("homeDepthCanvasHeight(depthCardTop, depthCardHeight, preset == SkyPreset.ALBUM && wallpaper != null)"))
         assertTrue(text.contains("depthCardTop = depthTopInset.value + top"))
         assertTrue(text.contains("depthCardHeight = height"))
-        assertTrue(text.contains("height(skyBaseHeight + pullExtra)"))
+        assertTrue(text.contains("height(skyBaseHeight).graphicsLayer"))
+        assertTrue(text.contains("scaleY = skyScaleY"))
         assertTrue("采样层必须与HomeSky羽化同页底", text.contains("ThemePageBackground(Modifier.fillMaxSize(), colors.background.luminance() < .5f)"))
         for (scale in listOf(2f, 3.5f)) {
             for (height in listOf(96f, 176f, 350f, 620f)) {
