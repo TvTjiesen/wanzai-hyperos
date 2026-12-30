@@ -537,15 +537,22 @@ fun HomeSky(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     // 页面底色那支**对角渐变**：天空最后那一段要淡进"同一支"，否则画布底边会留一条
     // 实色 ↔ 渐变的台阶（B4-02 560dpi 实测 y=875 处 2.71、30 行均值差 2.27 = 持续位移）。
-    val pageGradient = com.muyao.wanzaihyperos.ui.design.AppColors.pageBrush(isDark, backgroundPreset)
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val pageGradient = com.muyao.wanzaihyperos.ui.design.AppColors.pageBrush(
+        isDark, backgroundPreset,
+        androidx.compose.ui.geometry.Size(
+            with(density) { config.screenWidthDp.dp.toPx() },
+            with(density) { config.screenHeightDp.dp.toPx() },
+        ),
+    )
     val pageHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
     // ★ B4-02：相册档的 `drawCoverBitmap` 会**平移+放大**，而 `drawBehind` 默认**不裁剪** ——
     //   实测照片溢出画布底边 79px（y=656..735 那条蓝带），在相册壁纸下就是业主说的「割裂线」。
     //   这里把整块天空裁回它自己的框：溢出到框外的一律不画。
     val backgroundModifier = if (customization.wallpaperBlur > 0) modifier.then(androidx.compose.ui.Modifier.blurBackground(customization.wallpaperBlur)) else modifier
-    Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds()) {
+    Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds()
+        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)) {
         drawSkyScene(
             look = look,
             preset = preset,
@@ -561,10 +568,8 @@ fun HomeSky(
             panX = panX,
             panY = panY,
             zoom = zoom,
+            wallpaperLightness = customization.wallpaperLightness,
         )
-        if (customization.wallpaperLightness != 0) drawRect(
-            (if (customization.wallpaperLightness > 0) Color.White else Color.Black)
-                .copy(alpha = kotlin.math.abs(customization.wallpaperLightness) / 100f))
     }
 }
 
@@ -638,6 +643,10 @@ internal fun featherStops(fadeTo: Color, steps: Int = 12, transparent: Boolean =
         val a = u * u * (3f - 2f * u)
         t to fadeTo.copy(alpha = if (transparent) 1f - a else a)
     }
+
+private val TRANSPARENT_FEATHER_STOPS = featherStops(Color.White, transparent = true)
+private val OPAQUE_FEATHER_STOPS = featherStops(Color.White)
+private val FEATHER_LAYER_PAINT = Paint()
 
 /**
  * 天空在 f 处**真正上屏**的颜色：原色 → 叠柔化雾 → 叠暗度。
@@ -715,7 +724,7 @@ internal fun skyAlphaZeroRow(canvasHeightPx: Float, compact: Boolean): Int {
     val skyBottom = skyBottomY(canvasHeightPx, compact)
     val fadeStart = skyFadeStartY(canvasHeightPx, skyBottom)
     val band = skyBottom - fadeStart
-    val stops = featherStops(Color.White, transparent = true)
+    val stops = TRANSPARENT_FEATHER_STOPS
     // 渐变在相邻色标之间是**线性插值** ⇒ alpha 从第一枚 0 的色标起就是 0，且此后保持平。
     val zeroIndex = stops.indexOfFirst { it.second.alpha == 0f }
     require(zeroIndex > 0) { AppI18n.s(R.string.i18n_home_0032) }
@@ -741,10 +750,15 @@ private fun DrawScope.drawSkyScene(
     zoom: Float = 1f,
     compact: Boolean = false,
     rotation: Float = 0f,
+    wallpaperLightness: Int = 0,
 ) {
     val w = size.width
     val h = size.height
     drawRect(fadeTo)
+    if (wallpaperLightness != 0) drawRect(
+        (if (wallpaperLightness > 0) Color.White else Color.Black)
+            .copy(alpha = kotlin.math.abs(wallpaperLightness) / 100f),
+    )
 
     // 天空真正的底边。板上是 `.atmos{height:220px}` 一整块硬边 + 山棱坐在底边上；
     // 我们这里要在底边之前收一点渐隐（滚动时内容会从天空下穿出来，硬边会割眼），
@@ -767,6 +781,14 @@ private fun DrawScope.drawSkyScene(
 
     if (wallpaper != null && preset == SkyPreset.ALBUM) {
         drawCoverBitmap(wallpaper, panX = panX, panY = panY, zoom = zoom, rotation = rotation)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent,
+                0.84f to Color.White,
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
         // 相冊圖不確定明暗：先壓一層可讀性底座，白字才站得住。
         drawRect(
             // ★ 第 6 轮独立审计必修 2：这第三支**也**漏了 startY/endY（第 5 轮那两条只补了
@@ -890,11 +912,11 @@ private fun DrawScope.drawSkyScene(
         // 遮罩覆盖整块天空：带外也明确写入 alpha 0/1，避免窄带边界在玻璃降采样时露出亮线。
         // 保持页面渐变的整屏坐标，不在 fadeEnd 再拼接另一块填充。
         drawIntoCanvas { canvas ->
-            canvas.saveLayer(Rect(0f, 0f, w, h), Paint())
+            canvas.saveLayer(Rect(0f, 0f, w, h), FEATHER_LAYER_PAINT)
             drawRect(brush = pageGradient, size = Size(w, pageHeightPx))
             drawRect(
                 brush = Brush.verticalGradient(
-                    *featherStops(Color.White),
+                    *OPAQUE_FEATHER_STOPS,
                     startY = fadeStart,
                     endY = fadeEnd,
                 ),
@@ -931,7 +953,7 @@ private fun DrawScope.drawSkyScene(
         //   ⇒ 矩形必须从 fadeStart 起跳，高度只到 fadeEnd。
         drawRect(
             brush = Brush.verticalGradient(
-                *featherStops(skyAtFadeStart, transparent = true),
+                *TRANSPARENT_FEATHER_STOPS.map { it.first to skyAtFadeStart.copy(alpha = it.second.alpha) }.toTypedArray(),
                 startY = fadeStart,
                 endY = fadeEnd,
             ),
@@ -951,7 +973,7 @@ private fun DrawScope.drawSkyScene(
         drawRect(
             brush = Brush.verticalGradient(
                 // 12 段 smoothstep：两端斜率为 0 ⇒ 分界处不再有"最后一跳"（B4-02 实测的就是它）。
-                *featherStops(fadeTo),
+                *OPAQUE_FEATHER_STOPS.map { it.first to fadeTo.copy(alpha = it.second.alpha) }.toTypedArray(),
                 startY = fadeStart,
                 endY = fadeEnd,
             ),
@@ -970,7 +992,7 @@ private fun DrawScope.drawSkyScene(
         boardHills(
             far = look.ridgeFar.copy(alpha = if (look.lightIcons) 0.16f else 0.12f),
             near = look.ridgeNear.copy(alpha = if (look.lightIcons) 0.20f else 0.16f),
-            bandHeight = HILL_BAND_DP.dp.toPx(),
+            bandHeight = if (compact) minOf(HILL_BAND_DP.dp.toPx(), h * 0.22f) else HILL_BAND_DP.dp.toPx(),
             bottom = skyBottom,
         )
         // 不要再补一条"底边收口"：剪影自己的 alpha 羽化（`HILL_FEATHER`）已经在画布底边之前
@@ -979,6 +1001,7 @@ private fun DrawScope.drawSkyScene(
         // —— 两支颜色不同 ⇒ 右边缘 y=704 实测 STEP 2.10 / PEAK 2.38（B4-02 判据 ❌）。
     }
 }
+
 
 /**
  * 板 `.atmos` 那两层椭圆光晕（暖米 + 白），**只给浅色天空**。

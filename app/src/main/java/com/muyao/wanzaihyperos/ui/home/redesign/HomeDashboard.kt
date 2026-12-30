@@ -126,14 +126,14 @@ private fun HomeQuickAction(backdrop: LayerBackdrop, action: HomeQuickActionSpec
         pressScaleEnabled = false,
         modifier = modifier.homePressFeedback()
             .heightIn(min = 52.dp).semantics { contentDescription = action.description },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        shape = com.kyant.capsule.ContinuousRoundedRectangle(18.dp),
         sampleBackdrop = rememberMotion().glassIsTranslucent,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             BodyMark(icon, tint = GlasmioTheme.colors.content, size = 16.dp)
             Text(action.label, fontSize = Type.caption, fontWeight = FontWeight.Medium,
-                color = GlasmioTheme.colors.content, maxLines = 1, softWrap = false)
+                color = GlasmioTheme.colors.content, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
