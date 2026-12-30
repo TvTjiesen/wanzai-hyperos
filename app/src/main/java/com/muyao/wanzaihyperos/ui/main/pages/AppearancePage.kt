@@ -386,6 +386,7 @@ fun AppearancePage(
                 padding.calculateBottomPadding() + com.muyao.wanzaihyperos.ui.design.liquid.pageBottomInsetDp(com.muyao.wanzaihyperos.ui.design.liquid.LocalNavBarVisible.current)),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item(key = "preview") {
+                WanzaiCenteredContent {
                 AppearanceSection(AppI18n.s(R.string.i18n_main_0018)) {
                     Box(
                         Modifier
@@ -411,8 +412,10 @@ fun AppearancePage(
                     note?.let { Text(it, color = if (motion.highContrast) colors.onSurface else colors.onSurfaceVariantSummary,
                         fontSize = 13.sp, lineHeight = 19.sp) }
                 }
+                }
             }
             item(key = "section-home") {
+                WanzaiCenteredContent(Modifier.padding(horizontal = Dims.screenH)) {
                 ThemeExpandableSection(AppI18n.s(R.string.i18n_main_0023), "", SettingIcon.House, "home" in expandedSections, !busy, { toggleSection("home") }) {
                     ThemeSettingSegment {
                         AppearanceToggle(AppI18n.s(R.string.i18n_main_0024), AppI18n.s(R.string.i18n_main_0025), current.container != "bare", !busy) {
@@ -484,9 +487,11 @@ fun AppearancePage(
                     }
 
                 }
+                }
             }
-        item(key = "home-layout") {
-            io.github.neoruaa.glasmio.ui.GlasmioGroupedList {
+            item(key = "home-layout") {
+                WanzaiCenteredContent(Modifier.padding(horizontal = Dims.screenH)) {
+                io.github.neoruaa.glasmio.ui.GlasmioGroupedList {
                 com.muyao.wanzaihyperos.ui.main.pages.redesign.SettingsOverviewRow(
                     icon = SettingIcon.House,
                     tint = Tone.quiet,
@@ -495,9 +500,11 @@ fun AppearancePage(
                     onClick = if (busy) null else ({ layoutEditing = true }),
                     trailingChevron = true,
                 )
+                }
+                }
             }
-        }
             item(key = "section-colors") {
+                WanzaiCenteredContent(Modifier.padding(horizontal = Dims.screenH)) {
                 ThemeExpandableSection(AppI18n.s(R.string.i18n_main_0038), "", SettingIcon.Contrast, "colors" in expandedSections, !busy, { toggleSection("colors") }) {
                     ThemeSettingSegment {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -591,8 +598,10 @@ fun AppearancePage(
                         }
                     }
                 }
+                }
             }
             item(key = "section-interaction") {
+                WanzaiCenteredContent(Modifier.padding(horizontal = Dims.screenH)) {
                 ThemeExpandableSection(AppI18n.s(R.string.i18n_main_0050), "", SettingIcon.Sun, "interaction" in expandedSections, !busy, { toggleSection("interaction") }) {
                     ThemeSettingSegment {
                         AppearanceToggle(AppI18n.s(R.string.i18n_main_0051), AppI18n.s(R.string.i18n_main_0052), current.customization.floatingNavigation, !busy) {
@@ -655,8 +664,10 @@ fun AppearancePage(
                     }
 
                 }
+                }
             }
             item(key = "glass-quality") {
+                WanzaiCenteredContent(Modifier.padding(horizontal = Dims.screenH)) {
                 LiquidGlassIntensityControl(
                     selectedKey = current.customization.glassQuality,
                     reduceTransparency = current.reduceTransparency,
@@ -673,9 +684,12 @@ fun AppearancePage(
                         )
                     },
                 )
+                }
             }
             item(key = "restore-default") {
+                WanzaiCenteredContent(Modifier.padding(horizontal = Dims.screenH)) {
                 WanzaiTextButton(AppI18n.s(R.string.i18n_main_0075), enabled = !busy, onClick = { confirmReset = true })
+                }
             }
         }
     }

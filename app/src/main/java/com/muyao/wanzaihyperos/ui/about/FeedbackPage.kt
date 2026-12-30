@@ -57,10 +57,11 @@ fun FeedbackPage(
         scrollProgress = veil,
         modifier = modifier,
     ) { inner ->
-        Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(inner).padding(horizontal = Dims.screenH, vertical = Dims.screenV),
-            verticalArrangement = Arrangement.spacedBy(Dims.cardGap),
-        ) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            WanzaiCenteredContent(
+                Modifier.padding(inner).padding(horizontal = Dims.screenH, vertical = Dims.screenV),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(Dims.cardGap)) {
             SettingsGroupTitle("问题类型与描述")
             GlasmioGroupedList(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(Dims.cardPadding), verticalArrangement = Arrangement.spacedBy(Dims.loose)) {
@@ -106,6 +107,8 @@ fun FeedbackPage(
                     captureIfNeeded()
                     if (copySupportText(context, "脱敏反馈", report)) haptics.commit()
                 }.padding(Dims.cardPadding))
+                }
+            }
         }
     }
 }

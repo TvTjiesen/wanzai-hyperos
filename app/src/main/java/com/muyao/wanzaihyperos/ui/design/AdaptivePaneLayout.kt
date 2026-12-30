@@ -1,14 +1,29 @@
 package com.muyao.wanzaihyperos.ui.design
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
+
+@Composable
+fun WanzaiCenteredContent(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = maxWidth).fillMaxWidth(), content = content)
+    }
+}
 
 @Composable
 fun AdaptiveTwoPane(
