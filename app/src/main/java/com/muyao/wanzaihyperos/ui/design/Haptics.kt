@@ -35,7 +35,7 @@ class Haptics internal constructor(private val view: View, private val enabled: 
 
     private fun send(constant: Int) {
         if (!enabled || !view.isHapticFeedbackEnabled) return
-        runCatching { view.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING) }
+        runCatching { view.performHapticFeedback(constant) }
     }
 
     /** 轻：吸附、落位、展开到位。给的是"碰到了"的确认，不是"成功了"。 */

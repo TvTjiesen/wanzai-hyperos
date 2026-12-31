@@ -771,10 +771,12 @@ fun WanzaiMainShell(
                         },
                         backdrop = combinedChromeBackdrop.takeIf { motion.glassIsTranslucent },
                         modifier = Modifier.widthIn(max = windowLayout.dockMaxWidthDp),
-                        compact = !windowLayout.useNavigationRail &&
-                            motion.canMove &&
-                            chrome.bottomBarCompact &&
-                            navState.selected != MainSection.Settings,
+                        compact = com.muyao.wanzaihyperos.ui.design.liquid.shouldCompactBottomBar(
+                            useNavigationRail = windowLayout.useNavigationRail,
+                            canMove = motion.canMove,
+                            bottomBarCompact = chrome.bottomBarCompact,
+                            isSettingsSelected = navState.selected == MainSection.Settings,
+                        ),
                         onExpand = { chrome.expandBottomBar() },
                         pagerBridgeProgress = {
                             if (navState.pending != null || !pagerState.isScrollInProgress) return@GlassNavBar 0f

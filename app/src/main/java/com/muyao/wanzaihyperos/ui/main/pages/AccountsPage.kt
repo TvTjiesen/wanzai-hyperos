@@ -132,6 +132,7 @@ fun AccountsPage(
                     bottom = inner.calculateBottomPadding(),
                 ),
             ) {
+            Column(Modifier.fillMaxWidth()) {
         // ── 首屏英雄区（稿 v2.1 `accounts.png` 顶部三行）──────────────
         // 稿：「账号连接 / 校园账号 / 1 / 7 个来源已设置 · 不是服务器在线证明」。
         // 第三行那句是**反过来说明**的：写「登录成功」会让人以为别的来源跟着通了。
@@ -169,7 +170,7 @@ fun AccountsPage(
                     color = colors.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-                            }}
+                }
             }
         }
         // ★ 判据用**数据层的真实状态**，不用 `uiState.loggedIn`：后者全工程只有
@@ -253,6 +254,8 @@ fun AccountsPage(
         logoutFeedback?.let { feedback ->
             Text(text = feedback, fontSize = Type.body, color = colors.onSurfaceVariantSummary)
             Spacer(Modifier.height(Dims.cardGap))
+        }
+        }
         }
         }
     }

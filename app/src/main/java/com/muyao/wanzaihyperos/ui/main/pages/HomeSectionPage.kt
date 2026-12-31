@@ -600,6 +600,7 @@ fun HomeSectionPage(
                 (pullState.dragOffset * PULL_SKY_GAIN).toDp()
             }.coerceIn(0.dp, PULL_SKY_MAX_EXTRA)
             val skyScaleY = if (skyBaseHeight > 0.dp) 1f + pullExtra / skyBaseHeight else 1f
+            val pullBlurPx = if (pullExtra > 0.dp) (pullExtra.value * PULL_BLUR_PER_DP).coerceIn(0.01f, 2f) else 0f
             val drawSky: @Composable (Modifier) -> Unit = { m ->
                 HomeSky(
                     preset = preset,
@@ -610,6 +611,8 @@ fun HomeSectionPage(
                     panX = UiPrefs.wallpaperPanX,
                     panY = UiPrefs.wallpaperPanY,
                     zoom = UiPrefs.wallpaperZoom,
+                    fadeRightEdge = windowLayout.arrangement == com.muyao.wanzaihyperos.ui.design.PaneArrangement.SIDE_BY_SIDE,
+                    pullBlurPx = pullBlurPx,
                     // 定稿板的天光只铺首屏上半段（到「此刻」卡底边），
                     // 下面「今天 / 要处理」落在暖米纸面上，不是整页都压着蓝天。
                     modifier = m,
@@ -628,13 +631,6 @@ fun HomeSectionPage(
                 Box(skyWidthModifier.height(skyBaseHeight).graphicsLayer {
                     scaleY = skyScaleY
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-                    if (pullExtra > 0.dp) {
-                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                            (pullExtra.value * PULL_BLUR_PER_DP).coerceIn(0.01f, 2f),
-                            (pullExtra.value * PULL_BLUR_PER_DP).coerceIn(0.01f, 2f),
-                            androidx.compose.ui.graphics.TileMode.Clamp,
-                        )
-                    } else renderEffect = null
                 }) {
                     drawSky(Modifier.fillMaxSize())
                     // Pane 边缘的水平羽化由 HomeSky 的透明合成遮罩负责，不叠加纯色渐变。
@@ -941,8 +937,8 @@ private fun HomeFloatingHeader(
     previewOnly: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // 顶栏那一行：左「柒合院」（搜索钮由顶栏自己画在最右）；滚动时仅在 graphicsLayer 阶段衰减透明度，避免逐像素重组。
-    val headerAlpha by remember(chrome) { derivedStateOf { if (chrome.progress < com.muyao.wanzaihyperos.ui.design.AppColors.VEIL_DEAD_ZONE) 1f else 0f } }
+    // 顶栏那一行：左「柒合院」（搜索钮由顶栏自己画在最右）；滚动时仅在 graphicsLayer 阶段平滑衰减至 0，避免在 dead zone 处突跳消失。
+    val headerAlpha by remember(chrome) { derivedStateOf { if (chrome.progress < 0.46f) 1f else 0f } }
     if (!previewOnly && headerAlpha > 0.01f) {
         Row(
             modifier = modifier

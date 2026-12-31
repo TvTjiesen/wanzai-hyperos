@@ -305,10 +305,15 @@ fun TimetableSectionPage(
     } else {
         contentInsets.primary.end
     }
-    val dualPaneReady = windowLayout.isDualPane
+    val dualPaneReady = windowLayout.isDualPane &&
+        jwVerdict != JwVerdict.IN_FLIGHT &&
+        jwVerdict != JwVerdict.NOT_STARTED &&
+        jwVerdict != JwVerdict.NO_CONCLUSION &&
+        jwState is ListState.Content &&
+        stripTargetWeek != null
     val secondaryListState = androidx.compose.foundation.lazy.rememberLazyListState()
     if (dualPaneReady) {
-        val targetWeek = stripTargetWeek ?: weekOffset
+        val targetWeek = stripTargetWeek
         val slots = stripSlots
         val columns = com.muyao.wanzaihyperos.data.schedule.WeekLayout.columns(slots)
         val courseCount = com.muyao.wanzaihyperos.data.schedule.WeekLayout.courseCount(slots)
@@ -2378,6 +2383,7 @@ internal fun SlotZoomOverlay(
                         (12f + 14f * t.coerceIn(0f, 1f)).dp
                     } else 26.dp
                     val rect = frame ?: Rect(0f, 0f, size.width, size.height)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                     translationX = rect.left
                     translationY = rect.top
                     scaleX = (rect.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)

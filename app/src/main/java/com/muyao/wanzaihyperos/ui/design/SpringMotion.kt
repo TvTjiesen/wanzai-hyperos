@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,9 +32,35 @@ object SpringMotion {
     const val StaggerMillis = 24L
 }
 
-internal fun scrollMotionDelta(previous: List<Pair<Any, Int>>, current: List<Pair<Any, Int>>): Float {
-    val shared = current.firstNotNullOfOrNull { now -> previous.firstOrNull { it.first == now.first }?.let { it.second - now.second } }
-    return shared?.toFloat() ?: 0f
+internal class VisibleScrollDelta {
+    private var keys = arrayOfNulls<Any>(0)
+    private var offsets = IntArray(0)
+    private var count = 0
+
+    fun update(items: List<LazyListItemInfo>): Float {
+        var delta = 0f
+        match@ for (i in items.indices) {
+            val item = items[i]
+            for (j in 0 until count) {
+                if (keys[j] == item.key) {
+                    delta = (offsets[j] - item.offset).toFloat()
+                    break@match
+                }
+            }
+        }
+        // Compose's scroll fast path reuses and shifts measured items in place.
+        if (items.size > keys.size) {
+            keys = arrayOfNulls(items.size)
+            offsets = IntArray(items.size)
+        }
+        for (i in items.indices) {
+            keys[i] = items[i].key
+            offsets[i] = items[i].offset
+        }
+        for (i in items.size until count) keys[i] = null
+        count = items.size
+        return delta
+    }
 }
 
 internal fun scrollMotionLag(current: Float, delta: Float, limit: Float): Float =
@@ -88,13 +115,15 @@ fun rememberSpringListEntrance(list: LazyListState): SpringListEntrance {
             var pendingDelta = 0f
             val wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
             launch {
-                var previous = emptyList<Pair<Any, Int>>()
-                snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.key to it.offset } }
-                    .collect { position ->
-                        val delta = if (list.isScrollInProgress) scrollMotionDelta(previous, position) else 0f
-                        if (delta != 0f) { pendingDelta += delta; wake.trySend(Unit) }
-                        previous = position
+                val scrollDelta = VisibleScrollDelta()
+                // Observe the measure result, not the possibly unchanged visible-items list.
+                snapshotFlow { list.layoutInfo }.collect { layout ->
+                    val delta = scrollDelta.update(layout.visibleItemsInfo)
+                    if (list.isScrollInProgress && delta != 0f) {
+                        pendingDelta += delta
+                        wake.trySend(Unit)
                     }
+                }
             }
             var state = ScrollSpring()
             var deltaFilter = ScrollDeltaFilter()
@@ -123,7 +152,7 @@ fun rememberSpringListEntrance(list: LazyListState): SpringListEntrance {
  */
 @Composable
 fun Modifier.springListEntrance(entrance: SpringListEntrance, key: Any, index: Int = 0): Modifier {
-    if (index >= 8 || entrance.list.isScrollInProgress) return this
+    if (index >= 8) return this
     val motion = rememberMotion()
     val active = LocalPageActive.current
     if (!LocalThemeCustomization.current.scrollSpringEnabled || !motion.canMove || !active) return this

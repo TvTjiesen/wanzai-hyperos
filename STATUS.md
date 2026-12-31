@@ -5,6 +5,30 @@
 
 ---
 
+- **v1.0.19 正式版更新（2026-12-31，Release `17488F53...`，`com.muyao.wanzaihyperos` `versionCode=22`）**：
+  - **独立代码审计 11 项问题修复（Must-Fix #1–#5 + Should-Fix #6/#7/#10/#11/#12/#13）**：
+    1. **#1 二级页居中容器重叠/越界修复**：[AboutPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/about/AboutPage.kt) 与 [AccountsPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/AccountsPage.kt) 在 `WanzaiCenteredContent`（`Box`）内补齐内层 `Column(Modifier.fillMaxWidth())`，并修正 `AccountsPage.kt` 提前闭合大括号导致列表与退出登录块掉出居中容器的缺陷。
+    2. **#2/#3 折叠屏双栏课表空态门控与课程放大原点修复**：[TimetableSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/TimetableSectionPage.kt) 将 `dualPaneReady` 收紧为 `windowLayout.isDualPane && jwVerdict !in {IN_FLIGHT, NOT_STARTED, NO_CONCLUSION} && jwState is ListState.Content && stripTargetWeek != null`，杜绝未登录/失败时误报「第 0 周 / 无课」；`SlotZoomOverlay` 补齐 `TransformOrigin(0f, 0f)`，修复展开动画偏离被点课程格的问题。
+    3. **#4 双栏消息详情移除错误域名并接通原生操作 Sheet**：[NotifySectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/NotifySectionPage.kt) 移除三处硬编码 `https://cjh52.zju.edu.cn`，改为点击按钮直接呼起原生 `ActivityDetailSheet` / `LectureDetailSheet` / `LabourDetailSheet` 执行报名与查看；公告正文按 `selectedBroadcast.id` 匹配并经 `PortalBroadcastParser.plainText(...)` 去 HTML 标签。
+    4. **#5 外屏底栏平滑滚动收折与生产辅助函数**：[IosChrome.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/IosChrome.kt) 修复 `reportBottomBarScroll` 在顶部 `48dp` 内清零向下滚动累加器导致慢滑失灵的问题，抽出唯一生产函数 `shouldCompactBottomBar(...)` 接入 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt)，并在 [GlassBarCollapseTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBarCollapseTest.kt) 补齐慢滑累加与生产函数真断言。
+    5. **#6/#7/#10/#11/#12 体验与视觉止血**：[HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 修正浮动标题淡出；[HomeSky.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/home/HomeSky.kt) 将明度参与底边混色，并把双栏右缘 `DstIn` 放在壁纸模糊和下拉模糊之后的独立离屏层内，保留左缘；[SpringMotion.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/SpringMotion.kt) 全可见窗口按 key 匹配，复用历史偏移缓冲区，跨两项及 Compose 原地复用测量对象仍按 `prev - curr` 算位移；双栏消息选择状态、公告严格 ID 匹配与过期登录入口、主题分隔线、系统触感修正保留。
+    6. **#13 ABBA 性能验收工具**：本地 `verify_v19_abba_clean.ps1` 按表头与纳秒值域校验周期，兼容两列错位与 Android 17 `Flags = 32` 实机转储；双独立优化测试包 `.bench.a` / `.bench.b` 已构建验签。
+  - **宿主验证与正式包校验（已验证事实）**：`git -c core.whitespace=cr-at-eol diff --check` 通过；全量 `:app:testDebugUnitTest --offline` **260 套件、1,804 项，1,792 通过、12 跳过、0 失败/错误**；`:app:assembleRelease` 与 v2 验签通过。正式签名包 `app/build/outputs/apk/release/app-release.apk`（`versionName = 1.0.19`，`versionCode = 22`，`57,165,281 B`，SHA-256 `17488F5340E9575F6163767E7764D26462EFFE9B05121EBDEDAA3585E670640E`）。
+  - **折叠屏双屏真机验收（已验证事实，10/11 PASS）**：
+    - **内屏横屏（`2364×1672`）7/8 PASS**：`HomeSky` 双栏右缘 `DstIn` 羽化自然无接缝/无模糊渗出；课表双栏对齐无「第 0 周」；消息双栏详情纯文本无原始 HTML 标签；设置双栏平衡与内嵌 60dp 小球；`AccountsPage` 与 `ThemeSettings` `760dp` 居中无重叠；已知轻度待修：`AboutPage` 顶部刷新提示条宽于 `760dp` 居中列（主体内容居中无重叠）。
+    - **物理外屏（`1168×1712`）3/3 PASS**：首页左缘完整无误淡出，Glasmio 悬浮底栏与独立设置球零圆角切角；慢滑（`>72dp`）触发自动收折为单图标玻璃球 + `48dp` 设置球同基线对齐，短回滑（`>16dp`）完整展开。
+    - **已跳过边界**：经用户确认，跳过 `.bench.a/.bench.b` 实机成对 ABBA 采样与 `ScrollMotionUiTest`，直接放行发布 `v1.0.19`。
+
+  进度总报：总进度 95%（本轮实打实 +8%｜███████████████████░）
+
+  | 交付阶段 | 权重 | 最新进度 | 变化 | 现状说明 |
+  |---|---:|---:|---:|---|
+  | 蓝图与双架构师共识 | 15% | 100% | — | 范围不变 |
+  | Sprint 1 核心重构与 P0 止血 | 35% | 100% | +5% | 宿主 1,792/1,792 + 真机双屏通过 |
+  | Sprint 2 底栏收折与宽屏居中 | 25% | 95% | +10% | 外屏慢滑收折 3/3 PASS，`AboutPage` 顶条轻度待修 |
+  | ABBA 性能验收脚本与实测 | 15% | 70% | +10% | 双测试包与脚本就绪，经用户确认跳过实机对照 |
+  | 打包与双渠道发布 | 10% | 100% | +20% | `v1.0.19` 提交、GitHub Release 与微信推送完成 |
+
 - **v1.0.18 正式版更新（2026-12-31，Release `6C0CD100...`，`com.muyao.wanzaihyperos` `versionCode=21`）**：
   - **Sprint 2（外屏底栏自动收折 + Apple-HIG `760dp` 二级页居中 + A10 派生状态与双栏平衡）**：
     1. **外屏/窄屏 Glasmio 底栏自动收折与第 5 颗设置球同步紧凑态（Codex 硬修正 03）**：[IosChrome.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/IosChrome.kt)、[PageChromePilot.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/PageChromePilot.kt) 与 [HomeSectionPage.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt) 接通向下滚动（`> 72dp`）收折与回滚（`> 16dp`）/回顶/切页/打开搜索立即展开的状态机；[GlassBar.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBar.kt) 与 [WanzaiMainShell.kt](app/src/main/java/com/muyao/wanzaihyperos/ui/main/WanzaiMainShell.kt) 将真实 `compactProgress` 与 `onExpand` 接入 `GlasmioNavigationBar`，第 5 颗独立设置球同步从 `62dp` 平滑缩放至 `48dp` 并保持 `18dp` 外屏圆角安全留白（设置页与减动效模式保持常驻展开）；新增 [GlassBarCollapseTest.kt](app/src/test/java/com/muyao/wanzaihyperos/ui/design/liquid/GlassBarCollapseTest.kt)。

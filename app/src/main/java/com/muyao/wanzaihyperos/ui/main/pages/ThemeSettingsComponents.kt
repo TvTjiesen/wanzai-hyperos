@@ -153,10 +153,11 @@ internal fun Modifier.themeSegment(last: Boolean): Modifier {
         val shape = RoundedCornerShape(corner)
         return clip(shape).background(surface, shape)
     }
+    val divider = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.45f)
     return Modifier.drawBehind {
         if (!last) {
             val stroke = 0.5.dp.toPx()
-            drawLine(surface.copy(alpha = 0.10f), Offset(16.dp.toPx(), size.height - stroke),
+            drawLine(divider, Offset(16.dp.toPx(), size.height - stroke),
                 Offset(size.width - 16.dp.toPx(), size.height - stroke), stroke)
         }
     }

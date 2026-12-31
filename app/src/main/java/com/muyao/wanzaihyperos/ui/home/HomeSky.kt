@@ -17,6 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -513,7 +517,9 @@ fun HomeSky(
     panY: Float = 0f,
     zoom: Float = 1f,
     hourOverride: Int? = null,
+    fadeRightEdge: Boolean = false,
     backgroundPreset: com.muyao.wanzaihyperos.ui.design.BackgroundPreset = com.muyao.wanzaihyperos.ui.design.AppColors.background,
+    pullBlurPx: Float = 0f,
 ) {
     val pageBg = MiuixTheme.colorScheme.background
     val veil = MiuixTheme.colorScheme.surface
@@ -550,8 +556,32 @@ fun HomeSky(
     // ★ B4-02：相册档的 `drawCoverBitmap` 会**平移+放大**，而 `drawBehind` 默认**不裁剪** ——
     //   实测照片溢出画布底边 79px（y=656..735 那条蓝带），在相册壁纸下就是业主说的「割裂线」。
     //   这里把整块天空裁回它自己的框：溢出到框外的一律不画。
-    val baseBackgroundModifier = if (customization.wallpaperBlur > 0) modifier.then(androidx.compose.ui.Modifier.blurBackground(customization.wallpaperBlur)) else modifier
-    val backgroundModifier = baseBackgroundModifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+    val wallpaperBlurPx = with(density) { customization.wallpaperBlur.dp.toPx() }
+    val blurModifier = if (wallpaperBlurPx > 0f || pullBlurPx > 0f) {
+        Modifier.graphicsLayer {
+            val wallpaperBlur = if (wallpaperBlurPx > 0f) {
+                BlurEffect(radiusX = wallpaperBlurPx, radiusY = wallpaperBlurPx, edgeTreatment = TileMode.Clamp)
+            } else null
+            renderEffect = if (pullBlurPx > 0f) {
+                BlurEffect(wallpaperBlur, pullBlurPx, pullBlurPx, TileMode.Clamp)
+            } else wallpaperBlur
+        }
+    } else Modifier
+    // Isolate DstIn from the page backdrop, and apply it after both blur effects.
+    val edgeFeatherModifier = if (fadeRightEdge) {
+        Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
+            val mask = Brush.horizontalGradient(
+                0f to Color.White,
+                0.84f to Color.White,
+                1f to Color.Transparent,
+            )
+            onDrawWithContent {
+                drawContent()
+                drawRect(brush = mask, blendMode = BlendMode.DstIn)
+            }
+        }
+    } else Modifier
+    val backgroundModifier = modifier.then(edgeFeatherModifier).then(blurModifier)
     Canvas(modifier = backgroundModifier.fillMaxSize().clipToBounds()) {
         drawSkyScene(
             look = look,
@@ -666,8 +696,12 @@ internal fun dimmedSkyAt(
     soft: Int,
     dim: Int,
     lightIcons: Boolean,
+    wallpaperLightness: Int = 0,
 ): Color {
     var c = look.colorAt(f.coerceIn(0f, 1f))
+    if (wallpaperLightness != 0) {
+        c = over(c, if (wallpaperLightness > 0) Color.White else Color.Black, kotlin.math.abs(wallpaperLightness) / 100f)
+    }
     val softA = (soft.coerceIn(0, 100) / 100f) * 0.30f
     if (softA > 0f) c = over(c, veil, softA)
     if (dim > 0 && lightIcons) {
@@ -755,10 +789,6 @@ private fun DrawScope.drawSkyScene(
     val w = size.width
     val h = size.height
     drawRect(fadeTo)
-    if (wallpaperLightness != 0) drawRect(
-        (if (wallpaperLightness > 0) Color.White else Color.Black)
-            .copy(alpha = kotlin.math.abs(wallpaperLightness) / 100f),
-    )
 
     // 天空真正的底边。板上是 `.atmos{height:220px}` 一整块硬边 + 山棱坐在底边上；
     // 我们这里要在底边之前收一点渐隐（滚动时内容会从天空下穿出来，硬边会割眼），
@@ -781,14 +811,6 @@ private fun DrawScope.drawSkyScene(
 
     if (wallpaper != null && preset == SkyPreset.ALBUM) {
         drawCoverBitmap(wallpaper, panX = panX, panY = panY, zoom = zoom, rotation = rotation)
-        drawRect(
-            brush = Brush.horizontalGradient(
-                0f to Color.Transparent,
-                0.84f to Color.White,
-                1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
         // 相冊圖不確定明暗：先壓一層可讀性底座，白字才站得住。
         drawRect(
             // ★ 第 6 轮独立审计必修 2：这第三支**也**漏了 startY/endY（第 5 轮那两条只补了
@@ -852,6 +874,15 @@ private fun DrawScope.drawSkyScene(
         ) {
             drawStars(w = w, h = h, compact = compact)
         }
+    }
+
+    // 壁纸明度调整：叠在相册位图与内置天空之上，确保不透明照片也能生效，并随底边羽化自然淡出。
+    if (wallpaperLightness != 0) {
+        drawRect(
+            color = (if (wallpaperLightness > 0) Color.White else Color.Black)
+                .copy(alpha = kotlin.math.abs(wallpaperLightness) / 100f),
+            size = Size(w, fadeEnd),
+        )
     }
 
     // 柔化：一層同色薄霧（主題面色）。深色主題用 surface 壓暗，淺色用偏白的面色提亮。
@@ -940,6 +971,7 @@ private fun DrawScope.drawSkyScene(
             soft = soft,
             dim = dim,
             lightIcons = look.lightIcons,
+            wallpaperLightness = wallpaperLightness,
         )
         // ★ 2026-10-24 业主 #58「首页壁纸偏灰」的真正根因就在这一个 drawRect：**忘了写 topLeft**。
         //   渐变自己写了 startY = fadeStart / endY = fadeEnd（像素坐标，按画布解算），
@@ -1370,8 +1402,3 @@ internal fun DrawScope.previewHairline(color: Color) {
         style = Stroke(width = 1f),
     )
 }
-
-private fun androidx.compose.ui.Modifier.blurBackground(radius: Int): androidx.compose.ui.Modifier =
-    this.then(androidx.compose.ui.Modifier.graphicsLayer {
-        renderEffect = androidx.compose.ui.graphics.BlurEffect(radius.toFloat() * density, radius.toFloat() * density, androidx.compose.ui.graphics.TileMode.Clamp)
-    })

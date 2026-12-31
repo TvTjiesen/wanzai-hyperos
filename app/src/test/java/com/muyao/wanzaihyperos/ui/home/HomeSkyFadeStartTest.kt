@@ -94,6 +94,28 @@ class HomeSkyFadeStartTest {
     }
 
     @Test
+    fun `right edge feather is isolated and applied after wallpaper and pull blur`() {
+        val text = code()
+        val homeSky = text.substringAfter("fun HomeSky(").substringBefore("fun SkyPreview(")
+        assertTrue(Regex("""\.then\(edgeFeatherModifier\)\s*\.then\(blurModifier\)""").containsMatchIn(homeSky))
+        assertTrue(homeSky.contains("CompositingStrategy.Offscreen).drawWithCache"))
+        assertTrue(Regex("""0f\s+to\s+Color\.White,\s*0\.84f\s+to\s+Color\.White,\s*1f\s+to\s+Color\.Transparent""").containsMatchIn(homeSky))
+        assertTrue(Regex("""drawContent\(\)\s*drawRect\(brush = mask, blendMode = BlendMode\.DstIn\)""").containsMatchIn(homeSky))
+        assertTrue(homeSky.contains("BlurEffect(wallpaperBlur, pullBlurPx, pullBlurPx,"))
+
+        val home = File("src/main/java/com/muyao/wanzaihyperos/ui/main/pages/HomeSectionPage.kt").readText(Charsets.UTF_8)
+        val skyLayer = home.substringAfter("val pullBlurPx =").substringBefore("overlayContent =")
+        assertTrue(skyLayer.contains("pullBlurPx = pullBlurPx"))
+        assertTrue("Pull blur must not wrap the masked HomeSky", "renderEffect" !in skyLayer)
+
+        val scene = text.substringAfter("private fun DrawScope.drawSkyScene(")
+            .substringBefore("private fun DrawScope.drawAtmosGlow(")
+        val photoAt = scene.indexOf("drawCoverBitmap(wallpaper")
+        assertTrue(photoAt >= 0 && scene.indexOf("if (wallpaperLightness != 0)") > photoAt)
+        assertTrue("The horizontal mask is applied only once, outside the sky scene", "Brush.horizontalGradient" !in scene)
+    }
+
+    @Test
     fun `起点色不许再读原始 colorAt`() {
         val text = code()
         assertTrue(
@@ -104,5 +126,18 @@ class HomeSkyFadeStartTest {
             "羽化带起点没有走 dimmedSkyAt（雾与暗必须折进去）",
             "val skyAtFadeStart = dimmedSkyAt(" in text,
         )
+    }
+
+    @Test
+    fun `壁纸亮度调整也必须折进羽化带起点色`() {
+        val look = skyLookOf(SkyPreset.AUTO, 13)
+        val raw = look.colorAt(f)
+        val brighter = dimmedSkyAt(look, f, veil, soft = 26, dim = 24, lightIcons = true, wallpaperLightness = 25)
+        val wantBrighter = mix(mix(mix(raw, Color.White, 0.25f), veil, 0.26f * 0.30f), Color.Black, (24f / 80f) * 0.62f)
+        assertClose("正亮度必须按 raw -> lightness -> soft -> dim 折入", wantBrighter, brighter)
+
+        val darker = dimmedSkyAt(look, f, veil, soft = 26, dim = 24, lightIcons = true, wallpaperLightness = -30)
+        val wantDarker = mix(mix(mix(raw, Color.Black, 0.30f), veil, 0.26f * 0.30f), Color.Black, (24f / 80f) * 0.62f)
+        assertClose("负亮度必须按 raw -> lightness -> soft -> dim 折入", wantDarker, darker)
     }
 }

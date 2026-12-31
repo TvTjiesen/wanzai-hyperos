@@ -128,7 +128,8 @@ class PressRevealTest {
         }
         val spring = source("main/ui/design/SpringMotion.kt")
         assertTrue(spring.contains("if (!springEnabled || !active || !motion.canMove) return@LaunchedEffect"))
-        assertTrue(spring.contains("snapshotFlow { list.layoutInfo.visibleItemsInfo"))
+        assertTrue(spring.contains("snapshotFlow { list.layoutInfo }"))
+        assertTrue(spring.contains("scrollDelta.update(layout.visibleItemsInfo)"))
         assertTrue("静止列表不能持续请求动画帧", spring.contains("wake.receive()"))
         assertTrue("绘制层也必须服从离屏及减少动态", spring.contains("if (!LocalThemeCustomization.current.scrollSpringEnabled || !motion.canMove || !active) return this"))
         assertTrue("跟手只改变载体位置，不改变文字尺寸", spring.contains("translationY = entrance.lag") && !spring.contains("scaleX = entrance"))

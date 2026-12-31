@@ -133,6 +133,7 @@ fun AboutPage(
                     bottom = inner.calculateBottomPadding() + 24.dp,
                 ),
             ) {
+            Column(Modifier.fillMaxWidth()) {
             // ── 应用图标（透明底版本，直接铺在页面底色上，没有卡片、没有描边）──
             // ★ 2026-11-09 业主更正：**不要**把应用图标换成头像 —— 头像只作为「作者」
             //   行前面那枚小图标；应用图标留在原位。
@@ -248,6 +249,7 @@ fun AboutPage(
                     title = AppI18n.s(R.string.i18n_app_0016),
                     onClick = onOpenPrivacy,
                 )
+            }
             }
             }
         }

@@ -132,6 +132,7 @@ fun NotifySectionPage(
     var refreshing by remember { mutableStateOf(false) }
     val broadcastOwner = com.muyao.wanzaihyperos.ui.main.LocalPageEntryOwner.current
     var detailSelection by remember(broadcastOwner) { mutableStateOf<NotifyDetailSelection?>(null) }
+    var dualActionSelection by remember(broadcastOwner) { mutableStateOf<NotifyDetailSelection?>(null) }
     var broadcastJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var broadcastsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val newsGroupsState by graph.news.groups.collectAsVisibleStateWithLifecycle()
@@ -147,6 +148,7 @@ fun NotifySectionPage(
             broadcastJob = null
             graph.broadcasts.closeDetail()
         }
+        dualActionSelection = null
         detailSelection = selectNotifyDetail(detailSelection, next)
     }
     androidx.compose.runtime.DisposableEffect(graph.broadcasts, broadcastOwner) {
@@ -1039,7 +1041,8 @@ fun NotifySectionPage(
             NotifyDualDetailPane(
                 selection = detailSelection,
                 broadcastDetail = broadcastDetail,
-                onOpenUrl = onOpenUrl,
+                onOpenActionSheet = { dualActionSelection = it },
+                onOpenAccounts = onOpenAccounts,
                 onRetryBroadcast = {
                     val item = (detailSelection as? NotifyDetailSelection.Broadcast)?.item
                     if (item != null) {
@@ -1057,6 +1060,16 @@ fun NotifySectionPage(
         },
     )
 
+    val activeSheetSelection = if (!windowLayout.isDualPane) detailSelection else dualActionSelection
+    val dismissActiveSheet: () -> Unit = {
+        dualActionSelection = null
+        if (!windowLayout.isDualPane) {
+            selectDetail(null)
+            broadcastJob?.cancel()
+            broadcastJob = null
+            graph.broadcasts.closeDetail()
+        }
+    }
     if (!windowLayout.isDualPane) {
         (detailSelection as? NotifyDetailSelection.Broadcast)?.item?.let { announcement ->
             com.muyao.wanzaihyperos.ui.main.pages.redesign.NotifyBroadcastSheet(
@@ -1067,49 +1080,44 @@ fun NotifySectionPage(
                     broadcastJob = graph.fetch { graph.broadcasts.open(announcement) }
                 },
                 onAccounts = onOpenAccounts,
-                onDismiss = {
-                    selectDetail(null)
-                    broadcastJob?.cancel()
-                    broadcastJob = null
-                    graph.broadcasts.closeDetail()
-                },
+                onDismiss = dismissActiveSheet,
             )
         }
-        (detailSelection as? NotifyDetailSelection.Notice)?.item?.let { notice -> DailyNoticeSheet(notice) { selectDetail(null) } }
+        (detailSelection as? NotifyDetailSelection.Notice)?.item?.let { notice -> DailyNoticeSheet(notice, dismissActiveSheet) }
         (detailSelection as? NotifyDetailSelection.Direct)?.item?.let { directItem ->
             com.muyao.wanzaihyperos.ui.cjh52.DirectInfoDetailSheet(
                 item = directItem,
                 repository = graph.directInfos,
-                onDismiss = { selectDetail(null) },
+                onDismiss = dismissActiveSheet,
             )
         }
-        (detailSelection as? NotifyDetailSelection.LectureItem)?.item?.let { lecture ->
-            com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(
-                lecture = lecture,
-                repository = graph.lectures,
-                onOpenWeb = onOpenUrl,
-                onChanged = { graph.fetch { graph.lectures.refresh(silent = true) } },
-                onDismiss = { selectDetail(null) },
-            )
-        }
-        (detailSelection as? NotifyDetailSelection.Activity)?.item?.let { activity ->
-            com.muyao.wanzaihyperos.ui.cjh52.ActivityDetailSheet(
-                activity = activity,
-                repository = graph.campusActivities,
-                onOpenWeb = onOpenUrl,
-                onChanged = { graph.fetch { graph.campusActivities.refresh(silent = true) } },
-                onDismiss = { selectDetail(null) },
-            )
-        }
-        (detailSelection as? NotifyDetailSelection.Labour)?.item?.let { labour ->
-            com.muyao.wanzaihyperos.ui.cjh52.LabourDetailSheet(
-                labour = labour,
-                repository = graph.campusLabours,
-                onOpenWeb = onOpenUrl,
-                onChanged = { graph.fetch { graph.campusLabours.refresh(silent = true) } },
-                onDismiss = { selectDetail(null) },
-            )
-        }
+    }
+    (activeSheetSelection as? NotifyDetailSelection.LectureItem)?.item?.let { lecture ->
+        com.muyao.wanzaihyperos.ui.cjh52.LectureDetailSheet(
+            lecture = lecture,
+            repository = graph.lectures,
+            onOpenWeb = onOpenUrl,
+            onChanged = { graph.fetch { graph.lectures.refresh(silent = true) } },
+            onDismiss = dismissActiveSheet,
+        )
+    }
+    (activeSheetSelection as? NotifyDetailSelection.Activity)?.item?.let { activity ->
+        com.muyao.wanzaihyperos.ui.cjh52.ActivityDetailSheet(
+            activity = activity,
+            repository = graph.campusActivities,
+            onOpenWeb = onOpenUrl,
+            onChanged = { graph.fetch { graph.campusActivities.refresh(silent = true) } },
+            onDismiss = dismissActiveSheet,
+        )
+    }
+    (activeSheetSelection as? NotifyDetailSelection.Labour)?.item?.let { labour ->
+        com.muyao.wanzaihyperos.ui.cjh52.LabourDetailSheet(
+            labour = labour,
+            repository = graph.campusLabours,
+            onOpenWeb = onOpenUrl,
+            onChanged = { graph.fetch { graph.campusLabours.refresh(silent = true) } },
+            onDismiss = dismissActiveSheet,
+        )
     }
 }
 
@@ -1117,7 +1125,8 @@ fun NotifySectionPage(
 private fun NotifyDualDetailPane(
     selection: NotifyDetailSelection?,
     broadcastDetail: ListState<com.muyao.wanzaihyperos.data.portal.PortalBroadcastDetail>,
-    onOpenUrl: (String) -> Unit,
+    onOpenActionSheet: (NotifyDetailSelection) -> Unit,
+    onOpenAccounts: () -> Unit,
     onRetryBroadcast: () -> Unit,
     onClearSelection: () -> Unit,
 ) {
@@ -1145,8 +1154,15 @@ private fun NotifyDualDetailPane(
         ?: selectedLabour?.address
     val body: String? = when {
         selectedBroadcast != null -> when (broadcastDetail) {
-            is ListState.Content -> broadcastDetail.items.firstOrNull()?.content.orEmpty()
+            is ListState.Content -> {
+                val matched = broadcastDetail.items.firstOrNull { it.item.id == selectedBroadcast.id }
+                if (matched != null) {
+                    com.muyao.wanzaihyperos.data.portal.PortalBroadcastParser.plainText(matched.content)
+                        .ifBlank { AppI18n.s(R.string.i18n_redesign_0010) }
+                } else ""
+            }
             is ListState.FirstLoad -> "正在加载公告正文…"
+            is ListState.SessionExpired -> AppI18n.s(R.string.i18n_main_0269)
             is ListState.Failed -> broadcastDetail.error.userText
             else -> ""
         }
@@ -1233,6 +1249,9 @@ private fun NotifyDualDetailPane(
                 if (!subtitle.isNullOrBlank()) {
                     Text(text = subtitle, fontSize = Type.caption, color = c.onSurfaceVariantSummary)
                 }
+                if (selectedBroadcast != null && broadcastDetail is ListState.SessionExpired) {
+                    TextButton(AppI18n.s(R.string.i18n_main_0247), onClick = onOpenAccounts, modifier = Modifier.heightIn(min = 44.dp))
+                }
                 if (selectedBroadcast != null && broadcastDetail is ListState.Failed) {
                     TextButton(AppI18n.s(R.string.i18n_redesign_0008), onClick = onRetryBroadcast, modifier = Modifier.heightIn(min = 44.dp))
                 }
@@ -1240,13 +1259,13 @@ private fun NotifyDualDetailPane(
                     SelectionContainer { Text(text = body, fontSize = Type.body, color = c.onSurface) }
                 }
                 if (selectedActivity != null) {
-                    TextButton("前往活动报名", onClick = { onOpenUrl("https://cjh52.zju.edu.cn") }, modifier = Modifier.heightIn(min = 44.dp))
+                    TextButton("报名 / 详情操作", onClick = { onOpenActionSheet(NotifyDetailSelection.Activity(selectedActivity)) }, modifier = Modifier.heightIn(min = 44.dp))
                 }
                 if (selectedLecture != null) {
-                    TextButton("原文 / 讲座报名", onClick = { onOpenUrl("https://cjh52.zju.edu.cn") }, modifier = Modifier.heightIn(min = 44.dp))
+                    TextButton("报名 / 讲座操作", onClick = { onOpenActionSheet(NotifyDetailSelection.LectureItem(selectedLecture)) }, modifier = Modifier.heightIn(min = 44.dp))
                 }
                 if (selectedLabour != null) {
-                    TextButton("前往劳动报名", onClick = { onOpenUrl("https://cjh52.zju.edu.cn") }, modifier = Modifier.heightIn(min = 44.dp))
+                    TextButton("报名 / 劳动操作", onClick = { onOpenActionSheet(NotifyDetailSelection.Labour(selectedLabour)) }, modifier = Modifier.heightIn(min = 44.dp))
                 }
             }
         }

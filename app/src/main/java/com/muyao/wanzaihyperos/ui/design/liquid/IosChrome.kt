@@ -117,7 +117,8 @@ class PageChrome {
         deltaPx: Int,
         density: Float,
     ) {
-        if (firstVisibleIndex == 0 && firstVisibleOffsetPx < (48f * density).toInt()) {
+        val topResetPx = (48f * density).toInt()
+        if (firstVisibleIndex == 0 && firstVisibleOffsetPx <= 0) {
             bottomBarCompact = false
             compactScrollAccumPx = 0
             return
@@ -126,6 +127,11 @@ class PageChrome {
             deltaPx > 0 -> compactScrollAccumPx.coerceAtLeast(0) + deltaPx
             deltaPx < 0 -> compactScrollAccumPx.coerceAtMost(0) + deltaPx
             else -> compactScrollAccumPx
+        }
+        if (firstVisibleIndex == 0 && firstVisibleOffsetPx < topResetPx) {
+            bottomBarCompact = false
+            if (deltaPx < 0) compactScrollAccumPx = 0
+            return
         }
         val collapseThreshold = (72f * density).toInt().coerceAtLeast(1)
         val expandThreshold = (16f * density).toInt().coerceAtLeast(1)
@@ -140,6 +146,14 @@ class PageChrome {
         compactScrollAccumPx = 0
     }
 }
+
+/** 唯一真源：决定当前底栏是否应进入紧凑收折态（设置页、侧栏模式与减动效强制常驻展开）。 */
+fun shouldCompactBottomBar(
+    useNavigationRail: Boolean,
+    canMove: Boolean,
+    bottomBarCompact: Boolean,
+    isSettingsSelected: Boolean,
+): Boolean = !useNavigationRail && canMove && bottomBarCompact && !isSettingsSelected
 
 val LocalPageChrome = staticCompositionLocalOf { PageChrome() }
 
